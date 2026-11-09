@@ -1,0 +1,575 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>FLOW</title>
+<style>
+:root{--bg:#151515;--p:#1d1d1d;--p2:#242424;--b:#333;--t:#e6e6e6;--m:#8a8a8a;--a:#4a90e2;--ok:#5cb85c;--bad:#e5534b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:13px -apple-system,BlinkMacSystemFont,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--b);position:sticky;top:0;background:var(--bg);z-index:5}
+header b{font-size:15px;letter-spacing:1px}#st{color:var(--m)}
+main{display:grid;grid-template-columns:420px 1fr;gap:0;height:calc(100vh - 45px)}
+.col{overflow:auto;padding:14px 16px}.col+.col{border-left:1px solid var(--b)}
+.card{background:var(--p);border:1px solid var(--b);border-radius:10px;padding:12px;margin-bottom:12px}
+.card h3{margin:0 0 8px;font-size:13px;font-weight:600}.card h3 span{color:var(--m);font-weight:400}
+button{background:var(--p2);color:var(--t);border:1px solid var(--b);border-radius:7px;padding:6px 10px;cursor:pointer;font:inherit}
+button:hover{border-color:#555}button.pri{background:var(--a);border-color:var(--a);color:#fff}button.on{border-color:var(--a);color:#8cc4ff}
+button:disabled{opacity:.5;cursor:default}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+input,select,textarea{background:#111;color:var(--t);border:1px solid var(--b);border-radius:6px;padding:6px 8px;font:inherit}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0}.lbl{color:var(--m);width:80px;flex:none}
+.role{display:grid;grid-template-columns:70px 64px 1fr;gap:8px;align-items:center;margin:6px 0}
+.thumb{width:64px;aspect-ratio:9/16;background:#000;border-radius:6px;overflow:hidden;cursor:pointer;border:1px solid var(--b)}
+.thumb video,.tile video{width:100%;height:100%;object-fit:cover;display:block}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.tile{background:#000;border-radius:8px;overflow:hidden;cursor:pointer;border:2px solid transparent;aspect-ratio:9/16;position:relative}
+.tile.sel{border-color:var(--a)}.tile .n{position:absolute;left:0;right:0;bottom:0;background:#000c;font-size:10px;padding:3px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.modal{position:fixed;inset:0;background:#000b;display:none;z-index:20}.modal.show{display:block}
+.modal .box{position:absolute;inset:30px;background:var(--p);border:1px solid var(--b);border-radius:12px;display:flex;flex-direction:column}
+.modal .top{display:flex;gap:8px;padding:10px;border-bottom:1px solid var(--b)}.modal .body{overflow:auto;padding:10px;flex:1}
+table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #2a2a2a;padding:5px 4px;vertical-align:middle}
+td.tm{color:var(--m);width:48px;font-variant-numeric:tabular-nums}td input{width:100%}td select{max-width:190px}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:70%;padding:9px 16px;border-radius:10px;font-size:13px;font-weight:600;z-index:50;display:none;box-shadow:0 6px 24px #0008;background:#2a2d33;color:#fff}
+#toast.busy{background:#26324a;color:#cfe0ff}#toast.ok{background:#17402b;color:#c8f5d9}#toast.err{background:#4a1f1f;color:#ffd3d3}
+#log{font:11px ui-monospace,Menlo,monospace;color:#bbb;white-space:pre-wrap;max-height:150px;overflow:auto;background:#111;border-radius:6px;padding:8px}
+.bar{height:4px;background:#333;border-radius:2px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;width:0;background:var(--a);transition:width .3s}
+.hint{color:var(--m);font-size:12px}.cnt{font-size:11px;color:var(--m);width:48px;text-align:right}.over{color:var(--bad)}
+#pv{width:100%;max-height:420px;background:#000;border-radius:8px}
+.tag{font-size:10px;padding:1px 6px;border-radius:4px;background:#2b2b2b;color:#bbb}
+.chip{display:inline-block;font-size:10px;padding:1px 6px;border-radius:4px;background:#2b2b2b;color:#bbb;margin-right:4px}
+h4{margin:12px 0 6px;font-size:12px;color:var(--m);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.pills button{font-size:12px;padding:4px 8px}
+.strip{display:flex;height:14px;border-radius:4px;overflow:hidden;margin:6px 0;background:#111}.strip i{display:block;height:100%;border-right:1px solid #151515}
+.r-hook{background:#e5534b}.r-bridge{background:#e0b341}.r-build{background:#4a90e2}.r-payoff{background:#5cb85c}.r-out{background:#444}
+.pb{display:grid;grid-template-columns:70px 1fr 34px;gap:8px;align-items:center;margin:3px 0;font-size:12px}.pb div{height:6px;background:#2b2b2b;border-radius:3px;overflow:hidden}.pb div i{display:block;height:100%;background:var(--a)}
+.opt,.mode,.win{border:1px solid var(--b);border-radius:8px;padding:7px 9px;margin:5px 0;cursor:pointer;background:var(--p2)}
+.opt.sel,.mode.sel,.win.sel{border-color:var(--a);background:#1e2a3a}.mode.off{opacity:.45;cursor:default}
+.opt b{font-weight:600}.sc{float:right;color:var(--m);font-variant-numeric:tabular-nums}
+.ok{color:var(--ok)}.warn{color:#e0b341}.fail{color:var(--bad)}.info{color:var(--m)}
+.ck{font-size:12px;margin:3px 0}.sub{color:var(--m);font-size:11px}
+details summary{cursor:pointer;color:var(--m);font-size:12px;margin:6px 0}
+.ln{font-size:12px;padding:3px 0;border-bottom:1px solid #262626}.ln .chip{min-width:48px;text-align:center}
+.w2{display:grid;grid-template-columns:1fr 1fr;gap:6px}.w2 input,.w2 select{width:100%}
+input[type=range]{padding:0}
+header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{display:grid;grid-template-columns:320px 1fr;height:100%}
+.drop{border:2px dashed var(--b);border-radius:10px;padding:16px;text-align:center;color:var(--m);margin:6px 0}.drop.over{border-color:var(--a);color:var(--t)}
+.vrow{display:grid;grid-template-columns:1fr 110px;gap:6px;border-bottom:1px solid #2a2a2a;padding:7px 0;font-size:12px}.vrow .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vrow input,.vrow select{width:100%}.vrow .rr{grid-column:1/3;display:grid;grid-template-columns:1fr 80px auto auto;gap:6px}
+.crow{padding:8px 10px;border:1px solid var(--b);border-radius:8px;margin:5px 0;cursor:pointer;background:var(--p2)}.crow.sel{border-color:var(--a);background:#1e2a3a}.crow .sub{display:block}
+.krow{border:1px solid var(--b);border-radius:8px;padding:7px 9px;margin:5px 0;background:var(--p2);font-size:12px}.krow input,.krow select{margin:2px 2px 2px 0}
+.pf{display:grid;grid-template-columns:22px 1fr;gap:6px;font-size:12px;margin:4px 0;align-items:start}.pf b{text-align:center}
+</style></head><body>
+<div id="toast"></div>
+<header><b>FLOW</b><button id="tabClip" class="on">Clip</button><button id="tabCamp">Campaigns</button><span id="st">Checking…</span><span style="flex:1"></span><button id="refresh">Refresh</button></header>
+<main>
+<div class="col" id="left">
+  <div class="card"><h3>1 · Transcript <span id="anInfo"></span></h3>
+    <div class="row"><button class="pri" id="analyze">Analyze current timeline</button><button id="reanalyze" title="Ignore saved transcript">Redo</button></div>
+    <div class="bar"><i id="anBar"></i></div></div>
+
+
+  <div class="card"><h3>2 · Tighten <span id="tiInfo">cut dead air</span></h3>
+    <div class="hint">Run on the clip, before Story. Makes a new copy. Words are shifted, no re-transcribing.</div>
+    <div class="row"><span class="lbl">Gap over</span><div class="pills" data-k="ti_thr"><button data-v="0.25">0.25 s</button><button data-v="0.35">0.35 s</button><button data-v="0.5">0.5 s</button><button data-v="0.8">0.8 s</button></div></div>
+    <div class="row"><span class="lbl">Keep around</span><div class="pills" data-k="ti_pad"><button data-v="0.06">0.06 s</button><button data-v="0.1">0.10 s</button><button data-v="0.15">0.15 s</button></div></div>
+    <div class="row"><label class="hint"><input type="checkbox" id="tiAudio" checked> Only cut real silence (keeps laughs and reactions)</label></div>
+    <div class="row"><label class="hint"><input type="checkbox" id="tiPay" checked> Keep the pause before the payoff</label></div>
+    <div class="row"><span class="lbl">Trim to</span><input id="tiFrom" style="width:70px" placeholder="from s"> <input id="tiTo" style="width:70px" placeholder="to s"><button id="tiWin" title="Use the clip window from Story">Story clip</button><span class="hint">empty = whole timeline</span></div>
+    <div class="row"><button id="tiDry">Preview cuts</button><button class="pri" id="tiGo" style="flex:1">Make tightened copy</button></div>
+    <div id="tiOut" class="hint"></div><details><summary>Cut list</summary><div id="tiList" class="hint"></div></details>
+  </div>
+
+  <div class="card"><h3>3 · Story <span id="stInfo">hook, bridge, payoff</span></h3>
+    <div class="row"><span class="lbl">Type</span><div class="pills" id="tpPills"></div></div>
+    <div class="row"><span class="lbl">Campaign</span><select id="campSel" style="flex:1;min-width:0;width:100%"></select><button id="campEdit" title="Open Campaigns tab">Edit</button></div>
+    <div class="row"><span class="lbl">Hook style</span><div class="pills" data-k="story_goal"><button data-v="auto">Auto</button><button data-v="question">Question</button><button data-v="contrarian">Contrarian</button><button data-v="reveal">Reveal</button><button data-v="stat">Number</button><button data-v="conflict">Conflict</button><button data-v="confession">Confession</button><button data-v="quote">Quote</button></div></div>
+    <div class="row"><span class="lbl">Order</span><div class="pills" data-k="story_mode"><button data-v="auto">Auto</button><button data-v="A">A Cold-line</button><button data-v="B">B Teaser</button><button data-v="C">C Question</button><button data-v="D">D Tension</button><button data-v="E">E As spoken</button></div></div>
+    <div class="row"><span class="lbl">Weights</span><div class="pills" data-k="story_profile"><button data-v="balanced">Balanced</button><button data-v="cold_feed">Cold feed</button><button data-v="story">Story</button><button data-v="punchline">Punchline</button></div><button id="wAdv">Fine tune</button></div>
+    <div id="wBox" style="display:none"></div>
+    <div class="row"><span class="lbl">Scope</span><div class="pills" data-k="story_scope"><button data-v="auto">Auto</button><button data-v="whole">Whole timeline</button><button data-v="find">Find best clips</button></div></div>
+    <div class="row"><span class="lbl">Range</span><input id="sFrom" style="width:70px" placeholder="from s"> <input id="sTo" style="width:70px" placeholder="to s"><span class="hint">optional</span></div>
+    <div class="row"><span class="lbl">My hook</span><input id="sCustom" style="flex:1" placeholder="Type your own, I'll check it against the clip"></div>
+    <div class="row"><label class="hint"><input type="checkbox" id="sLang"> Flag strong language</label></div>
+    <div class="row"><button class="pri" id="storyRun" style="flex:1">Analyze story</button></div>
+  </div>
+
+  <div class="card"><h3>4 · Captions</h3>
+    <div class="row"><span class="lbl">Pacing</span><div class="pills" data-k="pacing"><button data-v="smooth">Smooth</button><button data-v="balanced">Balanced</button><button data-v="snappy">Snappy</button></div></div>
+    <div class="row"><span class="lbl">Words</span><div class="pills" data-k="words"><button data-v="auto">Auto</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
+    <div class="row"><span class="lbl">Size</span><div class="pills" data-k="size"><button data-v="small">Small</button><button data-v="medium">Medium</button><button data-v="bold">Bold</button></div></div>
+    <div id="roles"></div>
+    <div class="row"><span class="lbl">Punch words</span><input id="punch" style="flex:1" placeholder="Words to punch. Suggested from this clip after Analyze story"></div>
+    <div class="row"><label class="hint"><input type="checkbox" id="disOld" checked> Turn off old title tracks in the new timeline</label></div>
+  </div>
+
+  <div class="card"><h3>5 · Hook <span>(optional)</span></h3>
+    <div class="row"><div class="pills" data-k="hookOn"><button data-v="off">No hook</button><button data-v="on">Use a hook</button></div></div>
+    <div id="hookBox">
+      <div class="row"><span class="lbl">Preset</span><div class="thumb" id="hookThumb"></div><span id="hookName" class="hint">Pick one</span></div>
+      <div class="row"><span class="lbl">Mode</span><div class="pills" data-k="hookMode"><button data-v="adapt">Adapt to speech</button><button data-v="neo">Neo original</button></div></div>
+      <div class="row"><span class="lbl">Timing</span><div class="pills" data-k="hookTiming"><button data-v="neo">Neo's timing</button><button data-v="speech">Match speech</button></div></div>
+      <div id="hookLines"></div>
+    </div>
+  </div>
+
+  <div class="card"><div class="row"><button class="pri" id="plan" style="flex:1">Make caption plan</button></div></div>
+</div>
+
+<div class="col" id="right">
+
+  <div class="card" id="storyCard" style="display:none"><h3>Story <span id="sSum"></span></h3>
+    <div id="sWarn"></div><div id="sWins"></div>
+    <div id="sBars"></div><div class="strip" id="sStrip"></div>
+    <details><summary>Line by line</summary><div id="sLines"></div></details>
+    <h4>Hook text <span class="sub">(7 words or fewer, word for word from the clip)</span></h4><div id="sOpts"></div>
+    <div class="row"><input id="sHookText" style="flex:1" placeholder="Selected hook text"><span class="cnt" id="sHookCnt"></span></div>
+    <h4>Order</h4><div id="sModes"></div>
+    <div class="row"><button class="pri" id="sOrd">Build this order as a new timeline</button><span class="sub" id="sOrdInfo">Moves or copies the parts for the order marked above. Your timeline is not touched.</span></div>
+    <h4>Checks</h4><div id="sChecks"></div>
+    <h4>Sound and keywords</h4><div id="sMeta"></div>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="pri" id="sUse">Use as Hook text</button><button id="sKw">Keywords to punch words</button><button id="sMk">Add markers to timeline</button><button id="sCopy">Copy caption</button></div>
+  </div>
+  <div class="card"><h3>6 · Plan <span id="planInfo">Run steps 1–5</span></h3>
+    <div id="hookSummary" class="hint"></div>
+    <div class="row"><label class="hint"><input type="checkbox" id="bWm"> Add the campaign's watermark after building</label></div>
+    <div class="row" style="margin-top:6px"><button class="pri" id="build" disabled>Build timeline</button><span class="hint">Builds a new timeline. Your original isn't touched.</span></div>
+    <div class="bar"><i id="bBar"></i></div>
+    <div style="max-height:300px;overflow:auto;margin-top:8px"><table id="tbl"></table></div>
+  </div>
+  <div class="card"><h3>7 · Preview <span>(fast, low-res)</span></h3>
+    <div class="row"><span class="lbl">From</span><input id="pin" style="width:80px" placeholder="0.0"> s <span class="lbl" style="width:auto">to</span><input id="pout" style="width:80px" placeholder="5.0"> s
+      <button id="preview" disabled>Render preview</button><button id="pvHook" disabled>Hook only</button></div>
+    <video id="pv" controls playsinline></video></div>
+  <div class="card"><h3>8 · Export <span id="exInfo"></span></h3>
+    <div id="pfBox" style="margin:6px 0 10px"><div class="row"><span class="lbl">Campaign</span><select id="pfCamp" style="flex:1;min-width:0"></select></div>
+      <textarea id="pfCap" rows="2" style="width:100%" placeholder="Paste the caption you'll post (for the required-words check)"></textarea>
+      <div id="pfOut"></div>
+      <div class="row"><button id="pfRun">Check now</button><span class="hint" id="pfSum"></span></div></div>
+    <div class="row"><span class="lbl">Format</span><div class="pills" data-k="exPreset"><button data-v="9x16">9:16 · 1080×1920</button><button data-v="4x5">4:5 · 1080×1350</button><button data-v="orig">Original aspect</button><button data-v="custom">Custom</button></div></div>
+    <div class="row" id="exCustom" style="display:none"><span class="lbl">Size</span><input id="exW" style="width:80px" placeholder="width"> × <input id="exH" style="width:80px" placeholder="height"></div>
+    <div class="row"><button class="pri" id="exGo">Export current timeline</button><span class="hint" id="exHint">Renders from a copy when the size differs. Your edit isn't touched.</span></div>
+    <div class="bar"><i id="exBar"></i></div><div class="hint" id="exOut"></div>
+  </div>
+  <div class="card"><h3>Log</h3><div id="log"></div></div>
+</div>
+</main>
+
+<div id="campView" style="display:none"><div class="cgrid">
+ <div class="col" id="cLeft">
+  <div class="card"><h3>Campaigns</h3><div id="cList"></div>
+   <div class="row"><input id="cNewName" placeholder="New campaign name" style="flex:1"><button id="cNew">Add</button></div>
+   <div class="hint" style="margin:8px 0 4px">Start from a brief you showed me:</div>
+   <div class="row" style="flex-wrap:wrap"><button id="tplDC">Double Coverage</button><button id="tplEX">Expedia × IShowSpeed</button></div>
+   <div class="hint">Templates only copy the rules you showed me. Check them against the live brief.</div></div>
+ </div>
+ <div class="col" id="cRight"><div id="cEmpty" class="hint">Add or pick a campaign.</div><div id="cBody" style="display:none">
+  <div class="card"><div class="row"><input id="cName" style="flex:1;font-weight:600"><button id="cDel">Delete</button></div></div>
+  <div class="card"><h3>Videos <span id="vInfo"></span></h3>
+   <div id="drop" class="drop">Drop videos here <button id="vAdd">or choose files…</button></div>
+   <div id="vList"></div></div>
+  <div class="card"><h3>Rules and regulations</h3><textarea id="cRules" rows="9" style="width:100%" placeholder="Paste the brief here so it's one click away. This text is only for you to read."></textarea></div>
+  <div class="card"><h3>Brief numbers <span>(used by Story)</span></h3>
+   <div class="w2" style="margin:6px 0"><input id="cMin" placeholder="Min length (s)"><input id="cMax" placeholder="Max length (s)"></div>
+   <div class="row"><span class="lbl">Music</span><select id="cMusic" style="flex:1"><option value="none">None</option><option value="campaign_track_only">Campaign track only</option><option value="allowed">Allowed</option></select></div>
+   <input id="cClients" style="width:100%;margin:3px 0" placeholder="Client or artist names to watch for negative talk">
+   <input id="cDisc" style="width:100%;margin:3px 0" placeholder="Disclosure, exactly as in the brief">
+   <input id="cCredit" style="width:100%;margin:3px 0" placeholder="Credit line">
+   <input id="cTags" style="width:100%;margin:3px 0" placeholder="Hashtags"></div>
+  <div class="card"><h3>Watermark files</h3><div class="hint">Add the file(s) from the campaign's Resources. The watermark check looks for these on your timeline.</div>
+   <div id="wList"></div><div class="row"><button id="wAddBtn">Add watermark file…</button></div>
+   <div class="row"><span class="lbl">Corner</span><div class="pills" id="wPos"><button data-v="tl">Top left</button><button data-v="tr">Top right</button><button data-v="bl">Bottom left</button><button data-v="br">Bottom right</button></div></div>
+   <div class="row"><span class="lbl">Size</span><input type="range" id="wSize" min="8" max="50" step="1" style="flex:1"><span class="cnt" id="wSizeV"></span></div>
+   <div class="row"><span class="lbl">Opacity</span><input type="range" id="wOp" min="20" max="100" step="5" style="flex:1"><span class="cnt" id="wOpV"></span></div>
+   <div class="hint">Shorts and Reels cover the bottom fifth and right edge with buttons. Top left is the safest corner unless the brief says otherwise.</div>
+   <div class="row"><button id="wApply">Add to current timeline</button><span class="hint" id="wMsg"></span></div></div>
+  <div class="card"><h3>Pre-flight checks <span>(run before export)</span></h3>
+   <div class="hint">Green only when I positively find it. If I can't see it, it shows as unverified. Manual ones need your tick.</div>
+   <div id="kList"></div>
+   <div class="row" style="flex-wrap:wrap"><button id="kWm">+ Watermark</button><button id="kTx">+ Required words</button><button id="kMu">+ No music</button><button id="kMn">+ Manual tick</button></div></div>
+  <div class="card"><h3>Test the checks</h3><div class="hint">Feeds every check known-bad inputs and confirms it catches them, so a green means something.</div>
+   <div class="row"><button id="kTest">Test checks</button></div><div id="kTestOut" class="hint"></div></div>
+ </div></div>
+</div></div>
+
+<div class="modal" id="modal"><div class="box">
+  <div class="top"><b id="mTitle">Pick a style</b><input id="mq" placeholder="Search: shine, flicker, word, bounce" style="flex:1"><button id="mClose">Close</button></div>
+  <div class="body"><div class="g" id="mg"></div></div></div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+let TOOLS='',STY=[],HK=[],prefs={},analysis=null,plan=null,built=null;
+const D={pacing:'smooth',words:'auto',size:'medium',hookOn:'off',hookMode:'neo',hookTiming:'neo',hookPreset:null,hookLines:[],
+  rulebook:{Hook:'Layered Shadow Word Slide Up',Normal:'Minimal Word Slide Up',Punch:'Glow Scale Up',Question:'Inverted Flicker'},punch:''};
+let toastT=null,toastKind='';
+function toast(m,kind){clearTimeout(toastT);const t=$('toast');toastKind=m?(kind||'ok'):'';if(!m){t.style.display='none';return}
+  t.textContent=m;t.className=kind||'ok';t.style.display='block';if(kind!=='busy')toastT=setTimeout(()=>{t.style.display='none';toastKind=''},kind==='err'?9000:4500)}
+// every log line also shows where the person is looking: working (…), done, or a problem
+const log=m=>{const l=$('log');l.textContent+=m+'\n';l.scrollTop=1e9;
+  if(/failed|^ERROR|^Analyze first|Open a timeline|not clean|is black/i.test(m))toast(m,'err');
+  else if(/^(Built |Made |Transcript ready|Exported|Order is built|Added )/.test(m))toast(m,'ok');
+  else if(/…$/.test(m))toast(m,'busy')};
+// engine calls run one at a time (the engine refuses a second job while one runs), so they queue instead of being lost
+let jobChain=Promise.resolve();
+function runJob(c,a){const p=jobChain.then(()=>flow.run(c,a));jobChain=p.catch(()=>{});return p.finally(()=>{if(toastKind==='busy')toast('')})}
+const vsrc=f=>'file://'+TOOLS+'/previews/'+f;
+const styleFile=n=>{const s=STY.find(x=>x.name===n);return s?s.file:null};
+const io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting){if(!v.src)v.src=v.dataset.src;v.play().catch(()=>{})}else v.pause()}),{rootMargin:'150px'});
+function vid(f){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.dataset.src=vsrc(f);v.onerror=()=>log('Preview failed to load: '+f);io.observe(v);return v}
+
+function savePrefs(){flow.prefs(prefs)}
+function setPill(k,v){prefs[k]=v;document.querySelectorAll('.pills[data-k="'+k+'"] button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));savePrefs();
+  if(k==='hookOn')$('hookBox').style.display=v==='on'?'block':'none'; if(k==='hookMode'||k==='hookOn')renderHookLines(); if(k.startsWith('story_'))queueStory()}
+document.querySelectorAll('.pills[data-k]').forEach(p=>p.querySelectorAll('button').forEach(b=>b.onclick=()=>setPill(p.dataset.k,b.dataset.v)));
+
+function renderRoles(){const box=$('roles');box.innerHTML='';
+  for(const r of ['Hook','Normal','Punch','Question']){const d=document.createElement('div');d.className='role';
+    const t=document.createElement('div');t.className='thumb';const f=styleFile(prefs.rulebook[r]);if(f)t.appendChild(vid(f));
+    t.onclick=()=>openPicker('styles',n=>{prefs.rulebook[r]=n;savePrefs();renderRoles()});
+    d.innerHTML='<span>'+r+'</span>';d.appendChild(t);const n=document.createElement('span');n.className='hint';n.textContent=prefs.rulebook[r];d.appendChild(n);box.appendChild(d)}}
+
+function openPicker(kind,cb){const g=$('mg');$('modal').classList.add('show');$('mq').value='';$('mq').style.display=kind==='styles'?'':'none';
+  $('mTitle').textContent=kind==='styles'?'Pick a style ('+STY.length+')':'Pick a hook ('+HK.length+')';
+  const draw=()=>{g.innerHTML='';const q=$('mq').value.toLowerCase();
+    const L=kind==='styles'?STY.filter(s=>s.name.toLowerCase().includes(q)).map(s=>({f:s.file,n:s.name,v:s.name})):HK.map(h=>({f:h.file,n:'#'+h.id+' '+h.family+' · '+h.layers.map(l=>l[4]).join(' / '),v:h.id}));
+    L.forEach(x=>{const t=document.createElement('div');t.className='tile';t.appendChild(vid(x.f));const n=document.createElement('div');n.className='n';n.textContent=x.n;n.title=x.n;t.appendChild(n);
+      t.onclick=()=>{$('modal').classList.remove('show');cb(x.v)};g.appendChild(t)})};
+  $('mq').oninput=draw;draw()}
+$('mClose').onclick=()=>$('modal').classList.remove('show');
+
+function hookMeta(){return HK.find(h=>h.id===prefs.hookPreset)}
+function renderHook(){const h=hookMeta();const t=$('hookThumb');t.innerHTML='';if(h){t.appendChild(vid(h.file));$('hookName').textContent='#'+h.id+' '+h.family}renderHookLines()}
+$('hookThumb').onclick=()=>openPicker('hooks',id=>{prefs.hookPreset=id;prefs.hookLines=[];savePrefs();renderHook()});
+function renderHookLines(){const box=$('hookLines');box.innerHTML='';const h=hookMeta();if(!h||prefs.hookMode!=='neo')return;
+  const L=[...h.layers].sort((a,b)=>a[1]-b[1]);
+  L.forEach((l,i)=>{const o=(l[4]||'').trim();const r=document.createElement('div');r.className='row';
+    r.innerHTML='<span class="lbl">Line '+(i+1)+'</span>';const inp=document.createElement('input');inp.style.flex='1';inp.placeholder=o;inp.value=prefs.hookLines[i]||'';
+    const c=document.createElement('span');c.className='cnt';const up=()=>{c.textContent=inp.value.length+'/'+o.length;c.classList.toggle('over',inp.value.length>o.length);prefs.hookLines[i]=inp.value;savePrefs()};
+    inp.oninput=up;r.appendChild(inp);r.appendChild(c);box.appendChild(r);up()});
+  const n=document.createElement('div');n.className='hint';n.textContent='Neo original keeps his sizes, positions and stagger. Keep each line near its character budget.';box.appendChild(n)}
+
+flow.onEvent(ev=>{if(ev.type==='log')log(ev.msg);else if(ev.type==='error')log('ERROR: '+ev.msg);
+  else if(ev.type==='progress'){const b=$('exGo').disabled?$('exBar'):((ev.stage==='render'||ev.stage==='transcribe'||ev.stage==='align')&&!plan?$('anBar'):$('bBar'));b.style.width=(ev.pct||0)+'%'}});
+
+let curTl=null,curKey=null,curCached=false,curProj='';
+async function status(){const s=await runJob('status',{});if(!s||s.error)return s;if(s.type==='error'){$('st').textContent='Engine not reachable';return s}
+  curProj=s.project||'';curTl=s.timeline||null;curKey=s.key||null;curCached=!!s.cached;
+  $('st').textContent=(s.resolve?s.project+' › '+s.timeline:'Resolve not reachable')+(s.env?'':' · FlowEnv not mounted');return s}
+// the panel always works on the timeline Resolve has open. If that is not what was analyzed, analyze it first
+// (a saved transcript loads instantly), instead of doing nothing.
+async function ensureAnalysis(sync){if(sync||!analysis)await status();
+  if(analysis&&(!curKey||analysis.key===curKey))return true;
+  if(!curTl){log('Open a timeline in Resolve first.');return false}
+  log((analysis?'Timeline changed to '+curTl+'. ':'')+'Loading '+curTl+(curCached?' (saved transcript)…':' (first time: a few minutes)…'));
+  await analyze(false);await status();return !!analysis&&analysis.key===curKey}
+$('refresh').onclick=status;
+
+async function analyze(force){$('analyze').disabled=true;$('anBar').style.width='5%';log('Analyzing…');
+  const r=await runJob('analyze',{force});$('analyze').disabled=false;$('anBar').style.width='100%';
+  if(r&&r.type==='analyzed'){analysis=r;curTl=r.timeline;curKey=r.key;story=null;punchLoad();$('storyCard').style.display='none';$('anInfo').textContent=r.timeline+' · '+r.words.length+' words'+(r.cached?' (saved)':'');log('Transcript ready.')}else log('Analyze failed.')}
+$('analyze').onclick=()=>analyze(false);$('reanalyze').onclick=()=>analyze(true);
+
+async function makePlan(){if(!await ensureAnalysis(true))return;
+  const hook=prefs.hookOn==='on'&&prefs.hookPreset?{preset:prefs.hookPreset,mode:prefs.hookMode,timing:prefs.hookTiming,lines:prefs.hookMode==='neo'?prefs.hookLines:null}:null;
+  const params={key:analysis.key,pacing:prefs.pacing,words:prefs.words,size:prefs.size,rulebook:prefs.rulebook,
+    punch:$('punch').value.split(',').map(s=>s.trim()).filter(Boolean),hook,disable_old_titles:$('disOld').checked};
+  punchSave();
+  const r=await runJob('plan',params);if(r&&r.type==='planned'){plan=r;renderPlan();$('build').disabled=false}else log('Plan failed.')}
+$('plan').onclick=makePlan;
+
+function fmt(f){return ((f-plan.start)/plan.fps).toFixed(1)}
+function renderPlan(){const T=$('tbl');T.innerHTML='';$('planInfo').textContent=plan.captions.length+' captions';
+  $('hookSummary').textContent=plan.hook?('Hook #'+plan.hook.preset+' ('+plan.hook.mode+', '+plan.hook.timing+' timing) · '+fmt(plan.hook.range[0])+'–'+fmt(plan.hook.range[1])+' s'+(plan.hook.text?' · "'+plan.hook.text+'"':'')):'';
+  const opts=STY.map(s=>'<option>'+s.name+'</option>').join('');
+  plan.captions.forEach((c,i)=>{const tr=document.createElement('tr');
+    tr.innerHTML='<td class="tm">'+fmt(c.start)+'</td><td><input value="'+c.text.replace(/"/g,'&quot;')+'"></td><td><span class="tag">'+c.role+'</span></td><td><select>'+opts+'</select></td>';
+    const inp=tr.querySelector('input'),sel=tr.querySelector('select');sel.value=c.style;inp.oninput=()=>c.text=inp.value;sel.onchange=()=>c.style=sel.value;T.appendChild(tr)})}
+
+async function build(){if(!plan)return;$('build').disabled=true;$('bBar').style.width='10%';log('Building…');
+  const r=await runJob('build',plan);$('build').disabled=false;$('bBar').style.width='100%';
+  if(r&&r.type==='built'){built=r;log('Built '+r.timeline+': '+r.verified+'/'+r.captions+' captions verified, '+r.hook_layers+' hook layers'+(r.problems.length?' · problems at '+r.problems.join(','):''));
+    $('preview').disabled=false;$('pvHook').disabled=!plan.hook;if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed.')}
+$('build').onclick=build;
+
+async function preview(a,b){$('preview').disabled=true;log('Rendering preview…');
+  const r=await runJob('preview',{timeline:built.timeline,in:a,out:b});$('preview').disabled=false;
+  if(r&&r.type==='preview'){if(r.poster)$('pv').poster='file://'+r.poster;$('pv').src='file://'+r.path;$('pv').play().catch(()=>{});
+    if(r.black)log('The preview frame is black. Check that V1 is enabled and the footage is online.')}else log('Preview failed.')}
+$('preview').onclick=()=>{const a=plan.start+Math.round(parseFloat($('pin').value||0)*plan.fps),b=plan.start+Math.round(parseFloat($('pout').value||5)*plan.fps);preview(a,b)};
+$('pvHook').onclick=()=>{const h=plan.hook;preview(h.range[0],Math.max(h.range[1],h.range[0]+60))};
+
+
+// ---------------------------------------------------------------- story
+const TYPE_LIST=[['auto','Auto'],['hot_take','Hot take'],['story','Story'],['comedy','Comedy'],['debate','Debate'],['advice','Advice'],['reveal','Reveal'],['emotional','Emotional'],['interview','Q&A'],['freestyle','Freestyle']];
+const W_LIST=[['hook','Hook'],['arc','Arc'],['pay','Payoff'],['emo','Emotion'],['spec','Specifics'],['length','Length']];
+let CAMPS={order:[],items:{},current:null,active:{}};
+let story=null,selOpt=null,storyTimer=null;
+const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const stSec=f=>((f-story.start)/story.fps).toFixed(1);
+function drawTypePills(){const b=$('tpPills');b.innerHTML='';TYPE_LIST.forEach(([v,l])=>{const x=document.createElement('button');x.dataset.v=v;x.textContent=l;
+  if(v==='auto'&&story&&prefs.story_type==='auto')x.textContent='Auto → '+(story.types.find(t=>t.id===story.type_auto)||{label:''}).label;
+  x.classList.toggle('on',(prefs.story_type||'auto')===v);x.onclick=()=>{prefs.story_type=v;savePrefs();drawTypePills();queueStory()};b.appendChild(x)})}
+function curCamp(){const c=CAMPS.items[CAMPS.current];if(!c)return {};const o={};['min','max','music','clients','disclosure','credit','hashtags'].forEach(k=>{if(c[k])o[k]=c[k]});return o}
+function drawCampSel(){const sel=$('campSel');const have=new Set(CAMPS.order.map(id=>CAMPS.items[id].name));
+  sel.innerHTML=CAMPS.order.map(id=>'<option value="'+id+'">'+esc(CAMPS.items[id].name)+'</option>').join('')
+    +Object.entries(TPL).filter(([k,t])=>!have.has(t.name)).map(([k,t])=>'<option value="tpl:'+k+'">＋ Add '+esc(t.name)+'</option>').join('');
+  if(CAMPS.current)sel.value=CAMPS.current}
+$('campSel').onchange=()=>{const v=$('campSel').value;if(v.startsWith('tpl:')){const t=TPL[v.slice(4)];addCamp(t.name,JSON.parse(JSON.stringify(t)))}else CAMPS.current=v;
+  saveCamps();drawCampSel();queueStory();drawPfCamp()};
+$('campEdit').onclick=()=>showTab('camp');
+
+function drawWeights(){const b=$('wBox');b.innerHTML='';prefs.story_w=prefs.story_w||{};
+  W_LIST.forEach(([k,l])=>{const r=document.createElement('div');r.className='row';r.innerHTML='<span class="lbl">'+l+'</span>';
+    const i=document.createElement('input');i.type='range';i.min=.5;i.max=1.5;i.step=.1;i.value=prefs.story_w[k]||1;i.style.flex=1;
+    const v=document.createElement('span');v.className='cnt';v.textContent=(+i.value).toFixed(1)+'×';
+    i.oninput=()=>{v.textContent=(+i.value).toFixed(1)+'×'};i.onchange=()=>{prefs.story_w[k]=+i.value;savePrefs();queueStory()};r.appendChild(i);r.appendChild(v);b.appendChild(r)})}
+$('wAdv').onclick=()=>{const b=$('wBox');b.style.display=b.style.display==='none'?'block':'none';if(b.style.display==='block')drawWeights()};
+
+function queueStory(){if(!analysis||!story)return;clearTimeout(storyTimer);storyTimer=setTimeout(()=>runStory(),350)}
+['sFrom','sTo','sCustom'].forEach(id=>$(id).onchange=()=>{prefs.sCustom=$('sCustom').value;if(id==='sCustom')$('sHookText').value='';savePrefs();queueStory()});
+$('sLang').onchange=()=>{prefs.sLang=$('sLang').checked;savePrefs();queueStory()};
+
+async function runStory(win){
+  if(!await ensureAnalysis(win===0))return;
+  $('storyRun').disabled=true;
+  const w={};Object.entries(prefs.story_w||{}).forEach(([k,v])=>{if(v!==1)w[k]=v});
+  const a=parseFloat($('sFrom').value),b=parseFloat($('sTo').value);
+  const params={key:analysis.key,type:prefs.story_type||'auto',goal:prefs.story_goal==='auto'?null:prefs.story_goal,mode:prefs.story_mode==='auto'?null:prefs.story_mode,
+    profile:prefs.story_profile||'balanced',scope:prefs.story_scope==='whole'?'whole':(prefs.story_scope||'auto'),weights:w,campaign:curCamp(),custom_hook:$('sCustom').value,
+    flag_language:$('sLang').checked,window:win==null?(story?story.window:0):win};
+  if(!isNaN(a)&&!isNaN(b)&&b>a)params.range=[analysis.start+Math.round(a*analysis.fps),analysis.start+Math.round(b*analysis.fps)];
+  if(params.scope==='whole')params.scope='whole';
+  const r=await runJob('story',params);$('storyRun').disabled=false;
+  if(r&&r.type==='story'){const keep=story&&story.window===r.window&&selOpt!=null&&r.options.some(o=>o.id===selOpt);story=r;if(!keep)selOpt=(r.modes[r.mode]||{}).hook;drawTypePills();renderStory();prefs.story_last={type:r.vtype,mode:r.mode};savePrefs()}
+  else log('Story failed.')}
+$('storyRun').onclick=()=>runStory(0);
+
+function selOption(){return story&&story.options.find(o=>o.id===selOpt)}
+function curHookText(){const c=$('sCustom').value.trim();return $('sHookText').value.trim()||c}
+function renderStory(){const R=story,card=$('storyCard');card.style.display='block';
+  const T=R.types.find(t=>t.id===R.vtype);
+  $('sSum').textContent=T.label+(R.vtype!==R.type_auto?' (you chose)':' (detected '+Math.round(R.type_conf*100)+'%)')+' · score '+R.win.score+' · '+R.win.dur+' s · '+R.band[0]+'–'+R.band[1]+' s target';
+  $('stInfo').textContent=T.label+' · '+R.win.score;
+  let w='';R.notes.concat(R.warn).forEach(n=>w+='<div class="ck warn">• '+esc(n)+'</div>');w+='<div class="sub" style="margin:4px 0">'+esc(T.note)+'</div>';$('sWarn').innerHTML=w;
+  // windows
+  const W=$('sWins');W.innerHTML='';if(R.windows.length>1){W.innerHTML='<h4>Best clips found</h4>';R.windows.forEach((x,i)=>{const d=document.createElement('div');d.className='win'+(i===R.window?' sel':'');
+    d.innerHTML='<b>#'+(i+1)+'</b> '+stSec(x.a)+'–'+stSec(x.b)+' s · '+x.dur+' s<span class="sc">'+x.score+'</span>';d.onclick=()=>{selOpt=null;runStory(i)};W.appendChild(d)})}
+  // bars
+  $('sBars').innerHTML=Object.entries(R.win.parts).map(([k,v])=>'<div class="pb"><span>'+(W_LIST.find(x=>x[0]===k)||[k,k])[1]+'</span><div><i style="width:'+v+'%"></i></div><span>'+v+'</span></div>').join('')+(R.win.penalty?'<div class="pb"><span>Standalone</span><div><i style="width:'+Math.min(100,R.win.penalty*5)+'%;background:var(--bad)"></i></div><span>−'+R.win.penalty+'</span></div>':'');
+  // strip
+  const tot=R.lines.reduce((a,l)=>a+(l.b-l.a),0)||1;$('sStrip').innerHTML=R.lines.map(l=>'<i class="r-'+l.role+'" style="width:'+((l.b-l.a)/tot*100)+'%" title="'+esc(l.role+' · '+l.text)+'"></i>').join('');
+  $('sLines').innerHTML=R.lines.map(l=>'<div class="ln"><span class="chip r-'+l.role+'" style="color:#fff">'+l.role+'</span><span class="sub">'+stSec(l.a)+' s · hook '+l.hook+' · payoff '+l.pay+(l.standalone>=40?' · needs context':'')+'</span><br>'+esc(l.text)+'</div>').join('');
+  // options
+  const O=$('sOpts');O.innerHTML='';R.options.forEach(o=>{const d=document.createElement('div');d.className='opt'+(o.id===selOpt?' sel':'');
+    const bad=o.issues.length;d.innerHTML='<b>'+esc(o.text)+'</b><span class="sc">'+o.score+'</span><br><span class="chip">'+(R.hook_types[o.tags[0]]||o.tags[0])+'</span><span class="chip">'+o.where+' · '+stSec(o.start)+' s</span>'+(o.trimmed?'<span class="chip">trimmed</span>':'')+(o.proper.length?'<span class="chip">name: '+esc(o.proper[0])+'</span>':'')+(bad?o.issues.map(i=>'<div class="ck fail">'+i.id+': '+esc(i.msg)+'</div>').join(''):'');
+    d.onclick=()=>{selOpt=o.id;$('sHookText').value=o.text;renderStory();updCnt()};O.appendChild(d)});
+  const so=selOption();if(!$('sHookText').value)$('sHookText').value=$('sCustom').value.trim()||(so?so.text:R.hook_text);updCnt();
+  // modes
+  const M=$('sModes');M.innerHTML='';Object.values(R.modes).forEach(m=>{const d=document.createElement('div');d.className='mode'+(m.id===R.mode?' sel':'')+(m.eligible?'':' off');
+    d.innerHTML='<b>'+m.id+' · '+m.name+'</b>'+(m.id===R.rec?' <span class="chip">best fit</span>':'')+(m.eligible?'<span class="sc">fit '+m.fit+' · '+m.new_dur+' s</span>':'<span class="sc">no</span>')+'<br><span class="sub">'+esc(m.eligible?m.desc:m.why)+'</span>'
+      +(m.eligible?m.segments.map(s=>'<div class="sub">'+(s.dup?'copy ':'')+s.role+' '+stSec(s.a)+'–'+stSec(s.b)+' s'+(s.text?' · "'+esc(s.text)+'"':'')+'</div>').join(''):'');
+    if(m.eligible)d.onclick=()=>{selOpt=m.hook;$('sHookText').value='';setPill('story_mode',m.id)};M.appendChild(d)});
+  // checks
+  const ic={ok:'✓',warn:'!',fail:'✕',info:'i'};const all=R.checks.concat(R.campaign);
+  const soH=selOption();
+  $('sChecks').innerHTML=all.map(c=>{let msg=c.msg;if(c.id==='H1'&&soH&&/spoken word for word/.test(msg))msg='Hook text is spoken word for word at '+stSec(soH.start)+' s.';
+    return '<div class="ck '+c.status+'"><b>'+ic[c.status]+' '+esc(c.id)+'</b> '+esc(msg)+'</div>'}).join('')+(R.dead.n?'<div class="ck info">Dead air: '+R.dead.n+' gaps over 0.6 s, '+R.dead.secs+' s total.</div>':'');
+  // meta
+  let m='<div class="ck"><b>'+esc(R.music.label)+'</b> · '+esc(R.music.note)+'</div>';
+  if(R.interrupt)m+='<div class="ck info">Pattern interrupt around '+stSec(R.interrupt.a)+' s: freeze, zoom or B-roll for 0.5 s.</div>';
+  if(R.keywords.length)m+='<div style="margin:6px 0">'+R.keywords.map(k=>'<span class="chip">'+esc(k)+'</span>').join('')+'</div>';
+  if(R.caption_template)m+='<div class="ck"><span class="sub">Caption template</span><br>'+esc(R.caption_template)+'</div>';
+  $('sMeta').innerHTML=m;punchHint();
+  $('sCopy').style.display=R.caption_template?'':'none'}
+function updCnt(){const n=$('sHookText').value.trim().split(/\s+/).filter(Boolean).length;const c=$('sHookCnt');c.textContent=n+'/7';c.classList.toggle('over',n>7)}
+$('sHookText').oninput=updCnt;
+
+$('sKw').onclick=()=>{if(!story)return;const cur=$('punch').value.split(',').map(s=>s.trim()).filter(Boolean);story.keywords.forEach(k=>{if(!cur.some(c=>c.toLowerCase()===k.toLowerCase()))cur.push(k)});$('punch').value=cur.join(', ');punchSave();log('Added keywords to punch words.')};
+// punch words belong to ONE clip: saved per transcript key, never carried to the next video
+function punchSave(){prefs.punchBy=prefs.punchBy||{};if(analysis)prefs.punchBy[analysis.key]=$('punch').value;savePrefs()}
+function punchLoad(){const v=(prefs.punchBy&&analysis&&prefs.punchBy[analysis.key])||'';$('punch').value=v;punchHint()}
+function punchHint(){const k=story&&story.keywords&&story.keywords.length?story.keywords.slice(0,5).join(', '):'';$('punch').placeholder=k?('Suggested for this clip: '+k+' (press "Keywords to punch words")'):'Words to punch. Suggested from this clip after Analyze story'}
+
+$('sOrd').onclick=async()=>{if(!story||!analysis)return;if(!await ensureAnalysis(true))return;const m=story.modes[story.mode];
+  if(!m||!m.eligible){log('Pick an order that is available.');return}
+  if(m.id==='E'){log('Order E is as spoken: nothing to move.');return}
+  const ht=$('sHookText').value;$('sOrd').disabled=true;log('Building order '+m.id+' ('+m.name+')…');
+  const r=await runJob('reorder',{key:analysis.key,segments:m.segments.map(s=>[s.a,s.b]),label:'ORD'+m.id});$('sOrd').disabled=false;
+  if(r&&r.type==='reordered'){log('Made '+r.timeline+' ('+r.got_s+' s, '+r.pieces+' pieces). Now analyzing it.');
+    await analyze(false);story=null;$('storyCard').style.display='none';setPill('story_mode','E');selOpt=null;await runStory(0);
+    if(story&&ht){const c=story.options.filter(o=>o.text===ht).sort((a,b)=>a.start-b.start)[0];if(c)selOpt=c.id;$('sHookText').value=ht;renderStory();updCnt()}log('Order is built in. Check the hook text, then make the caption plan.')}
+  else log('Build order failed.')};
+$('sCopy').onclick=()=>{navigator.clipboard.writeText(story.caption_template).then(()=>log('Caption copied.'))};
+$('sMk').onclick=async()=>{if(!story)return;const ht=$('sHookText').value.trim();
+  const mk=story.markers.map(m=>m.name==='Hook'&&ht?Object.assign({},m,{note:'Text hook: '+ht+' | line: '+m.note.split('| line: ').pop()}):m);
+  const r=await runJob('story_apply',{markers:mk});if(r&&r.type==='story_applied')log('Added '+r.added+'/'+r.total+' markers to '+r.timeline+'. Nothing was cut.');else log('Markers failed.')};
+$('sUse').onclick=()=>{const t=$('sHookText').value.trim();if(!t)return;
+  const words=t.split(/\s+/);prefs.hookOn='on';prefs.hookMode='neo';prefs.hookTiming='neo';
+  const h=hookMeta();
+  if(!h){openPicker('hooks',id=>{prefs.hookPreset=id;prefs.hookLines=[];fillHookLines(words);fitHookMode();renderHook()});return}
+  fillHookLines(words);fitHookMode();renderHook()};
+function fitHookMode(){const h=hookMeta();if(!h)return;const L=[...h.layers].sort((a,b)=>a[1]-b[1]);
+  if(L.some((l,i)=>(prefs.hookLines[i]||'').length>((l[4]||'').trim().length||12))){setPill('hookMode','adapt');log('Hook text is longer than this style fits, so it uses Adapt to speech.')}}
+function fillHookLines(words){const h=hookMeta();if(!h)return;const L=[...h.layers].sort((a,b)=>a[1]-b[1]);const budgets=L.map(l=>(l[4]||'').trim().length||12);
+  const out=[];let i=0;for(let k=0;k<L.length;k++){let line='';const left=L.length-k;
+    while(i<words.length&&(words.length-i>left-1)&&(line===''||(line+' '+words[i]).length<=budgets[k]+2)){line=line?line+' '+words[i]:words[i];i++}
+    out.push(line)}
+  while(i<words.length){out[out.length-1]+=' '+words[i++]}
+  prefs.hookLines=out;savePrefs();['hookOn','hookMode','hookTiming'].forEach(k=>setPill(k,prefs[k]));renderHookLines();log('Hook lines filled from the story text. Check the character counts.')}
+
+// ---------------------------------------------------------------- campaigns
+const STATUS=['New','Editing','Exported','Posted','Submitted'];
+const slug=n=>(n||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'campaign';
+const kid=()=>'k'+Math.random().toString(36).slice(2,8);
+const base=f=>String(f).split(/[\\/]/).pop();
+function saveCamps(){flow.writeJSON('campaigns/campaigns.json',CAMPS)}
+function addCamp(name,init,silent){let id=slug(name),n=2;while(CAMPS.items[id])id=slug(name)+'-'+n++;
+  CAMPS.items[id]=Object.assign({name,rules_text:'',min:'',max:'',music:'none',clients:'',disclosure:'',credit:'',hashtags:'',watermark:[],checks:[],sources:[]},init||{});
+  CAMPS.order.push(id);CAMPS.current=id;flow.mkdir('campaigns/'+id+'/exports');if(!silent)saveCamps();return id}
+async function loadCamps(){const j=await flow.readJSON('campaigns/campaigns.json');if(j&&j.items)CAMPS=Object.assign({order:[],items:{},current:null,active:{}},j);
+  if(!CAMPS.order.length)addCamp('Personal (no brief)',{music:'allowed'},false);if(!CAMPS.items[CAMPS.current])CAMPS.current=CAMPS.order[0]}
+const cur=()=>CAMPS.items[CAMPS.current];
+
+const TPL={
+ dc:{name:'Double Coverage Weekly',music:'none',hashtags:'#DoubleCoverage',
+  rules_text:'Double Coverage Weekly (Reach). Source: the Double Coverage x Josh Hokit podcast is strongly suggested, any other Double Coverage content is also acceptable. Double Coverage must be the main focus.\nPlatforms: TikTok, Instagram Reels, YouTube Shorts, X. 50% native English-speaking audience (USA, CA, AU, UK, NZ).\nCaption must use #DoubleCoverage. Videos MUST have the Double Coverage watermark. Videos MUST have Zach, the host, in the video.\nNot allowed: negative light on Double Coverage or guests, manipulating views, logos of any kind, repetitive thumbnails, non-matching or Japanese captions.\nPayout: starts at 10,000 views once approved. Submit each link within 30 minutes of posting.\nWhat to look for: funny moments, memorable quotes, reactions from their social accounts.',
+  checks:[{id:kid(),type:'watermark',label:'Double Coverage watermark on the video'},{id:kid(),type:'text',label:'Caption has #DoubleCoverage',terms:['#DoubleCoverage'],where:'caption',mode:'all'},
+   {id:kid(),type:'manual',label:'Zach (the host) is in the video'},{id:kid(),type:'manual',label:'Double Coverage is the main focus'},{id:kid(),type:'manual',label:'No other logos'},{id:kid(),type:'manual',label:'Nothing negative about Double Coverage or the guests'}]},
+ ex:{name:'Expedia x IShowSpeed',music:'none',hashtags:'#IShowSpeed',
+  rules_text:'Expedia x IShowSpeed $8,000 (Reach). Source: only IShowSpeed\'s Expedia segment from his stream on 11.6.26. Approved footage: from 2:56:29 to the end of the stream (see Resources).\nVideos MUST mention "Expedia" and Expedia must be a major focus. Platforms: TikTok, Instagram Reels, YouTube Shorts. 50% native English-speaking audience.\nAccounts only in the streamer or travel niche. Caption/text overlay must mention the destination accurately. Captions must use #IShowSpeed.\nNot allowed: negative light on IShowSpeed or Expedia, manipulating views, logos other than Expedia, hate farming, NSFW, repetitive thumbnails or Japanese captions.\nPayout: starts at 10,000 views once approved. Submit each link within 30 minutes of posting.',
+  checks:[{id:kid(),type:'text',label:'"Expedia" said or in the caption',terms:['Expedia'],where:'either',mode:'all'},{id:kid(),type:'text',label:'Caption has #IShowSpeed',terms:['#IShowSpeed'],where:'caption',mode:'all'},
+   {id:kid(),type:'manual',label:'Footage is from 2:56:29 to the end of the 11.6.26 stream'},{id:kid(),type:'manual',label:'Caption names the destination accurately'},{id:kid(),type:'manual',label:'Expedia is a major focus'},{id:kid(),type:'manual',label:'No logos except Expedia'},{id:kid(),type:'manual',label:'Nothing negative about IShowSpeed or Expedia'}]}
+};
+
+function showTab(t){const c=t==='camp';$('tabClip').classList.toggle('on',!c);$('tabCamp').classList.toggle('on',c);document.querySelector('main').style.display=c?'none':'grid';$('campView').style.display=c?'block':'none';if(c)renderCamp()}
+$('tabClip').onclick=()=>showTab('clip');$('tabCamp').onclick=()=>showTab('camp');
+
+function renderCamp(){const L=$('cList');L.innerHTML='';
+  CAMPS.order.forEach(id=>{const c=CAMPS.items[id],n=c.sources.length,done=c.sources.filter(x=>x.status==='Submitted').length;const d=document.createElement('div');d.className='crow'+(id===CAMPS.current?' sel':'');
+    d.innerHTML='<b>'+esc(c.name)+'</b><span class="sub">'+n+' video'+(n===1?'':'s')+' · '+done+' submitted · '+c.checks.length+' checks</span>';d.onclick=()=>{CAMPS.current=id;saveCamps();renderCamp();drawCampSel();drawPfCamp()};L.appendChild(d)});
+  const c=cur();$('cEmpty').style.display=c?'none':'block';$('cBody').style.display=c?'block':'none';if(!c)return;
+  $('cName').value=c.name;$('cRules').value=c.rules_text||'';
+  [['cMin','min'],['cMax','max'],['cMusic','music'],['cClients','clients'],['cDisc','disclosure'],['cCredit','credit'],['cTags','hashtags']].forEach(([i,k])=>$(i).value=c[k]||(k==='music'?'none':''));
+  renderVideos();renderWm();renderWmOpts();renderChecks()}
+$('cName').onchange=()=>{cur().name=$('cName').value.trim()||cur().name;saveCamps();renderCamp();drawCampSel();drawPfCamp()};
+$('cRules').onchange=()=>{cur().rules_text=$('cRules').value;saveCamps()};
+[['cMin','min'],['cMax','max'],['cMusic','music'],['cClients','clients'],['cDisc','disclosure'],['cCredit','credit'],['cTags','hashtags']].forEach(([i,k])=>$(i).onchange=()=>{cur()[k]=$(i).value.trim();saveCamps();queueStory()});
+$('cNew').onclick=()=>{const n=$('cNewName').value.trim();if(!n)return;addCamp(n);$('cNewName').value='';renderCamp();drawCampSel();drawPfCamp()};
+$('tplDC').onclick=()=>{addCamp(TPL.dc.name,JSON.parse(JSON.stringify(TPL.dc)));renderCamp();drawCampSel();drawPfCamp()};
+$('tplEX').onclick=()=>{addCamp(TPL.ex.name,JSON.parse(JSON.stringify(TPL.ex)));renderCamp();drawCampSel();drawPfCamp()};
+$('cDel').onclick=()=>{if(CAMPS.order.length<2){log('Keep at least one campaign.');return}const id=CAMPS.current;if(!$('cDel').dataset.arm){$('cDel').dataset.arm=1;$('cDel').textContent='Sure? Click again';setTimeout(()=>{delete $('cDel').dataset.arm;$('cDel').textContent='Delete'},3000);return}
+  delete CAMPS.items[id];CAMPS.order=CAMPS.order.filter(x=>x!==id);CAMPS.current=CAMPS.order[0];delete $('cDel').dataset.arm;$('cDel').textContent='Delete';saveCamps();renderCamp();drawCampSel();drawPfCamp()};
+
+// videos
+function addSources(paths){const c=cur();if(!c)return;let n=0;paths.forEach(f=>{if(!f||c.sources.some(x=>x.path===f))return;c.sources.push({id:kid(),path:f,name:base(f),status:'New',link:'',views:''});n++});if(n){saveCamps();renderVideos();renderCamp()}}
+function renderVideos(){const c=cur(),L=$('vList');L.innerHTML='';$('vInfo').textContent=c.sources.length?c.sources.length+' video'+(c.sources.length===1?'':'s'):'';
+  c.sources.forEach(sv=>{const d=document.createElement('div');d.className='vrow';
+    d.innerHTML='<div class="nm" title="'+esc(sv.path)+'">'+esc(sv.name)+'</div><select>'+STATUS.map(x=>'<option'+(x===sv.status?' selected':'')+'>'+x+'</option>').join('')+'</select>'
+     +'<div class="rr"><input placeholder="Post link" value="'+esc(sv.link)+'"><input placeholder="Views" value="'+esc(sv.views)+'"><button class="op">Open in Resolve</button><button class="rm" title="Remove from list">✕</button></div>';
+    const q=d.querySelectorAll('input'),sel=d.querySelector('select');
+    sel.onchange=()=>{sv.status=sel.value;saveCamps();renderCamp()};q[0].onchange=()=>{sv.link=q[0].value.trim();saveCamps()};q[1].onchange=()=>{sv.views=q[1].value.trim();saveCamps()};
+    d.querySelector('.rm').onclick=()=>{c.sources=c.sources.filter(x=>x!==sv);saveCamps();renderVideos();renderCamp()};
+    d.querySelector('.op').onclick=async()=>{log('Opening '+sv.name+' in Resolve…');const r=await runJob('camp_import',{path:sv.path});
+      if(r&&r.type==='camp_imported'){CAMPS.active[CAMPS.current]=sv.id;if(sv.status==='New')sv.status='Editing';saveCamps();renderVideos();log('Timeline '+r.timeline+' ready. Go to the Clip tab and press Analyze.')}else log('Open failed.')};
+    L.appendChild(d)})}
+$('vAdd').onclick=async()=>{addSources(await flow.pick('video'))};
+const dz=$('drop');['dragenter','dragover'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('over')}));
+['dragleave','drop'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',ev=>{const f=[...ev.dataTransfer.files].map(x=>flow.pathOf(x)).filter(Boolean);if(!f.length)log('Drop gave no file path. Use "or choose files…".');else addSources(f)});
+document.addEventListener('dragover',e=>e.preventDefault());document.addEventListener('drop',e=>{if(!dz.contains(e.target))e.preventDefault()});
+
+// watermark
+function renderWm(){const c=cur(),L=$('wList');L.innerHTML='';(c.watermark||[]).forEach(f=>{const d=document.createElement('div');d.className='row';d.innerHTML='<span style="flex:1;font-size:12px" title="'+esc(f)+'">'+esc(base(f))+'</span><button>✕</button>';
+  d.querySelector('button').onclick=()=>{c.watermark=c.watermark.filter(x=>x!==f);saveCamps();renderWm()};L.appendChild(d)});
+  if(!(c.watermark||[]).length)L.innerHTML='<div class="hint">None yet.</div>'}
+$('wAddBtn').onclick=async()=>{const f=await flow.pick('image');const c=cur();f.forEach(x=>{if(!c.watermark.includes(x))c.watermark.push(x)});saveCamps();renderWm()};
+
+// checks editor
+function renderChecks(){const c=cur(),L=$('kList');L.innerHTML='';
+  c.checks.forEach(k=>{const d=document.createElement('div');d.className='krow';const T={watermark:'Watermark on timeline',text:'Required words',music:'No music',manual:'Manual tick'}[k.type];
+    let h='<span class="chip">'+T+'</span><input class="kl" style="width:60%" value="'+esc(k.label||'')+'" placeholder="Label"> <button class="kx">✕</button>';
+    if(k.type==='text')h+='<div><input class="kt" style="width:98%" placeholder="Words or #hashtags, comma separated" value="'+esc((k.terms||[]).join(', '))+'"></div><div>Must appear in <select class="kw"><option value="caption">the caption</option><option value="transcript">what is said</option><option value="either">caption or what is said</option></select> <select class="km"><option value="all">all of them</option><option value="any">any one</option></select></div>';
+    d.innerHTML=h;
+    d.querySelector('.kl').onchange=e=>{k.label=e.target.value;saveCamps()};
+    d.querySelector('.kx').onclick=()=>{c.checks=c.checks.filter(x=>x!==k);saveCamps();renderChecks();renderCamp()};
+    if(k.type==='text'){const kt=d.querySelector('.kt'),kw=d.querySelector('.kw'),km=d.querySelector('.km');kw.value=k.where||'either';km.value=k.mode||'all';
+      kt.onchange=()=>{k.terms=kt.value.split(',').map(x=>x.trim()).filter(Boolean);saveCamps()};kw.onchange=()=>{k.where=kw.value;saveCamps()};km.onchange=()=>{k.mode=km.value;saveCamps()}}
+    L.appendChild(d)});
+  if(!c.checks.length)L.innerHTML='<div class="hint">No checks yet.</div>'}
+function addCheck(type,extra){const c=cur();c.checks.push(Object.assign({id:kid(),type,label:{watermark:'Watermark on the video',text:'Required words',music:'No music',manual:'New check'}[type]},extra||{}));saveCamps();renderChecks();renderCamp()}
+$('kWm').onclick=()=>addCheck('watermark');$('kTx').onclick=()=>addCheck('text',{terms:[],where:'either',mode:'all'});$('kMu').onclick=()=>addCheck('music');$('kMn').onclick=()=>addCheck('manual');
+$('kTest').onclick=async()=>{$('kTest').disabled=true;$('kTestOut').textContent='Testing…';const c=cur();const r=await runJob('selftest',{watermark:c.watermark});$('kTest').disabled=false;
+  if(!(r&&r.type==='selftest')){$('kTestOut').textContent='Test failed to run.';return}
+  const bad=r.tests.filter(t=>!t.ok);let h='<div class="ck '+(bad.length?'fail':'ok')+'"><b>'+r.passed+' of '+r.total+' known cases handled correctly.</b></div>'+bad.map(b=>'<div class="ck fail">✕ '+esc(b.name)+'</div>').join('');
+  r.live.forEach(l=>h+='<div class="ck '+(l.exists?'ok':'fail')+'">'+(l.exists?'✓':'✕')+' watermark file '+(l.exists?'found: ':'is missing on disk: ')+esc(base(l.file))+'</div>');
+  if(c.checks.some(k=>k.type==='watermark')&&!c.watermark.length)h+='<div class="ck warn">! A watermark check exists but no watermark file is added. It will show as unverified.</div>';
+  if(c.checks.some(k=>k.type==='text'&&!(k.terms||[]).length))h+='<div class="ck warn">! A required-words check has no words.</div>';
+  $('kTestOut').innerHTML=h};
+
+// ---------------------------------------------------------------- watermark
+function wmOpts(c){return{pos:c.wm_pos||'tl',size:c.wm_size||20,opacity:c.wm_opacity||100}}
+function renderWmOpts(){const c=cur(),o=wmOpts(c);document.querySelectorAll('#wPos button').forEach(b=>b.classList.toggle('on',b.dataset.v===o.pos));
+  $('wSize').value=o.size;$('wSizeV').textContent=o.size+'%';$('wOp').value=o.opacity;$('wOpV').textContent=o.opacity+'%'}
+document.querySelectorAll('#wPos button').forEach(b=>b.onclick=()=>{cur().wm_pos=b.dataset.v;saveCamps();renderWmOpts()});
+$('wSize').oninput=()=>{$('wSizeV').textContent=$('wSize').value+'%'};$('wSize').onchange=()=>{cur().wm_size=+$('wSize').value;saveCamps()};
+$('wOp').oninput=()=>{$('wOpV').textContent=$('wOp').value+'%'};$('wOp').onchange=()=>{cur().wm_opacity=+$('wOp').value;saveCamps()};
+async function applyWatermark(timeline){const c=cur();if(!c||!(c.watermark||[]).length){log('Add a watermark file to this campaign first.');return false}
+  const o=wmOpts(c);const a=Object.assign({file:c.watermark[0]},o);if(timeline)a.timeline=timeline;
+  $('wApply').disabled=true;$('wMsg').textContent='Adding…';const r=await runJob('watermark',a);$('wApply').disabled=false;
+  if(r&&r.type==='watermarked'){$('wMsg').textContent='Added on V'+r.track+' ('+r.coverage+'% of the timeline). Look at it once.';log('Watermark added to '+r.timeline+' on V'+r.track+'.');return true}
+  $('wMsg').textContent='Failed.';log('Watermark failed.');return false}
+$('wApply').onclick=()=>applyWatermark();
+
+// ---------------------------------------------------------------- preflight (in Export)
+let pfTicks={},pfRes=null,exForce=false;
+const PFI={pass:'✓',fail:'✕',warn:'!',unverified:'?',manual:'☐'};
+function drawPfCamp(){const sel=$('pfCamp');sel.innerHTML=CAMPS.order.map(id=>'<option value="'+id+'">'+esc(CAMPS.items[id].name)+'</option>').join('');sel.value=CAMPS.current||'';pfRes=null;pfTicks={};exForce=false;$('pfOut').innerHTML='';$('pfSum').textContent='';$('exGo').textContent='Export current timeline'}
+$('pfCamp').onchange=()=>{CAMPS.current=$('pfCamp').value;saveCamps();drawCampSel();drawPfCamp();queueStory()};
+function pfReady(r){return r.results.every(x=>x.status==='pass')}
+function pfSummary(r){const c={pass:0,fail:0,warn:0,unverified:0,manual:0};r.results.forEach(x=>c[x.status]++);const bits=[c.pass+' ok'];if(c.fail)bits.push(c.fail+' failed');if(c.warn)bits.push(c.warn+' to look at');if(c.unverified)bits.push(c.unverified+' unverified');if(c.manual)bits.push(c.manual+' to tick');return bits.join(' · ')}
+function renderPf(r){pfRes=r;const o=$('pfOut');o.innerHTML='';
+  r.results.forEach(x=>{const d=document.createElement('div');d.className='pf';const st=x.status;
+    d.innerHTML='<b class="'+(st==='pass'?'ok':st==='fail'?'fail':st==='manual'?'info':'warn')+'">'+PFI[st]+'</b><div><span>'+esc(x.label)+'</span><br><span class="sub">'+esc(x.msg)+'</span></div>';
+    if(x.id&&x.auto&&st!=='pass'&&/atermark/.test(x.label+x.msg)){const bt=document.createElement('button');bt.textContent='Add watermark now';bt.style.marginTop='4px';bt.onclick=async()=>{if(await applyWatermark())runPf()};d.children[1].appendChild(document.createElement('br'));d.children[1].appendChild(bt)}
+    if(!x.auto){const b=d.querySelector('b');b.style.cursor='pointer';b.onclick=()=>{pfTicks[x.id]=!pfTicks[x.id];x.status=pfTicks[x.id]?'pass':'manual';x.msg=pfTicks[x.id]?'You ticked it.':'Tick it once you\'ve looked.';renderPf(pfRes)}}
+    o.appendChild(d)});
+  $('pfSum').textContent=pfSummary(r)+(r.has_transcript?'':' · no transcript yet')}
+async function runPf(){const c=cur();if(!c)return null;$('pfRun').disabled=true;
+  const r=await runJob('preflight',{campaign:{min:c.min,max:c.max,watermark:c.watermark,checks:c.checks},caption:$('pfCap').value,ticks:pfTicks});$('pfRun').disabled=false;
+  if(r&&r.type==='preflight'){renderPf(r);return r}log('Pre-flight failed to run.');return null}
+$('pfRun').onclick=()=>{exForce=false;$('exGo').textContent='Export current timeline';runPf()};
+
+// ---------------------------------------------------------------- export
+async function exInfo(){const r=await runJob('export_info',{});if(r&&r.type==='export_info'){prefs._ex=r;
+  $('exInfo').textContent=r.timeline+' · '+r.tw+'×'+r.th;$('exHint').textContent='Original = '+(r.orig?r.orig[0]+'×'+r.orig[1]:'unknown')+'. Renders from a copy when the size differs.'}}
+function exSync(){$('exCustom').style.display=prefs.exPreset==='custom'?'flex':'none'}
+document.querySelectorAll('.pills[data-k="exPreset"] button').forEach(b=>b.addEventListener('click',exSync));
+async function doExport(){$('exGo').disabled=true;$('exBar').style.width='5%';$('exOut').textContent='';log('Exporting…');
+  const a={preset:prefs.exPreset||'9x16'};if(CAMPS.current&&CAMPS.items[CAMPS.current]&&CAMPS.items[CAMPS.current].checks.length+CAMPS.items[CAMPS.current].sources.length>0)a.dir=TOOLS+'/campaigns/'+CAMPS.current+'/exports';if(a.preset==='custom'){a.w=parseInt($('exW').value);a.h=parseInt($('exH').value);if(!(a.w>0&&a.h>0)){log('Enter a width and height.');$('exGo').disabled=false;return}}
+  const r=await runJob('export',a);$('exGo').disabled=false;$('exBar').style.width='100%';
+  if(r&&r.type==='exported'){$('exOut').textContent='Saved '+r.size[0]+'×'+r.size[1]+': '+r.path;log('Exported '+r.path);
+    const c=cur(),sid=CAMPS.active[CAMPS.current],sv=c&&c.sources.find(x=>x.id===sid);if(sv&&(sv.status==='New'||sv.status==='Editing')){sv.status='Exported';saveCamps()}}else log('Export failed.')}
+$('exGo').onclick=async()=>{const c=cur();
+  if(c&&c.checks&&c.checks.length&&!exForce){const r=await runPf();if(!r)return;
+    if(!pfReady(r)){exForce=true;$('exGo').textContent='Export anyway';log('Pre-flight is not clean ('+pfSummary(r)+'). Press again to export anyway.');return}}
+  exForce=false;$('exGo').textContent='Export current timeline';await doExport()};
+
+// ---------------------------------------------------------------- tighten
+function tiArgs(dry){const a=parseFloat($('tiFrom').value),b=parseFloat($('tiTo').value);
+  const o={key:analysis.key,thr:parseFloat(prefs.ti_thr||0.35),pad:parseFloat(prefs.ti_pad||0.1),words_only:!$('tiAudio').checked,keep_payoff:$('tiPay').checked,dry};
+  if(!isNaN(a)&&!isNaN(b)&&b>a)o.range=[analysis.start+Math.round(a*analysis.fps),analysis.start+Math.round(b*analysis.fps)];return o}
+async function tiRun(dry){if(!await ensureAnalysis(true))return;
+  $('tiDry').disabled=$('tiGo').disabled=true;log(dry?'Checking cuts…':'Making tightened copy…');
+  const r=await runJob('tighten',tiArgs(dry));$('tiDry').disabled=$('tiGo').disabled=false;
+  if(r&&r.type==='tightened'){
+    $('tiOut').textContent=(dry?'Would cut ':'Cut ')+r.cuts+' gaps: '+r.old_s+' s → '+r.new_s+' s (−'+r.removed_s+' s)'+(r.audio_checked?'':' · words only')+(r.protected?' · payoff pause kept':'');
+    $('tiList').textContent=r.list.map(c=>c[0]+'–'+c[1]).join('   ');$('tiInfo').textContent=r.old_s+' → '+r.new_s+' s';
+    if(!dry){log('Made '+r.timeline+' ('+r.got_s+' s). Now analyzing it.');await analyze(false);story=null;$('storyCard').style.display='none'}
+  }else log('Tighten failed.')}
+$('tiDry').onclick=()=>tiRun(true);$('tiGo').onclick=()=>tiRun(false);
+$('tiWin').onclick=()=>{if(!story){log('Run Story first.');return}$('tiFrom').value=((story.win.a-story.start)/story.fps).toFixed(1);$('tiTo').value=((story.win.b-story.start)/story.fps+1).toFixed(1)};
+
+(async()=>{TOOLS=await flow.tools();STY=(await flow.readJSON('previews/styles_index.json'))||[];HK=(await flow.readJSON('previews/hooks_index.json'))||[];
+  prefs=Object.assign({},D,(await flow.prefs())||{});prefs.rulebook=Object.assign({},D.rulebook,prefs.rulebook||{});
+  for(const k of ['pacing','words','size','hookOn','hookMode','hookTiming'])setPill(k,prefs[k]);
+  setPill('exPreset',prefs.exPreset||'9x16');exSync();setPill('ti_thr',prefs.ti_thr||'0.35');setPill('ti_pad',prefs.ti_pad||'0.1');
+  for(const [k,v] of [['story_goal','auto'],['story_mode','auto'],['story_profile','balanced'],['story_scope','auto']])setPill(k,prefs[k]||v);
+  prefs.story_type=prefs.story_type||'auto';$('sCustom').value=prefs.sCustom||'';$('sLang').checked=!!prefs.sLang;await loadCamps();drawTypePills();drawCampSel();drawPfCamp();$('punch').value='';
+  renderRoles();renderHook();const s0=await status();exInfo();if(s0&&s0.cached)ensureAnalysis(false)})();
+</script></body></html>

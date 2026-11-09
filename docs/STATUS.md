@@ -1,0 +1,24 @@
+# Status (2026-11-09, engine r15, UI r15)
+
+## Verified live on the real panel
+Startup auto-load of the saved transcript; Analyze story without extra steps; hook line fill + H1 recompute; keyword cleanup; auto "Adapt to speech" when hook text overflows;
+window fits screen; Make caption plan -> Build timeline (52/52 captions verified, 2 hook layers) with working toast; Hook-only preview renders with picture + poster and Resolve returns to its prior page;
+Story campaign dropdown lists unadded templates ("＋ Add Expedia x IShowSpeed").
+
+## Not confirmed
+- Panel auto-refocus + macOS notification after a >8 s job (panel was in front after the preview, but my own click may have caused it).
+
+## Fixed this round (r12 -> r15)
+Reorder command + "Build this order as a new timeline"; transcript carry-over to built timelines; startup auto-load; template dropdown; hook-fit auto Adapt; sentence-initial junk keywords;
+serial job queue; black-preview detection + page restore; render retry when Resolve returns audio-only.
+
+## Open gaps
+1. Hard-coded paths (`TOOLS`, `ENV`, `PY`, `FFMPEG`, `WHISPER`) -> env overrides.
+2. Timeline naming: building from `... FLOW v1` gives `... FLOW v1 FLOW v1`; should be `FLOW v2`.
+3. Audio click at hard cuts where the hook fragment is copied (add 2-3 frame audio crossfade).
+4. Speaker labels (check H5 is manual).
+5. Scratch timelines pile up (ORDD/FLOW/TIGHT); add cleanup.
+6. Watermark + pre-flight not part of the same Build pass (user adds watermark in CapCut for now). Export + pre-flight deferred by the user.
+7. Overcomplication: ~70 options; idea = one "Make clip" button that runs analyze -> story -> plan -> build with sane defaults.
+8. Zach (host) presence in the 9:16 crop is a manual pre-flight tick for Double Coverage.
+9. Samsung S25U PowerGrade ("Odyssey — Samsung Log S25U", Resolve) still has to be applied to a real clip; confirm Input Gamma Linear / Gamut Mapping None.

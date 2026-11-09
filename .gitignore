@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+# never commit work files
+cache/
+exports/
+previews/
+*.mp4
+*.mov
+*.wav
+models/
+FlowEnv.sparseimage

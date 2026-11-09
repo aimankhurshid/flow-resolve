@@ -1,0 +1,26 @@
+# AGENTS.md — FLOW
+
+Read `README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md` first. Owner: Aiman. Style: short answers, tables/numbered steps, no extra explanation.
+
+## Hard rules
+1. Resolve and the Mac are not available in a cloud sandbox. You can edit and run offline checks (`bash scripts/check.sh`); anything touching Resolve (`engine` commands that use `resolve`/`project`) cannot be run by you. Say what you could not run. Never claim a Resolve feature works without a live test.
+2. Do not change the engine's JSON event protocol (one JSON object per stdout line, `type` field) without updating `plugin/index.html` and `plugin/main.js` in the same change.
+3. The engine must never leave the user's original timeline modified: build/reorder/tighten always create a NEW timeline (`DuplicateTimeline`), names `"<base> <LABEL> v<n>"`.
+4. Never commit footage, renders, caches, transcripts, models, or tokens.
+5. Resolve scripting quirks: `SetCurrentRenderFormatAndCodec("mp4","H264")` (codec id, not "H.264"); first render of a fresh timeline can return audio-only (engine retries via `has_video`); keep long jobs under the `running` guard in `main.js`.
+6. Keep one change per commit with a message saying what was verified (offline / live).
+
+## Commands
+- Offline: `bash scripts/check.sh` (py_compile, node --check, UI mock test if Playwright is installed)
+- Deploy (Mac only): `bash scripts/install.sh`
+
+## Model and effort (for Codex)
+| Task | Model | Effort |
+|---|---|---|
+| Features, bug fixes across engine + UI | newest Codex flagship in the picker (as of Oct 2026 release notes: GPT-6.1 Sol is the default; before that gpt-5.5) | high |
+| Hard bugs in Resolve scripting / story scoring / reorder logic | same model | xhigh (extra high) |
+| Copy changes, renames, small UI tweaks | same model | low or medium |
+Check the model picker; names change. `codex` config: `model_reasoning_effort = "high"`.
+
+## Known issues / first tasks
+See `docs/STATUS.md` "Open gaps". Top three: (1) hard-coded paths -> env overrides (`FLOW_TOOLS`, `FLOW_PY`), (2) timeline naming "FLOW v1 FLOW v1" when building from a built timeline, (3) audio click at hard cuts where a fragment is duplicated.

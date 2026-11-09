@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BlackmagicDesign>
+    <Plugin>
+        <Id>com.aiman.flow</Id>
+        <Name>FLOW</Name>
+        <Version>0.1</Version>
+        <Description>FLOW caption and hook builder</Description>
+        <FilePath>main.js</FilePath>
+    </Plugin>
+</BlackmagicDesign>

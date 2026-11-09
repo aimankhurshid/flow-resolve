@@ -1,0 +1,6 @@
+{
+    "name": "flow",
+    "version": "0.1.0",
+    "description": "FLOW caption and hook builder for DaVinci Resolve",
+    "main": "main.js"
+}

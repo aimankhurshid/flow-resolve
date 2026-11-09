@@ -1,0 +1,74 @@
+{
+ "order": [
+  "personal-no-brief",
+  "double-coverage-weekly"
+ ],
+ "items": {
+  "personal-no-brief": {
+   "name": "Personal (no brief)",
+   "rules_text": "",
+   "min": "",
+   "max": "",
+   "music": "allowed",
+   "clients": "",
+   "disclosure": "",
+   "credit": "",
+   "hashtags": "",
+   "watermark": [],
+   "checks": [],
+   "sources": []
+  },
+  "double-coverage-weekly": {
+   "name": "Double Coverage Weekly",
+   "rules_text": "Double Coverage Weekly (Reach). Source: the Double Coverage x Josh Hokit podcast is strongly suggested, any other Double Coverage content is also acceptable. Double Coverage must be the main focus.\nPlatforms: TikTok, Instagram Reels, YouTube Shorts, X. 50% native English-speaking audience (USA, CA, AU, UK, NZ).\nCaption must use #DoubleCoverage. Videos MUST have the Double Coverage watermark. Videos MUST have Zach, the host, in the video.\nNot allowed: negative light on Double Coverage or guests, manipulating views, logos of any kind, repetitive thumbnails, non-matching or Japanese captions.\nPayout: starts at 10,000 views once approved. Submit each link within 30 minutes of posting.\nWhat to look for: funny moments, memorable quotes, reactions from their social accounts.",
+   "min": "",
+   "max": "",
+   "music": "none",
+   "clients": "",
+   "disclosure": "",
+   "credit": "",
+   "hashtags": "#DoubleCoverage",
+   "watermark": [],
+   "checks": [
+    {
+     "id": "k3fwlss",
+     "type": "watermark",
+     "label": "Double Coverage watermark on the video"
+    },
+    {
+     "id": "kmu05xc",
+     "type": "text",
+     "label": "Caption has #DoubleCoverage",
+     "terms": [
+      "#DoubleCoverage"
+     ],
+     "where": "caption",
+     "mode": "all"
+    },
+    {
+     "id": "k3rmss9",
+     "type": "manual",
+     "label": "Zach (the host) is in the video"
+    },
+    {
+     "id": "kvcv6kq",
+     "type": "manual",
+     "label": "Double Coverage is the main focus"
+    },
+    {
+     "id": "ktjcqcn",
+     "type": "manual",
+     "label": "No other logos"
+    },
+    {
+     "id": "kdl2dyt",
+     "type": "manual",
+     "label": "Nothing negative about Double Coverage or the guests"
+    }
+   ],
+   "sources": []
+  }
+ },
+ "current": "double-coverage-weekly",
+ "active": {}
+}
