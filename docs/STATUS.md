@@ -14,7 +14,7 @@ serial job queue; black-preview detection + page restore; render retry when Reso
 
 ## Open gaps
 1. Hard-coded paths (`TOOLS`, `ENV`, `PY`, `FFMPEG`, `WHISPER`) -> env overrides.
-2. ~~Timeline naming~~ fixed in r16 (`versioned()` strips a same-label suffix: `... FLOW v1` -> `... FLOW v2`). Offline-tested only.
+2. ~~Timeline naming~~ fixed in r16 (`versioned()` strips a same-label suffix: `... FLOW v1` -> `... FLOW v2`). Verified live 2026-11-09: building from `ORDD v1 FLOW v1` made `ORDD v1 FLOW v2`.
 3. Audio click at hard cuts where the hook fragment is copied (add 2-3 frame audio crossfade).
 4. Speaker labels (check H5 is manual).
 5. Scratch timelines pile up (ORDD/FLOW/TIGHT); add cleanup.
