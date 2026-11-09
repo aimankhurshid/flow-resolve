@@ -19,6 +19,6 @@ serial job queue; black-preview detection + page restore; render retry when Reso
 4. Speaker labels (check H5 is manual).
 5. Scratch timelines pile up (ORDD/FLOW/TIGHT); add cleanup.
 6. Watermark + pre-flight not part of the same Build pass (user adds watermark in CapCut for now). Export + pre-flight deferred by the user.
-7. Overcomplication: ~70 options; idea = one "Make clip" button that runs analyze -> story -> plan -> build with sane defaults.
+7. "Make clip" button (header, r16): analyze -> story, stop to pick hook + order, plan, stop to check captions, build + hook preview, then a final checklist. UI-only, all old controls stay. Mock-tested (tests/make_clip_test.js), NOT yet run live in Resolve. Posting is never automated.
 8. Zach (host) presence in the 9:16 crop is a manual pre-flight tick for Double Coverage.
 9. Samsung S25U PowerGrade ("Odyssey — Samsung Log S25U", Resolve) still has to be applied to a real clip; confirm Input Gamma Linear / Gamut Mapping None.

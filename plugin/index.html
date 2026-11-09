@@ -57,7 +57,8 @@ header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{displa
 .pf{display:grid;grid-template-columns:22px 1fr;gap:6px;font-size:12px;margin:4px 0;align-items:start}.pf b{text-align:center}
 </style></head><body>
 <div id="toast"></div>
-<header><b>FLOW</b><button id="tabClip" class="on">Clip</button><button id="tabCamp">Campaigns</button><span id="st">Checking…</span><span style="flex:1"></span><button id="refresh">Refresh</button></header>
+<header><b>FLOW</b><button id="tabClip" class="on">Clip</button><button id="tabCamp">Campaigns</button><span id="st">Checking…</span><span style="flex:1"></span><button id="mkClip" class="pri">Make clip</button><button id="refresh">Refresh</button></header>
+<div id="mc" style="display:none;position:sticky;top:0;z-index:5;padding:8px 14px;background:#1d2a44;border-bottom:1px solid #3b5a99;align-items:center;gap:10px;font-size:13px"><span id="mcTxt" style="flex:1"></span><button class="pri" id="mcGo">Continue</button><button id="mcX">Cancel</button></div>
 <main>
 <div class="col" id="left">
   <div class="card"><h3>1 · Transcript <span id="anInfo"></span></h3>
@@ -295,6 +296,43 @@ $('preview').onclick=()=>{const a=plan.start+Math.round(parseFloat($('pin').valu
 $('pvHook').onclick=()=>{const h=plan.hook;preview(h.range[0],Math.max(h.range[1],h.range[0]+60))};
 
 
+
+// ---------------------------------------------------------------- Make clip (one button, two checkpoints)
+// Runs the normal steps in order using whatever settings are already chosen. It stops twice: hook + order, then captions.
+let mcStage='',mcBusy=false;
+function mcShow(txt,go,stage){mcStage=stage||'';$('mc').style.display=txt?'flex':'none';$('mcTxt').textContent=txt||'';$('mcGo').textContent=go||'Continue';$('mcGo').style.display=go===null?'none':''}
+function mcReset(){mcStage='';mcBusy=false;mcShow('')}
+async function mcStart(){if(mcBusy)return;mcBusy=true;$('mkClip').disabled=true;
+  try{mcShow('Working: loading the transcript and analysing the story…',null,'run');
+    if(!await ensureAnalysis(true)){mcReset();return}
+    await runStory(0);
+    if(!story){mcReset();return}
+    mcShow('1 of 2 · Pick the hook and the order in the Story card, then press Continue.','Continue','pick');
+    $('storyCard').scrollIntoView({block:'start',behavior:'smooth'})}
+  catch(e){log('Make clip stopped: '+e.message);mcReset()}
+  finally{mcBusy=false;$('mkClip').disabled=false}}
+async function mcNext(){if(mcBusy)return;mcBusy=true;$('mcGo').disabled=true;
+  try{
+    if(mcStage==='pick'){
+      const m=story&&story.modes[story.mode];
+      if(m&&m.eligible&&m.id!=='E'&&m.id!=='A'){mcShow('Building order '+m.id+' as a new timeline…',null,'run');if(!await buildOrder()){mcShow('Order did not build. Pick another order, then Continue.','Continue','pick');return}}
+      if(!curHookText()&&prefs.hookOn==='on')log('No hook text picked: the hook keeps its current text.');
+      if(curHookText()){$('sUse').click();if(!hookMeta()){mcShow('Pick a hook style in the picker, then press Continue.','Continue','pick');return}}
+      mcShow('Making the caption plan…',null,'run');await makePlan();
+      if(!plan){mcShow('Plan failed. Check the log, then Continue.','Continue','pick');return}
+      mcShow('2 of 2 · Check the captions in Plan, then press Continue to build and preview.','Build + preview','review');
+      $('tbl').scrollIntoView({block:'center',behavior:'smooth'})}
+    else if(mcStage==='review'){
+      mcShow('Building the timeline…',null,'run');built=null;await build();
+      if(!built||built.timeline==null){mcShow('Build failed. Check the log.','Try again','review');return}
+      if(plan.hook){mcShow('Rendering the hook preview…',null,'run');await preview(plan.hook.range[0],Math.max(plan.hook.range[1],plan.hook.range[0]+60))}
+      const bad=((story&&story.campaign)||[]).filter(c=>c.status==='fail').map(c=>c.msg);
+      mcShow('Done: '+built.timeline+'.'+(bad.length?' Campaign problems: '+bad.join('; ')+'.':'')+' Before you post: host in frame, no other logos, nothing negative, watermark in CapCut.','OK','done')}
+    else{mcReset()}}
+  catch(e){log('Make clip stopped: '+e.message);mcReset()}
+  finally{mcBusy=false;$('mcGo').disabled=false}}
+$('mkClip').onclick=mcStart;$('mcGo').onclick=mcNext;$('mcX').onclick=mcReset;
+
 // ---------------------------------------------------------------- story
 const TYPE_LIST=[['auto','Auto'],['hot_take','Hot take'],['story','Story'],['comedy','Comedy'],['debate','Debate'],['advice','Advice'],['reveal','Reveal'],['emotional','Emotional'],['interview','Q&A'],['freestyle','Freestyle']];
 const W_LIST=[['hook','Hook'],['arc','Arc'],['pay','Payoff'],['emo','Emotion'],['spec','Specifics'],['length','Length']];
@@ -386,15 +424,16 @@ function punchSave(){prefs.punchBy=prefs.punchBy||{};if(analysis)prefs.punchBy[a
 function punchLoad(){const v=(prefs.punchBy&&analysis&&prefs.punchBy[analysis.key])||'';$('punch').value=v;punchHint()}
 function punchHint(){const k=story&&story.keywords&&story.keywords.length?story.keywords.slice(0,5).join(', '):'';$('punch').placeholder=k?('Suggested for this clip: '+k+' (press "Keywords to punch words")'):'Words to punch. Suggested from this clip after Analyze story'}
 
-$('sOrd').onclick=async()=>{if(!story||!analysis)return;if(!await ensureAnalysis(true))return;const m=story.modes[story.mode];
-  if(!m||!m.eligible){log('Pick an order that is available.');return}
-  if(m.id==='E'){log('Order E is as spoken: nothing to move.');return}
+async function buildOrder(){if(!story||!analysis)return false;if(!await ensureAnalysis(true))return false;const m=story.modes[story.mode];
+  if(!m||!m.eligible){log('Pick an order that is available.');return false}
+  if(m.id==='E'){log('Order E is as spoken: nothing to move.');return false}
   const ht=$('sHookText').value;$('sOrd').disabled=true;log('Building order '+m.id+' ('+m.name+')…');
   const r=await runJob('reorder',{key:analysis.key,segments:m.segments.map(s=>[s.a,s.b]),label:'ORD'+m.id});$('sOrd').disabled=false;
   if(r&&r.type==='reordered'){log('Made '+r.timeline+' ('+r.got_s+' s, '+r.pieces+' pieces). Now analyzing it.');
     await analyze(false);story=null;$('storyCard').style.display='none';setPill('story_mode','E');selOpt=null;await runStory(0);
-    if(story&&ht){const c=story.options.filter(o=>o.text===ht).sort((a,b)=>a.start-b.start)[0];if(c)selOpt=c.id;$('sHookText').value=ht;renderStory();updCnt()}log('Order is built in. Check the hook text, then make the caption plan.')}
-  else log('Build order failed.')};
+    if(story&&ht){const c=story.options.filter(o=>o.text===ht).sort((a,b)=>a.start-b.start)[0];if(c)selOpt=c.id;$('sHookText').value=ht;renderStory();updCnt()}log('Order is built in. Check the hook text, then make the caption plan.');return true}
+  log('Build order failed.');return false}
+$('sOrd').onclick=buildOrder;
 $('sCopy').onclick=()=>{navigator.clipboard.writeText(story.caption_template).then(()=>log('Caption copied.'))};
 $('sMk').onclick=async()=>{if(!story)return;const ht=$('sHookText').value.trim();
   const mk=story.markers.map(m=>m.name==='Hook'&&ht?Object.assign({},m,{note:'Text hook: '+ht+' | line: '+m.note.split('| line: ').pop()}):m);
