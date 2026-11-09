@@ -23,4 +23,4 @@ Read `README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md` first. Owner: Aiman. 
 Check the model picker; names change. `codex` config: `model_reasoning_effort = "high"`.
 
 ## Known issues / first tasks
-See `docs/STATUS.md` "Open gaps". Top three: (1) hard-coded paths -> env overrides (`FLOW_TOOLS`, `FLOW_PY`), (2) timeline naming "FLOW v1 FLOW v1" when building from a built timeline, (3) audio click at hard cuts where a fragment is duplicated.
+See `docs/STATUS.md` "Open gaps". Top two: (1) hard-coded paths -> env overrides (`FLOW_TOOLS`, `FLOW_PY`), (2) audio click at hard cuts where a fragment is duplicated.

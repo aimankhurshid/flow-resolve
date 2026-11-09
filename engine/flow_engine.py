@@ -377,12 +377,19 @@ SIZE_MUL = {"small": 0.85, "medium": 1.0, "bold": 1.2}
 CAP = 2.0  # size * longest-line-chars that still fits a 9:16 frame
 
 
-def next_name(p, base):
+def versioned(p, base, label):
+    """'<base> <LABEL> v<n>' with the first free n. A base that already ends in the same ' <LABEL> v<k>' is
+    stripped first, so building from 'X FLOW v1' gives 'X FLOW v2', not 'X FLOW v1 FLOW v1'."""
+    base = re.sub(r"\s+%s v\d+$" % re.escape(label), "", base)
     names = {p.GetTimelineByIndex(k).GetName() for k in range(1, p.GetTimelineCount() + 1)}
     n = 1
-    while "%s FLOW v%d" % (base, n) in names:
+    while "%s %s v%d" % (base, label, n) in names:
         n += 1
-    return "%s FLOW v%d" % (base, n)
+    return "%s %s v%d" % (base, label, n)
+
+
+def next_name(p, base):
+    return versioned(p, base, "FLOW")
 
 
 def split_for_layers(words, layer_texts):
@@ -854,12 +861,7 @@ def cmd_tighten(args):
                 ratio = 1.0
             sf = int(sf0) + int(round((x0 - s0) * ratio))
             segs.append(dict(item=it, sf=sf, ef=sf + max(1, int(round((x1 - x0) * ratio))), a=x0, b=x1))
-    name = (t.GetName() + " TIGHT v1")
-    names = {p.GetTimelineByIndex(k).GetName() for k in range(1, p.GetTimelineCount() + 1)}
-    n = 1
-    while "%s TIGHT v%d" % (t.GetName(), n) in names:
-        n += 1
-    name = "%s TIGHT v%d" % (t.GetName(), n)
+    name = versioned(p, t.GetName(), "TIGHT")
     mp = p.GetMediaPool()
     nt = t.DuplicateTimeline(name)
     if not nt:
@@ -959,12 +961,7 @@ def cmd_reorder(args):
                 ratio = 1.0
             sf = int(sf0) + int(round((x0 - s0) * ratio))
             segs.append(dict(item=it, sf=sf, ef=sf + max(1, int(round((x1 - x0) * ratio)))))
-    names = {p.GetTimelineByIndex(k).GetName() for k in range(1, p.GetTimelineCount() + 1)}
-    base = t.GetName()
-    n = 1
-    while "%s %s v%d" % (base, args.get("label", "ORDER"), n) in names:
-        n += 1
-    name = "%s %s v%d" % (base, args.get("label", "ORDER"), n)
+    name = versioned(p, t.GetName(), args.get("label", "ORDER"))
     mp = p.GetMediaPool()
     nt = t.DuplicateTimeline(name)
     if not nt:
