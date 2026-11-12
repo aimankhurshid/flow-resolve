@@ -1160,7 +1160,90 @@ def cmd_story_apply(params):
     emit("story_applied", added=n, total=len(params.get("markers", [])), timeline=t.GetName())
 
 
-COMMANDS = {"status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+# ---------------------------------------------------------------- find moments, step 1: transcribe a long video
+VADMODEL = TOOLS + "/models/ggml-silero-v5.1.2.bin"
+
+
+def file_key(path):
+    st = os.stat(path)
+    return "m_" + hashlib.sha1(json.dumps([os.path.abspath(path), st.st_size, int(st.st_mtime)]).encode()).hexdigest()[:12]
+
+
+def source_from_timeline():
+    """The source file of the first clip on V1 of the open timeline."""
+    p = project()
+    t = p.GetCurrentTimeline()
+    if not t:
+        fail("Open a timeline with the long video on it, or pick a file.")
+    for it in t.GetItemListInTrack("video", 1) or []:
+        mp = it.GetMediaPoolItem()
+        f = mp and mp.GetClipProperty("File Path")
+        if f and os.path.exists(f):
+            return f
+    fail("Couldn't find the source file of the clip on V1.")
+
+
+def wcpp_words(js):
+    """whisper.cpp -ojf tokens -> words [[text, start_s, end_s]] and segments [[text, start_s, end_s]]."""
+    words, segs = [], []
+    for s in js.get("transcription", []):
+        segs.append([s.get("text", "").strip(), s["offsets"]["from"] / 1000, s["offsets"]["to"] / 1000])
+        for tk in s.get("tokens", []):
+            txt = tk.get("text", "")
+            if txt.startswith("[_") or not txt.strip():
+                continue
+            a, b = tk["offsets"]["from"] / 1000, tk["offsets"]["to"] / 1000
+            if txt.startswith(" ") or not words:
+                words.append([txt.strip(), a, b])
+            else:
+                words[-1][0] += txt.strip()
+                words[-1][2] = b
+    return words, [x for x in segs if x[0]]
+
+
+def cmd_mtranscribe(args):
+    path = args.get("file") or source_from_timeline()
+    if not os.path.exists(path):
+        fail("File not found: %s" % path)
+    key = file_key(path)
+    d = os.path.join(CACHE, key)
+    os.makedirs(d, exist_ok=True)
+    tf = os.path.join(d, "transcript.json")
+    if os.path.exists(tf) and not args.get("force"):
+        data = json.load(open(tf))
+        log("Using saved transcript.")
+        emit("transcribed", key=key, cached=True, file=path, duration=data["duration"],
+             words=len(data["words"]), segments=len(data["segments"]))
+        return
+    probe = subprocess.run([FFMPEG.replace("ffmpeg", "ffprobe"), "-v", "error", "-show_entries", "format=duration",
+                            "-of", "csv=p=0", path], capture_output=True, text=True)
+    dur = float(probe.stdout.strip() or 0)
+    log("Extracting audio (%d min)…" % round(dur / 60))
+    wav = os.path.join(d, "audio.wav")
+    subprocess.run([FFMPEG, "-v", "error", "-y", "-i", path, "-vn", "-ar", "16000", "-ac", "1", wav], check=True)
+    log("Transcribing the whole video (whisper.cpp). This takes a few minutes…")
+    cmd = [WHISPER, "-m", WMODEL, "-f", wav, "-l", "en", "-bs", "5", "-mc", "64", "-pp",
+           "-ojf", "-of", os.path.join(d, "wcpp")]
+    if os.path.exists(VADMODEL):
+        cmd += ["--vad", "-vm", VADMODEL]
+    pr = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    last = -1
+    for line in pr.stderr:
+        m = re.search(r"progress\s*=\s*(\d+)%", line)
+        if m and int(m.group(1)) != last:
+            last = int(m.group(1))
+            emit("progress", stage="transcribe", pct=last)
+    if pr.wait() != 0 or not os.path.exists(os.path.join(d, "wcpp.json")):
+        fail("Transcription failed.")
+    words, segs = wcpp_words(json.load(open(os.path.join(d, "wcpp.json"), encoding="utf-8", errors="replace")))
+    if not words:
+        fail("No speech found in this video.")
+    data = {"file": path, "duration": dur, "words": words, "segments": segs, "made": time.time()}
+    json.dump(data, open(tf, "w"))
+    emit("transcribed", key=key, cached=False, file=path, duration=dur, words=len(words), segments=len(segs))
+
+
+COMMANDS = {"mtranscribe": cmd_mtranscribe, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
