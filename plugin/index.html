@@ -55,6 +55,22 @@ header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{displa
 .crow{padding:8px 10px;border:1px solid var(--b);border-radius:8px;margin:5px 0;cursor:pointer;background:var(--p2)}.crow.sel{border-color:var(--a);background:#1e2a3a}.crow .sub{display:block}
 .krow{border:1px solid var(--b);border-radius:8px;padding:7px 9px;margin:5px 0;background:var(--p2);font-size:12px}.krow input,.krow select{margin:2px 2px 2px 0}
 .pf{display:grid;grid-template-columns:22px 1fr;gap:6px;font-size:12px;margin:4px 0;align-items:start}.pf b{text-align:center}
+
+#lpStage{position:relative;width:100%;max-width:360px;margin:6px auto;aspect-ratio:9/16;background:#000;border-radius:10px;overflow:hidden;container-type:inline-size}
+#lpVid{width:100%;height:100%;object-fit:cover;display:block}
+#lpEmpty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#888;font-size:13px}
+#lpCap,#lpPill{position:absolute;left:4%;right:4%;text-align:center;pointer-events:none;line-height:1.05;white-space:pre-line}
+#lpCap{font-family:Poppins,"Arial Black",sans-serif;font-weight:900;transform:translateY(-50%)}
+#lpCap.pop{animation:lpPop .32s ease-out}
+@keyframes lpPop{0%{transform:translateY(-50%) scale(.75)}45%{transform:translateY(-50%) scale(1.12)}100%{transform:translateY(-50%) scale(1)}}
+#lpPill{transform:translateY(-50%)}
+#lpPill span{display:inline-block;background:#fff;color:#000;font-family:Poppins,sans-serif;font-weight:700;border-radius:999px;padding:.35em .9em;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.dot{width:16px;height:16px;border-radius:50%;border:2px solid #555;cursor:pointer;display:inline-block;vertical-align:middle}
+#tbl tr.chg td:first-child{box-shadow:inset 3px 0 0 #f0a020}
+#tbl tr.now td{background:#22324d}
+#tbl td.tm{cursor:pointer}
+#tbl select.adv{display:none}
+body.adv #tbl select.adv{display:inline-block}
 </style></head><body>
 <div id="toast"></div>
 <header><b>FLOW</b><button id="tabClip" class="on">Clip</button><button id="tabCamp">Campaigns</button><span id="st">Checking…</span><span style="flex:1"></span><button id="mkClip" class="pri">Make clip</button><button id="refresh">Refresh</button></header>
@@ -92,32 +108,41 @@ header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{displa
   </div>
 
   <div class="card"><h3>4 · Captions</h3>
-    <div class="row"><span class="lbl">Look</span><div class="pills" data-k="look"><button data-v="viral">Viral (FLOW)</button><button data-v="pack">My pack styles</button></div></div>
-    <div class="hint" id="lookHint" style="margin:-2px 0 6px">Viral: big caps, black outline, numbers red, strong words yellow, hook at the top.</div>
-    <div class="row"><span class="lbl">Pacing</span><div class="pills" data-k="pacing"><button data-v="smooth">Smooth</button><button data-v="balanced">Balanced</button><button data-v="snappy">Snappy</button></div></div>
+    <div class="row"><span class="lbl">Look</span><div class="pills" data-k="look"><button data-v="viral">Yellow</button><button data-v="viral_red">Red</button><button data-v="glow">Glow</button><button data-v="clean">Clean</button><button data-v="pack">My pack</button></div></div>
+    <div class="hint" id="lookHint" style="margin:-2px 0 6px"></div>
     <div class="row"><span class="lbl">Words</span><div class="pills" data-k="words"><button data-v="auto">Auto</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
     <div class="row"><span class="lbl">Size</span><div class="pills" data-k="size"><button data-v="small">Small</button><button data-v="medium">Medium</button><button data-v="bold">Bold</button></div></div>
-    <div id="roles"></div>
-    <div class="row"><span class="lbl">Punch words</span><input id="punch" style="flex:1" placeholder="Words to punch. Suggested from this clip after Analyze story"></div>
-    <div class="row"><label class="hint"><input type="checkbox" id="disOld" checked> Turn off old title tracks in the new timeline</label></div>
+    <div class="row"><label class="hint" style="white-space:nowrap"><input type="checkbox" id="pillOn"> Title pill</label><input id="pillText" style="flex:1" placeholder="Guess the fake millionaire 💀 (empty = story hook)"></div>
+    <div class="row" style="margin-top:8px"><button class="pri" id="plan" style="flex:1">Build captioned timeline</button></div>
+    <div class="hint">Makes the captions and a new timeline in one go. Your original isn't touched.</div>
+    <details id="capAdv" style="margin-top:8px" ontoggle="document.body.classList.toggle('adv',this.open)"><summary class="hint">Advanced (pacing, per-role styles, punch words, Neo hook presets)</summary>
+      <div class="row"><span class="lbl">Pacing</span><div class="pills" data-k="pacing"><button data-v="smooth">Smooth</button><button data-v="balanced">Balanced</button><button data-v="snappy">Snappy</button></div></div>
+      <div id="roles"></div>
+      <div class="row"><span class="lbl">Punch words</span><input id="punch" style="flex:1" placeholder="Words to punch. Suggested from this clip after Analyze story"></div>
+      <div class="row"><label class="hint"><input type="checkbox" id="disOld" checked> Turn off old title tracks in the new timeline</label></div>
+      <div class="row"><span class="lbl">Neo hook</span><div class="pills" data-k="hookOn"><button data-v="off">No hook</button><button data-v="on">Use a hook</button></div></div>
+      <div id="hookBox">
+        <div class="row"><span class="lbl">Preset</span><div class="thumb" id="hookThumb"></div><span id="hookName" class="hint">Pick one</span></div>
+        <div class="row"><span class="lbl">Mode</span><div class="pills" data-k="hookMode"><button data-v="adapt">Adapt to speech</button><button data-v="neo">Neo original</button></div></div>
+        <div class="row"><span class="lbl">Timing</span><div class="pills" data-k="hookTiming"><button data-v="neo">Neo's timing</button><button data-v="speech">Match speech</button></div></div>
+        <div id="hookLines"></div>
+      </div>
+    </details>
   </div>
-
-  <div class="card"><h3>5 · Hook <span>(optional)</span></h3>
-    <div class="row"><label class="hint"><input type="checkbox" id="pillOn"> Title pill at the top (whole clip)</label></div>
-    <div class="row"><input id="pillText" style="flex:1" placeholder="e.g. Guess the fake millionaire 💀 (fills from the story hook)"></div>
-    <div class="row"><div class="pills" data-k="hookOn"><button data-v="off">No hook</button><button data-v="on">Use a hook</button></div></div>
-    <div id="hookBox">
-      <div class="row"><span class="lbl">Preset</span><div class="thumb" id="hookThumb"></div><span id="hookName" class="hint">Pick one</span></div>
-      <div class="row"><span class="lbl">Mode</span><div class="pills" data-k="hookMode"><button data-v="adapt">Adapt to speech</button><button data-v="neo">Neo original</button></div></div>
-      <div class="row"><span class="lbl">Timing</span><div class="pills" data-k="hookTiming"><button data-v="neo">Neo's timing</button><button data-v="speech">Match speech</button></div></div>
-      <div id="hookLines"></div>
-    </div>
-  </div>
-
-  <div class="card"><div class="row"><button class="pri" id="plan" style="flex:1">Build captioned timeline</button></div><div class="hint">Makes the captions and builds a new timeline in one go. Your original isn't touched.</div></div>
 </div>
 
 <div class="col" id="right">
+
+  <div class="card" id="lpCard"><h3>Preview <span id="lpInfo">live: every edit shows here at once</span></h3>
+    <div id="lpStage"><video id="lpVid" playsinline preload="auto"></video><div id="lpPill"></div><div id="lpCap"></div>
+      <div id="lpEmpty">Press <b>Build captioned timeline</b> (or <b>Load preview</b>) to see the clip here.</div></div>
+    <div class="row"><button id="lpPlay">▶</button><input type="range" id="lpSeek" min="0" max="1000" value="0" style="flex:1"><span id="lpTime" class="hint" style="width:62px;text-align:right">0.0 s</span></div>
+    <div class="row"><button id="lpLoad">Load preview</button><span class="hint">Live = drawn by FLOW, instant. Real = rendered by Resolve, exact.</span></div>
+    <details id="lpReal"><summary class="hint">Real render from Resolve</summary>
+      <div class="row"><span class="lbl">From</span><input id="pin" style="width:70px" placeholder="0.0"> s <span class="lbl" style="width:auto">to</span><input id="pout" style="width:70px" placeholder="5.0"> s
+        <button id="preview" disabled>Render</button><button id="pvHook" disabled>Hook only</button></div>
+      <video id="pv" controls playsinline></video></details>
+  </div>
 
   <div class="card" id="storyCard" style="display:none"><h3>Story <span id="sSum"></span></h3>
     <div id="sWarn"></div><div id="sWins"></div>
@@ -131,18 +156,15 @@ header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{displa
     <h4>Sound and keywords</h4><div id="sMeta"></div>
     <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="pri" id="sUse">Use as Hook text</button><button id="sKw">Keywords to punch words</button><button id="sMk">Add markers to timeline</button><button id="sCopy">Copy caption</button></div>
   </div>
-  <div class="card"><h3>6 · Captions <span id="planInfo">Press Build captioned timeline</span></h3>
+  <div class="card" id="capCard"><h3>Captions <span id="planInfo">Press Build captioned timeline</span></h3>
     <div id="hookSummary" class="hint"></div>
     <div class="row"><label class="hint"><input type="checkbox" id="bWm"> Add the campaign's watermark after building</label></div>
-    <div class="row" style="margin-top:6px"><button id="build" disabled>Rebuild with my edits</button><span class="hint">Fix any caption text below, then rebuild (makes the next version).</span></div>
+    <div class="row" style="margin-top:6px"><button class="pri" id="build" disabled>Rebuild with my edits</button><span class="hint" id="chgInfo">Edit text, tap a colour dot to change it, click a time to jump there.</span></div>
     <div class="bar"><i id="bBar"></i></div>
-    <div style="max-height:300px;overflow:auto;margin-top:8px"><table id="tbl"></table></div>
+    <div style="max-height:360px;overflow:auto;margin-top:8px"><table id="tbl"></table></div>
   </div>
-  <div class="card"><h3>7 · Preview <span>(fast, low-res)</span></h3>
-    <div class="row"><span class="lbl">From</span><input id="pin" style="width:80px" placeholder="0.0"> s <span class="lbl" style="width:auto">to</span><input id="pout" style="width:80px" placeholder="5.0"> s
-      <button id="preview" disabled>Render preview</button><button id="pvHook" disabled>Hook only</button></div>
-    <video id="pv" controls playsinline></video></div>
-  <div class="card"><h3>8 · Export <span id="exInfo"></span></h3>
+
+  <div class="card" style="display:none"><h3>8 · Export <span id="exInfo"></span></h3>
     <div id="pfBox" style="margin:6px 0 10px"><div class="row"><span class="lbl">Campaign</span><select id="pfCamp" style="flex:1;min-width:0"></select></div>
       <textarea id="pfCap" rows="2" style="width:100%" placeholder="Paste the caption you'll post (for the required-words check)"></textarea>
       <div id="pfOut"></div>
@@ -222,9 +244,10 @@ const styleFile=n=>{const s=STY.find(x=>x.name===n);return s?s.file:null};
 const io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting){if(!v.src)v.src=v.dataset.src;v.play().catch(()=>{})}else v.pause()}),{rootMargin:'150px'});
 function vid(f){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.dataset.src=vsrc(f);v.onerror=()=>log('Preview failed to load: '+f);io.observe(v);return v}
 
+const LOOK_HINT={viral:'White words, yellow numbers, red punch words, black outline.',viral_red:'White words, red punch words, yellow numbers.',glow:'Soft glowing words, red glow on punch words.',clean:'All white, no colour changes.',pack:'Use the styles from your own pack (set under Advanced).'};
 function savePrefs(){flow.prefs(prefs)}
 function setPill(k,v){prefs[k]=v;document.querySelectorAll('.pills[data-k="'+k+'"] button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));savePrefs();
-  if(k==='look'){$('roles').style.display=v==='viral'?'none':'';$('lookHint').style.display=v==='viral'?'':'none'}
+  if(k==='look'){$('roles').style.display=v==='pack'?'':'none';$('lookHint').textContent=LOOK_HINT[v]||''}
   if(k==='hookOn')$('hookBox').style.display=v==='on'?'block':'none'; if(k==='hookMode'||k==='hookOn')renderHookLines(); if(k.startsWith('story_'))queueStory()}
 document.querySelectorAll('.pills[data-k]').forEach(p=>p.querySelectorAll('button').forEach(b=>b.onclick=()=>setPill(p.dataset.k,b.dataset.v)));
 
@@ -274,7 +297,7 @@ async function analyze(force){$('analyze').disabled=true;$('anBar').style.width=
   const r=await runJob('analyze',{force});$('analyze').disabled=false;$('anBar').style.width='100%';
   if(r&&r.type==='analyzed'){analysis=r;curTl=r.timeline;curKey=r.key;story=null;
     // a caption plan belongs to one timeline: drop it when another timeline is loaded, so Build can't put it on the wrong one
-    if(plan&&plan.key!==r.key){plan=null;built=null;$('tbl').innerHTML='';$('planInfo').textContent='';$('hookSummary').textContent='';$('build').disabled=true;$('preview').disabled=true;$('pvHook').disabled=true}
+    if(plan&&plan.key!==r.key){plan=null;built=null;$('tbl').innerHTML='';$('planInfo').textContent='';$('hookSummary').textContent='';$('build').disabled=true;$('preview').disabled=true;$('pvHook').disabled=true;pvInfo=null;$('lpVid').removeAttribute('src');$('lpCap').textContent='';$('lpPill').innerHTML='';$('lpEmpty').style.display='';$('lpEmpty').textContent='Press Build captioned timeline to see the clip here.'}
     punchLoad();$('storyCard').style.display='none';$('anInfo').textContent=r.timeline+' · '+r.words.length+' words'+(r.cached?' (saved)':'');log('Transcript ready.')}else log('Analyze failed.')}
 $('analyze').onclick=()=>analyze(false);$('reanalyze').onclick=()=>analyze(true);
 
@@ -291,18 +314,58 @@ async function planAndBuild(){$('plan').disabled=true;try{await makePlan();if(pl
 $('plan').onclick=planAndBuild;
 
 function fmt(f){return ((f-plan.start)/plan.fps).toFixed(1)}
+// ---- live preview: FLOW draws the captions over a cached low-res video, so every edit shows at once
+const CYCLE=['FLOW Viral White','FLOW Viral Yellow','FLOW Viral Red'];
+let origCaps=[],pvInfo=null,lpRaf=0;
+function styleLook(n){n=n||'';const glow=/glow/i.test(n);let col='#fff';if(/yellow/i.test(n))col='#ffe600';else if(/red/i.test(n))col='#ff2d2d';else if(/green/i.test(n))col='#39ff14';
+  return {col,glow,hook:/hook/i.test(n)}}
+function applyLook(el,n){const L=styleLook(n);el.style.color=L.col;
+  el.style.textShadow=L.glow?('0 0 .12em '+L.col+',0 0 .3em '+L.col+',0 2px 4px rgba(0,0,0,.5)'):'0 0 0 #000,-.04em -.04em 0 #000,.04em -.04em 0 #000,-.04em .04em 0 #000,.04em .04em 0 #000,0 .07em .1em rgba(0,0,0,.6)';
+  el.style.fontSize=(L.hook?10:14)+'cqw'}
+function lpFrame(){if(!plan)return;const v=$('lpVid'),fps=plan.fps,f=(pvInfo?pvInfo.start:plan.start)+v.currentTime*fps;
+  const c=plan.captions.findIndex(x=>f>=x.start&&f<x.end),box=$('lpCap'),pill=$('lpPill');
+  if(c>=0){const x=plan.captions[c];if(box.dataset.i!==String(c)||box.textContent!==x.text){box.textContent=x.text;box.dataset.i=c;applyLook(box,x.style);const L=styleLook(x.style);box.style.top=(L.hook?30:68)+'%';box.classList.remove('pop');void box.offsetWidth;box.classList.add('pop')}else applyLook(box,x.style)}
+  else{box.textContent='';box.dataset.i=''}
+  if(plan.pill&&/\S/.test(plan.pill)){pill.style.top='13.5%';pill.style.fontSize='4.6cqw';if(!pill.firstChild||pill.textContent!==plan.pill)pill.innerHTML='<span></span>',pill.firstChild.textContent=plan.pill}else pill.innerHTML='';
+  const d=Math.max(1,v.duration||1);$('lpSeek').value=Math.round(1000*v.currentTime/d);$('lpTime').textContent=v.currentTime.toFixed(1)+' s';
+  document.querySelectorAll('#tbl tr').forEach((tr,i)=>tr.classList.toggle('now',i===c))}
+function lpLoop(){lpFrame();lpRaf=0;const v=$('lpVid');if(!v.paused&&!v.ended)lpRaf=requestAnimationFrame(lpLoop)}
+$('lpVid').addEventListener('play',()=>{$('lpPlay').textContent='❚❚';if(!lpRaf)lpLoop()});
+$('lpVid').addEventListener('pause',()=>{$('lpPlay').textContent='▶';lpFrame()});
+$('lpVid').addEventListener('seeked',lpFrame);$('lpVid').addEventListener('loadedmetadata',lpFrame);
+$('lpPlay').onclick=()=>{const v=$('lpVid');if(!v.src)return lpLoad();v.paused?v.play().catch(()=>{}):v.pause()};
+$('lpSeek').oninput=()=>{const v=$('lpVid');if(v.duration)v.currentTime=v.duration*$('lpSeek').value/1000};
+function lpSeekTo(f){const v=$('lpVid');if(!v.src)return;v.currentTime=Math.max(0,(f-(pvInfo?pvInfo.start:plan.start))/plan.fps);lpFrame()}
+async function lpLoad(){if(!plan){log('Build the captions first.');return}
+  if(pvInfo&&pvInfo.key===plan.key&&$('lpVid').src)return;
+  $('lpLoad').disabled=true;$('lpEmpty').textContent='Making the live preview video (once per clip)…';
+  const r=await runJob('pvsource',{key:plan.key});$('lpLoad').disabled=false;
+  if(r&&r.type==='pvsource'){pvInfo=r;$('lpVid').src='file://'+r.path;$('lpEmpty').style.display='none';$('lpInfo').textContent='live: every edit shows here at once'}
+  else $('lpEmpty').textContent='Could not make the live preview. You can still use Real render below.'}
+$('lpLoad').onclick=lpLoad;
+function chgCount(){let n=0;document.querySelectorAll('#tbl tr').forEach((tr,i)=>{const c=plan.captions[i],o=origCaps[i];const ch=!!(o&&(o.text!==c.text||o.style!==c.style));tr.classList.toggle('chg',ch);if(ch)n++});
+  $('chgInfo').textContent=n?(n+' line'+(n>1?'s':'')+' changed (orange bar). Press Rebuild to put them on the timeline.'):'Edit text, tap a colour dot to change it, click a time to jump there.'}
 function renderPlan(){const T=$('tbl');T.innerHTML='';$('planInfo').textContent=plan.captions.length+' captions';
+  origCaps=plan.captions.map(c=>({text:c.text,style:c.style}));
   $('hookSummary').textContent=plan.hook?('Hook #'+plan.hook.preset+' ('+plan.hook.mode+', '+plan.hook.timing+' timing) · '+fmt(plan.hook.range[0])+'–'+fmt(plan.hook.range[1])+' s'+(plan.hook.text?' · "'+plan.hook.text+'"':'')):'';
   const names=[...new Set([...plan.captions.map(c=>c.style),...STY.map(s=>s.name)])];
   const opts=names.map(n=>'<option>'+n.replace(/</g,'&lt;')+'</option>').join('');
   plan.captions.forEach((c,i)=>{const tr=document.createElement('tr');
-    tr.innerHTML='<td class="tm">'+fmt(c.start)+'</td><td><input value="'+c.text.replace(/"/g,'&quot;')+'"></td><td><span class="tag">'+c.role+'</span></td><td><select>'+opts+'</select></td>';
-    const inp=tr.querySelector('input'),sel=tr.querySelector('select');sel.value=c.style;inp.oninput=()=>c.text=inp.value;sel.onchange=()=>c.style=sel.value;T.appendChild(tr)})}
+    tr.innerHTML='<td class="tm">'+fmt(c.start)+'</td><td><span class="dot"></span></td><td><input value="'+c.text.replace(/"/g,'&quot;')+'"></td><td><span class="tag">'+c.role+'</span></td><td><select class="adv">'+opts+'</select></td>';
+    const inp=tr.querySelector('input'),sel=tr.querySelector('select'),dot=tr.querySelector('.dot'),tm=tr.querySelector('.tm');sel.value=c.style;
+    const paint=()=>{dot.style.background=styleLook(c.style).col;dot.title='Tap to change colour: '+c.style};paint();
+    inp.oninput=()=>{c.text=inp.value;chgCount();lpFrame()};
+    inp.onfocus=()=>lpSeekTo(c.start+1);
+    sel.onchange=()=>{c.style=sel.value;paint();chgCount();lpFrame()};
+    dot.onclick=()=>{const i2=CYCLE.indexOf(c.style);c.style=CYCLE[(i2+1)%CYCLE.length];if(![...sel.options].some(o=>o.value===c.style)){const o=document.createElement('option');o.textContent=c.style;sel.appendChild(o)}sel.value=c.style;paint();chgCount();lpSeekTo(c.start+1);lpFrame()};
+    tm.onclick=()=>{lpSeekTo(c.start+1);$('lpVid').play().catch(()=>{})};
+    T.appendChild(tr)});
+  $('capAdvBtn')&&0;lpLoad()}
 
 async function build(){if(!plan)return;$('build').disabled=true;$('bBar').style.width='10%';log('Building…');
   const r=await runJob('build',plan);$('build').disabled=false;$('bBar').style.width='100%';
   if(r&&r.type==='built'){built=r;log('Built '+r.timeline+': '+r.verified+'/'+r.captions+' captions verified, '+r.hook_layers+' hook layers'+(r.problems.length?' · problems at '+r.problems.join(','):''));
-    $('preview').disabled=false;$('pvHook').disabled=!plan.hook;if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed.')}
+    $('preview').disabled=false;$('pvHook').disabled=!plan.hook;origCaps=plan.captions.map(c=>({text:c.text,style:c.style}));chgCount();if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed.')}
 $('build').onclick=build;
 
 async function preview(a,b){if(!built||!plan){log('Build the timeline first.');return}$('preview').disabled=true;log('Rendering preview…');
@@ -337,7 +400,7 @@ async function mcNext(){if(mcBusy)return;mcBusy=true;$('mcGo').disabled=true;
       if(curHookText()){$('sUse').click();if(!hookMeta()){mcShow('Pick a hook style in the picker, then press Continue.','Continue','pick');return}}
       mcShow('Making the caption plan…',null,'run');await makePlan();
       if(!plan){mcShow('Plan failed. Check the log, then Continue.','Continue','pick');return}
-      mcShow('2 of 2 · Check the captions in Plan, then press Continue to build and preview.','Build + preview','review');
+      mcShow('2 of 2 · Check the captions in card 6, then press Continue to build and preview.','Build + preview','review');
       $('tbl').scrollIntoView({block:'center',behavior:'smooth'})}
     else if(mcStage==='review'){
       mcShow('Building the timeline…',null,'run');built=null;await build();
@@ -639,5 +702,5 @@ $('tiWin').onclick=()=>{if(!story){log('Run Story first.');return}$('tiFrom').va
   setPill('exPreset',prefs.exPreset||'9x16');exSync();setPill('ti_thr',prefs.ti_thr||'0.35');setPill('ti_pad',prefs.ti_pad||'0.1');
   for(const [k,v] of [['story_goal','auto'],['story_mode','auto'],['story_profile','balanced'],['story_scope','auto']])setPill(k,prefs[k]||v);
   prefs.story_type=prefs.story_type||'auto';$('sCustom').value=prefs.sCustom||'';$('sLang').checked=!!prefs.sLang;await loadCamps();drawTypePills();drawCampSel();drawPfCamp();$('punch').value='';
-  renderRoles();renderHook();const s0=await status();exInfo();if(s0&&s0.cached)ensureAnalysis(false)})();
+  renderRoles();renderHook();const s0=await status();if(s0&&s0.cached)ensureAnalysis(false)})();
 </script></body></html>

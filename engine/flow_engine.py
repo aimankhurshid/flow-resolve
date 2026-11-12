@@ -355,7 +355,7 @@ def cmd_analyze(args):
 
 
 # ---------------------------------------------------------------- plan
-def group_words(W, cuts, MIN=16, LEAD=2, MAXW=3, MAXC=18, fps=30.0, lo=None, hi=None):
+def group_words(W, cuts, MIN=16, LEAD=2, MAXW=3, MAXC=18, fps=30.0, lo=None, hi=None, strict=False):
     """Words -> captions. MIN/LEAD and the gaps below are in frames at 30 fps and are scaled to `fps`.
     lo/hi = timeline start/end: captions never start before the timeline or run past it."""
     k = (fps or 30.0) / 30.0
@@ -371,9 +371,10 @@ def group_words(W, cuts, MIN=16, LEAD=2, MAXW=3, MAXC=18, fps=30.0, lo=None, hi=
             joinable = a - lw[-1][2] <= JOIN and lw[-1][0][-1] not in ".?!" and not cb(lw[-1][1], a)
             dur = lw[-1][2] - lw[0][1]
             short_tail = len(t.strip(".,?!")) <= 4 and t[-1] in ".?!"
+            more = 0 if strict else 2      # strict = the user picked 1/2/3 words: never go over it
             if joinable and ((len(lw) < MAXW and len(txt) <= MAXC) or
-                             (dur < MIN and len(lw) < MAXW + 2 and len(txt) <= MAXC + 8) or
-                             (short_tail and len(lw) < MAXW + 2 and len(txt) <= MAXC + 6)):
+                             (dur < MIN and len(lw) < MAXW + more and len(txt) <= MAXC + 8) or
+                             (short_tail and len(lw) < MAXW + more and len(txt) <= MAXC + 6)):
                 lw.append([t, a, b])
                 continue
         g.append([[t, a, b]])
@@ -411,6 +412,15 @@ PACE = {"smooth": (16, 3, 18), "balanced": (12, 3, 18), "snappy": (8, 2, 12)}
 # FLOW's own look, made from the viral Shorts in data/reference/viral_examples (installed by scripts/install.sh)
 VIRAL_RULES = {"Normal": "FLOW Viral White", "Punch": "FLOW Viral Yellow", "Number": "FLOW Viral Red",
                "Question": "FLOW Viral White", "Hook": "FLOW Hook Big"}
+LOOKS = {   # one pick in the panel = a whole rulebook
+    "viral": VIRAL_RULES,
+    "viral_red": {"Normal": "FLOW Viral White", "Punch": "FLOW Viral Red", "Number": "FLOW Viral Yellow",
+                  "Question": "FLOW Viral White", "Hook": "FLOW Hook Big"},
+    "glow": {"Normal": "FLOW Viral Glow", "Punch": "FLOW Viral Glow Red", "Number": "FLOW Viral Glow Red",
+             "Question": "FLOW Viral Glow", "Hook": "FLOW Hook Glow"},
+    "clean": {"Normal": "FLOW Viral White", "Punch": "FLOW Viral White", "Number": "FLOW Viral White",
+              "Question": "FLOW Viral White", "Hook": "FLOW Hook Big"},
+}
 PILL_STYLE = "FLOW Title Pill"
 # vertical position (0 = bottom, 1 = top) of FLOW's styles. Set on every build, because Resolve keeps an old copy of
 # an edited .setting until it restarts (seen live 2026-11-13). Keep in sync with scripts/make_titles.py.
@@ -439,8 +449,10 @@ def cmd_plan(params):
         MAXW, MAXC = 1, 14
     elif params.get("words") == "2":
         MAXW, MAXC = 2, 14
+    if params.get("words") == "3":
+        MAXW, MAXC = 3, 18
     caps = group_words(W, data["cuts"], MIN=MIN, MAXW=MAXW, MAXC=MAXC, fps=data.get("fps", 30.0),
-                       lo=data.get("start"), hi=data.get("end"))
+                       lo=data.get("start"), hi=data.get("end"), strict=params.get("words") in ("1", "2", "3"))
     for c in caps:
         for a, b in fixes.items():
             c["text"] = c["text"].replace(a, b)
@@ -448,7 +460,7 @@ def cmd_plan(params):
     if not caps:
         fail("No words to caption on this timeline.")
     look = params.get("look", "pack")
-    rb = dict(VIRAL_RULES) if look == "viral" else params.get("rulebook", {})
+    rb = dict(LOOKS[look]) if look in LOOKS else params.get("rulebook", {})
     punch = [k.lower() for k in params.get("punch", [])]
     for i, c in enumerate(caps):
         t = c["text"]
@@ -457,7 +469,7 @@ def cmd_plan(params):
             role = "Question"
         if any(k in t.lower() for k in punch) or "!" in t:
             role = "Punch"
-        if look == "viral":   # the viral look colours numbers and strong words on its own
+        if look in LOOKS:   # FLOW's looks colour numbers and strong words on their own
             if NUM_RE.search(t):
                 role = "Number"
             elif role == "Normal" and any(w.strip(".,!?'").lower() in STRONG_WORDS for w in t.split()):
@@ -830,6 +842,33 @@ def _build(p, src, plan, temps):
     save()
     emit("built", timeline=name, captions=len(caps), verified=ok, hook_layers=len(hook_items), problems=bad,
          caption_track=cap_track, hook_tracks=hook_tracks, pill=pill_ok)
+
+
+# ---------------------------------------------------------------- live preview source
+def cmd_pvsource(args):
+    """Low-res video of the clean (uncaptioned) timeline, cached. The panel draws the captions on top of it live,
+    so every edit shows at once without a Resolve render."""
+    p = project()
+    key = args.get("key")
+    t = plan_timeline(p, key) if key else p.GetCurrentTimeline()
+    if not t:
+        fail("Can't find the timeline for the live preview. Press Analyze on it first.")
+    key = key or tl_key(p, t)
+    d = os.path.join(CACHE, key)
+    os.makedirs(d, exist_ok=True)
+    out = os.path.join(d, "pv_src.mp4")
+    fps = fps_of(t)
+    lo, hi = t.GetStartFrame(), t.GetEndFrame()
+    if os.path.exists(out) and os.path.getsize(out) > 1000 and not args.get("force"):
+        emit("pvsource", key=key, path=out, cached=True, fps=fps, start=lo, end=hi)
+        return
+    if (hi - lo) / fps > float(args.get("max_s", 240)):
+        fail("The live preview is for clips up to 4 minutes. Cut the clip first.")
+    log("Making the live preview video (once per clip)…")
+    path = render_range(p, t, d, "pv_src", w=360, h=640, audio=True, video=True, limit=600)
+    if path != out and os.path.exists(path):
+        shutil.move(path, out)
+    emit("pvsource", key=key, path=out, cached=False, fps=fps, start=lo, end=hi)
 
 
 # ---------------------------------------------------------------- preview
@@ -1602,7 +1641,7 @@ def cmd_moments(args):
          moments=[{k: v for k, v in m.items() if k != "parts"} for m in found])
 
 
-COMMANDS = {"mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"

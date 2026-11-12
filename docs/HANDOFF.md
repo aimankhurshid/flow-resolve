@@ -60,9 +60,6 @@ Events: `transcribed {key, duration, words, segments}`, `moments {key, count, mo
 - Resolve project `MAIN_CAMPAIGN` (copy of `CLIPPING_TEMPLATE`, working folders on the SSD): 25 fps, 1080x1920, timeline "FOMO source" holds the full video.
 - Top picks from the first `moments` run (source time): 6:34 (23.8 s, "100X… I think he's a LARP"), 21:43 (15.3 s), 25:07 (16.2 s, the reveal), 8:43 (34.3 s, biggest loss/win numbers), 11:29 (23.3 s). Aiman has not reviewed them.
 
-## Audit 2026-11-12
-Read `docs/AUDIT_2026-11-12.md`: 16 bugs fixed, what was verified live, what is still open.
-
 ## Not tested live yet (be honest about these)
 - Tidy scratch timelines button (`MoveClips` on timelines).
 - Make clip: plan, build, preview stages (step 1 was verified live).
