@@ -239,7 +239,11 @@ def _render_job(p, t, out_dir, name, mark, w, h, audio, video, limit):
         s.update(SelectAllFrames=False, MarkIn=mark[0], MarkOut=mark[1])
     else:
         s["SelectAllFrames"] = True
-    p.SetRenderSettings(s)
+    # Resolve 21.1 ignores ExportVideo inside a bigger settings dict right after an audio-only render (Analyze),
+    # so every render came out audio-only (checked live 2026-11-12). Set the two flags on their own first.
+    p.SetRenderSettings({"ExportVideo": video, "ExportAudio": audio})
+    if not p.SetRenderSettings(s):
+        fail("Resolve refused the render settings.")
     job = p.AddRenderJob()
     if not job:
         fail("Couldn't add a render job.")

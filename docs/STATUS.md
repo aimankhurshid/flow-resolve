@@ -36,3 +36,11 @@ serial job queue; black-preview detection + page restore; render retry when Reso
     right after an audio-only render). Fixed by setting ExportVideo/ExportAudio on their own first. This was the real cause of the old
     "first render comes out audio-only" quirk.
 16. Still not deployed to the Resolve plugin folder. Run `bash scripts/install.sh` (backs up first), then Cmd+R in the panel.
+
+## 2026-11-13: deployed + live click-through in the real panel
+17. install.sh run (backup in ~/Downloads/flow_build/backup_*). Panel opened fresh, Make clip run end to end on "FOMO M1 6m34" (24 s, 25 fps):
+    analyze -> story -> Continue -> plan (32 captions, hook #10) -> Build + preview. Result "FOMO M1 6m34 FLOW v1": 32 captions + 1 hook layer,
+    preview has a picture, Resolve back on the Edit page, source timelines untouched, no temp timelines left.
+18. Open: the very first render of a session (Analyze from the panel) once sat on "Ready" and never started, even with the start re-sent 3 times.
+    The panel now shows a clear error instead of hanging; running Analyze again worked. Cause unknown. Watch for it.
+19. The render-flag fix (ExportVideo/ExportAudio set on their own first) was missing from the previous commit; added now.
