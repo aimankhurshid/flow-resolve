@@ -1243,7 +1243,53 @@ def cmd_mtranscribe(args):
     emit("transcribed", key=key, cached=False, file=path, duration=dur, words=len(words), segments=len(segs))
 
 
-COMMANDS = {"mtranscribe": cmd_mtranscribe, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+def loudness(wav, step=0.5, sr=16000):
+    """[[t_s, rms_db]] every `step` seconds, via ffmpeg (no extra libraries)."""
+    r = subprocess.run([FFMPEG, "-v", "error", "-i", wav, "-af",
+                        "asetnsamples=%d,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-"
+                        % int(sr * step), "-f", "null", "-"], capture_output=True, text=True)
+    out, t = [], None
+    for line in r.stdout.splitlines():
+        m = re.search(r"pts_time:([\d.]+)", line)
+        if m:
+            t = float(m.group(1))
+            continue
+        m = re.search(r"RMS_level=(-?[\d.]+|-inf)", line)
+        if m and t is not None:
+            out.append([t, -90.0 if m.group(1) == "-inf" else float(m.group(1))])
+    return out
+
+
+def cmd_moments(args):
+    """Find moments, step 2: rank the best clip windows in a transcribed long video."""
+    import flow_moments
+    key = args.get("key")
+    if not key:
+        path = args.get("file") or source_from_timeline()
+        key = file_key(path)
+    d = os.path.join(CACHE, key)
+    tf = os.path.join(d, "transcript.json")
+    if not os.path.exists(tf):
+        fail("Transcribe this video first.")
+    data = json.load(open(tf))
+    lf = os.path.join(d, "loud.json")
+    loud = None
+    if os.path.exists(lf):
+        loud = json.load(open(lf))
+    elif os.path.exists(os.path.join(d, "audio.wav")):
+        log("Measuring loudness…")
+        loud = loudness(os.path.join(d, "audio.wav"))
+        json.dump(loud, open(lf, "w"))
+    log("Scoring moments…")
+    found = flow_moments.find_moments(data["segments"], loud=loud,
+                                      min_len=float(args.get("min_len", 12)), max_len=float(args.get("max_len", 60)),
+                                      top=int(args.get("top", 15)), extra=args.get("keywords") or None)
+    json.dump(found, open(os.path.join(d, "moments.json"), "w"))
+    emit("moments", key=key, file=data["file"], duration=data["duration"], count=len(found),
+         moments=[{k: v for k, v in m.items() if k != "parts"} for m in found])
+
+
+COMMANDS = {"mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
