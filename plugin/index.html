@@ -148,6 +148,9 @@ header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{displa
     <div class="row"><button class="pri" id="exGo">Export current timeline</button><span class="hint" id="exHint">Renders from a copy when the size differs. Your edit isn't touched.</span></div>
     <div class="bar"><i id="exBar"></i></div><div class="hint" id="exOut"></div>
   </div>
+  <div class="card"><h3>Tidy up <span>(scratch timelines)</span></h3>
+    <div class="row"><button id="tidyGo">Tidy scratch timelines</button><span class="hint" id="tidyHint">Moves old FLOW / TIGHT / ORDER timelines into a "FLOW scratch" bin. Nothing is deleted and the open timeline stays.</span></div>
+  </div>
   <div class="card"><h3>Log</h3><div id="log"></div></div>
 </div>
 </main>
@@ -540,6 +543,18 @@ $('kTest').onclick=async()=>{$('kTest').disabled=true;$('kTestOut').textContent=
   if(c.checks.some(k=>k.type==='watermark')&&!c.watermark.length)h+='<div class="ck warn">! A watermark check exists but no watermark file is added. It will show as unverified.</div>';
   if(c.checks.some(k=>k.type==='text'&&!(k.terms||[]).length))h+='<div class="ck warn">! A required-words check has no words.</div>';
   $('kTestOut').innerHTML=h};
+
+// ---------------------------------------------------------------- tidy scratch timelines
+$('tidyGo').onclick=async()=>{const b=$('tidyGo');b.disabled=true;
+  try{const r=await runJob('scratch',{apply:false});
+    if(!r||r.type!=='scratch'){toast((r&&r.msg)||'Could not check the timelines.','err');return}
+    if(!r.names.length){toast('Nothing to tidy.','ok');log('Tidy: no scratch timelines found.');return}
+    const show=r.names.slice(0,12).join('\n')+(r.names.length>12?'\n…and '+(r.names.length-12)+' more':'');
+    if(!confirm('Move these '+r.names.length+' timelines into the "FLOW scratch" bin?\nNothing is deleted.\n\n'+show))return;
+    const d=await runJob('scratch',{apply:true});
+    if(d&&d.type==='scratch'){toast('Moved '+d.moved+' timelines to "FLOW scratch".','ok');log('Tidy: moved '+d.moved+' timelines to the FLOW scratch bin.')}
+    else toast((d&&d.msg)||'Tidy failed.','err')}
+  finally{b.disabled=false}};
 
 // ---------------------------------------------------------------- watermark
 function wmOpts(c){return{pos:c.wm_pos||'tl',size:c.wm_size||20,opacity:c.wm_opacity||100}}

@@ -17,7 +17,7 @@ serial job queue; black-preview detection + page restore; render retry when Reso
 2. ~~Timeline naming~~ fixed in r16 (`versioned()` strips a same-label suffix: `... FLOW v1` -> `... FLOW v2`). Verified live 2026-11-09: building from `ORDD v1 FLOW v1` made `ORDD v1 FLOW v2`.
 3. Audio click at hard cuts where the hook fragment is copied (add 2-3 frame audio crossfade).
 4. Speaker labels (check H5 is manual).
-5. Scratch timelines pile up (ORDD/FLOW/TIGHT); add cleanup.
+5. ~~Scratch timelines pile up~~ added "Tidy scratch timelines" button (r17): moves `<name> FLOW|TIGHT|ORDER|ORDD vN` timelines into a "FLOW scratch" bin, never deletes, never touches the open timeline. Fake-Resolve + UI mock tests pass (tests/scratch_engine_test.py, tests/tidy_test.js); the real `MoveClips` on timelines is not tested live yet.
 6. Watermark + pre-flight not part of the same Build pass (user adds watermark in CapCut for now). Export + pre-flight deferred by the user.
 7. "Make clip" button (header, r16): analyze -> story, stop to pick hook + order, plan, stop to check captions, build + hook preview, then a final checklist. UI-only, all old controls stay. Mock-tested (tests/make_clip_test.js), Step 1 (analyze + story + first stop) verified live 2026-11-09; the plan, build and preview stages are mock-tested only. Posting is never automated.
 8. Zach (host) presence in the 9:16 crop is a manual pre-flight tick for Double Coverage.

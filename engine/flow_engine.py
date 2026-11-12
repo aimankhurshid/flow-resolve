@@ -1078,6 +1078,52 @@ def cmd_export(args):
 
 
 
+
+# ---------------------------------------------------------------- scratch cleanup
+SCRATCH_BIN = "FLOW scratch"
+SCRATCH_RE = re.compile(r"\s(FLOW|TIGHT|ORDER|ORDD) v\d+$")
+
+
+def find_folder(parent, name):
+    for f in parent.GetSubFolderList() or []:
+        if f.GetName() == name:
+            return f
+    return None
+
+
+def cmd_scratch(args):
+    """List (apply=false) or tidy (apply=true) the scratch timelines FLOW makes: '<base> FLOW|TIGHT|ORDER|ORDD v<n>'.
+    Nothing is deleted: they are moved into a 'FLOW scratch' bin in the media pool, so they can be dragged back.
+    The timeline that is open right now is never touched."""
+    p = project()
+    cur = p.GetCurrentTimeline()
+    cur_name = cur.GetName() if cur else None
+    found = []
+    for k in range(1, p.GetTimelineCount() + 1):
+        t = p.GetTimelineByIndex(k)
+        n = t.GetName()
+        if SCRATCH_RE.search(n) and n != cur_name:
+            found.append(t)
+    names = [t.GetName() for t in found]
+    if not args.get("apply") or not found:
+        emit("scratch", names=names, moved=0, current=cur_name)
+        return
+    mp = p.GetMediaPool()
+    root = mp.GetRootFolder()
+    folder = find_folder(root, SCRATCH_BIN) or mp.AddSubFolder(root, SCRATCH_BIN)
+    if not folder:
+        fail("Couldn't make the '%s' bin in the media pool." % SCRATCH_BIN)
+    items = [t.GetMediaPoolItem() for t in found]
+    items = [i for i in items if i]
+    if not items:
+        fail("Resolve didn't give me the timelines as media pool items, nothing moved.")
+    ok = mp.MoveClips(items, folder)
+    if not ok:
+        fail("Resolve refused to move the timelines. Nothing was changed.")
+    save()
+    emit("scratch", names=names, moved=len(items), current=cur_name, folder=SCRATCH_BIN)
+
+
 # ---------------------------------------------------------------- story
 def cmd_story(params):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1114,7 +1160,7 @@ def cmd_story_apply(params):
     emit("story_applied", added=n, total=len(params.get("markers", [])), timeline=t.GetName())
 
 
-COMMANDS = {"status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export}
+COMMANDS = {"status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
