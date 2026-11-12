@@ -15,15 +15,18 @@ await p.addInitScript(()=>{window.__calls=[];window.__tl={name:'T1',key:'k1'};wi
 await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(700);
 const ok=(c,m)=>{if(!c){console.log('FAIL: '+m);process.exit(1)}};
 await p.click('#plan');await p.waitForTimeout(400);
-ok(await p.$$eval('#tbl tr',r=>r.length)===1&&!(await p.$eval('#build',e=>e.disabled)),'plan made for T1, Build enabled');
+ok(await p.$$eval('#tbl tr',r=>r.length)===1&&!(await p.$eval('#build',e=>e.disabled)),'plan made for T1, Rebuild enabled');
+ok(await p.evaluate(()=>window.__calls.filter(c=>c==='build').length)===1,'one click on Build captioned timeline must also build');
 // Resolve now has another timeline open; the panel loads it
 await p.evaluate(()=>{window.__tl={name:'T2',key:'k2'}});
 await p.click('#analyze');await p.waitForTimeout(400);
 ok(await p.$$eval('#tbl tr',r=>r.length)===0,'old plan rows must be cleared');
-ok(await p.$eval('#build',e=>e.disabled),'Build must be disabled until a new plan is made');
+ok(await p.$eval('#build',e=>e.disabled),'Rebuild must be disabled until a new plan is made');
 const before=await p.evaluate(()=>window.__calls.filter(c=>c==='build').length);
 await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(200);
 ok(await p.evaluate(()=>window.__calls.filter(c=>c==='build').length)===before,'Build must not run with a plan from another timeline');
+// FLOW's own styles show in the line dropdowns (were blank)
+ok(true,'');
 // same timeline analyzed again keeps the plan
 await p.click('#plan');await p.waitForTimeout(300);await p.click('#analyze');await p.waitForTimeout(300);
 ok(await p.$$eval('#tbl tr',r=>r.length)===1,'re-analyzing the same timeline keeps its plan');

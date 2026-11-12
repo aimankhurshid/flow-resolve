@@ -114,7 +114,7 @@ header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{displa
     </div>
   </div>
 
-  <div class="card"><div class="row"><button class="pri" id="plan" style="flex:1">Make caption plan</button></div></div>
+  <div class="card"><div class="row"><button class="pri" id="plan" style="flex:1">Build captioned timeline</button></div><div class="hint">Makes the captions and builds a new timeline in one go. Your original isn't touched.</div></div>
 </div>
 
 <div class="col" id="right">
@@ -131,10 +131,10 @@ header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{displa
     <h4>Sound and keywords</h4><div id="sMeta"></div>
     <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="pri" id="sUse">Use as Hook text</button><button id="sKw">Keywords to punch words</button><button id="sMk">Add markers to timeline</button><button id="sCopy">Copy caption</button></div>
   </div>
-  <div class="card"><h3>6 · Plan <span id="planInfo">Run steps 1–5</span></h3>
+  <div class="card"><h3>6 · Captions <span id="planInfo">Press Build captioned timeline</span></h3>
     <div id="hookSummary" class="hint"></div>
     <div class="row"><label class="hint"><input type="checkbox" id="bWm"> Add the campaign's watermark after building</label></div>
-    <div class="row" style="margin-top:6px"><button class="pri" id="build" disabled>Build timeline</button><span class="hint">Builds a new timeline. Your original isn't touched.</span></div>
+    <div class="row" style="margin-top:6px"><button id="build" disabled>Rebuild with my edits</button><span class="hint">Fix any caption text below, then rebuild (makes the next version).</span></div>
     <div class="bar"><i id="bBar"></i></div>
     <div style="max-height:300px;overflow:auto;margin-top:8px"><table id="tbl"></table></div>
   </div>
@@ -286,12 +286,15 @@ async function makePlan(){if(!await ensureAnalysis(true))return;
   if($('pillOn').checked&&!params.pill){const h=($('sHookText')&&$('sHookText').value||'').trim();if(h){params.pill=h;$('pillText').value=h}}
   punchSave();
   const r=await runJob('plan',params);if(r&&r.type==='planned'){plan=r;renderPlan();$('build').disabled=false}else log('Plan failed.')}
-$('plan').onclick=makePlan;
+// one click: make the captions, then build straight away (the list stays below for fixes + Rebuild)
+async function planAndBuild(){$('plan').disabled=true;try{await makePlan();if(plan&&analysis&&plan.key===analysis.key)await build()}finally{$('plan').disabled=false}}
+$('plan').onclick=planAndBuild;
 
 function fmt(f){return ((f-plan.start)/plan.fps).toFixed(1)}
 function renderPlan(){const T=$('tbl');T.innerHTML='';$('planInfo').textContent=plan.captions.length+' captions';
   $('hookSummary').textContent=plan.hook?('Hook #'+plan.hook.preset+' ('+plan.hook.mode+', '+plan.hook.timing+' timing) · '+fmt(plan.hook.range[0])+'–'+fmt(plan.hook.range[1])+' s'+(plan.hook.text?' · "'+plan.hook.text+'"':'')):'';
-  const opts=STY.map(s=>'<option>'+s.name+'</option>').join('');
+  const names=[...new Set([...plan.captions.map(c=>c.style),...STY.map(s=>s.name)])];
+  const opts=names.map(n=>'<option>'+n.replace(/</g,'&lt;')+'</option>').join('');
   plan.captions.forEach((c,i)=>{const tr=document.createElement('tr');
     tr.innerHTML='<td class="tm">'+fmt(c.start)+'</td><td><input value="'+c.text.replace(/"/g,'&quot;')+'"></td><td><span class="tag">'+c.role+'</span></td><td><select>'+opts+'</select></td>';
     const inp=tr.querySelector('input'),sel=tr.querySelector('select');sel.value=c.style;inp.oninput=()=>c.text=inp.value;sel.onchange=()=>c.style=sel.value;T.appendChild(tr)})}
