@@ -47,10 +47,46 @@ def _loud(loud, a, b):
     if not loud:
         return None
     v = [x[1] for x in loud if a <= x[0] < b]
-    return (max(v), sum(v) / len(v)) if v else None
+    return v or None
 
 
-def score_window(segs, i, j, loud=None, base=None, extra=None):
+def _pct(sorted_vals, q):
+    if not sorted_vals:
+        return None
+    return sorted_vals[min(len(sorted_vals) - 1, int(q * len(sorted_vals)))]
+
+
+def _norm(t):
+    return " ".join(re.findall(r"[a-z0-9]+", t.lower().replace("'", "")))
+
+
+def repeated_later(segs, min_words=4, min_gap=30.0):
+    """Index set of segments whose text is said again later in the video (cold-open trailers reuse lines)."""
+    seen = {}
+    for k, s in enumerate(segs):
+        n = _norm(s[0])
+        if len(n.split()) >= min_words:
+            seen.setdefault(n, []).append(k)
+    out = set()
+    for n, ks in seen.items():
+        for k in ks:
+            if any(segs[o][1] - segs[k][1] >= min_gap for o in ks):
+                out.add(k)
+    return out
+
+
+def trailer_end(segs, first=120.0, need=3):
+    """Cold-open trailers reuse lines from later in the video. If 3+ lines (5+ words each) from the first
+    2 minutes are said again after those 2 minutes, return the time the trailer ends (else 0)."""
+    if not segs:
+        return 0.0
+    t0 = segs[0][1]
+    later = set(_norm(s[0]) for s in segs if s[1] - t0 >= first)
+    ks = [k for k, s in enumerate(segs) if s[1] - t0 < first and len(_norm(s[0]).split()) >= 5 and _norm(s[0]) in later]
+    return segs[max(ks)][2] if len(ks) >= need else 0.0
+
+
+def score_window(segs, i, j, loud=None, base=None, extra=None, short_rate=None):
     """Score segments i..j (inclusive). Returns (score, reasons, parts)."""
     a, b = segs[i][1], segs[j][2]
     dur = b - a
@@ -89,11 +125,16 @@ def score_window(segs, i, j, loud=None, base=None, extra=None):
     parts["body"] = body
 
     # 3. back-and-forth: many short lines = banter / game moment
-    short = sum(1 for s in segs[i:j + 1] if s[2] - s[1] < 2.0)
-    turn = min(2.0, 0.25 * short * k * 3)
-    if short * k >= 2.5:
-        reasons.append("fast back-and-forth")
-    parts["banter"] = turn
+    #    only counts when it is faster than this video's normal pace
+    short = sum(1 for s in segs[i:j + 1] if s[2] - s[1] < 2.0) * k
+    turn = 0.0
+    if short_rate:
+        rel = short / short_rate
+        if rel >= 1.3:
+            turn = min(2.0, (rel - 1.0) * 2.5); reasons.append("fast back-and-forth")
+    elif short >= 2.5:
+        turn = 1.0; reasons.append("fast back-and-forth")
+    parts["banter"] = round(turn, 2)
 
     # 4. ending: finish on a reaction / punchy line, not mid-sentence
     e = 0.0
@@ -102,7 +143,10 @@ def score_window(segs, i, j, loud=None, base=None, extra=None):
         e += 0.5
     else:
         e -= 2.0; reasons.append("ends mid-thought")
-    if ft["react"] or ft["ex"] or ft["q"] or (ft["n"] <= 6 and (ft["strong"] or ft["num"])):
+    open_q = tail.rstrip().endswith("?") and ft["n"] > 3 and not ft["react"]   # a new question = no payoff
+    if open_q:
+        e -= 1.5; reasons.append("ends on an unanswered question")
+    elif ft["react"] or ft["ex"] or ft["q"] or (ft["n"] <= 6 and (ft["strong"] or ft["num"])):
         e += 1.5; reasons.append("ends on a reaction/punchline")
     gap_after = (segs[j + 1][1] - b) if j + 1 < len(segs) else 2.0
     if gap_after >= 0.6:
@@ -112,11 +156,16 @@ def score_window(segs, i, j, loud=None, base=None, extra=None):
     # 5. loudness: a spike over the video's normal level = laugh / shout / reaction
     l = 0.0
     lv = _loud(loud, a, b)
-    if lv and base is not None:
-        peak = lv[0] - base
-        if peak >= 6:
-            l = min(2.0, (peak - 4) * 0.4); reasons.append("loud reaction in the room")
-    parts["loud"] = l
+    if lv and base:
+        p50, p90, p99 = base
+        hot = sum(1 for x in lv if x >= p90) / len(lv)      # normal share is 10%
+        if p90 - p50 >= 2 and hot >= 0.25:                   # needs real dynamic range, flat audio scores 0
+            l += min(1.2, (hot - 0.10) * 4)
+        if p99 - p50 >= 4 and max(lv) >= p99:
+            l += 0.8
+        if l >= 0.8:
+            reasons.append("loud reaction in the room")
+    parts["loud"] = round(l, 2)
 
     # 6. length: best 15-45 s
     if dur < 15:
@@ -144,11 +193,18 @@ def find_moments(segments, loud=None, min_len=12.0, max_len=60.0, top=15, extra=
     base = None
     if loud:
         v = sorted(x[1] for x in loud if x[1] > -60)
-        base = v[len(v) // 2] if v else None
+        if v:
+            base = (_pct(v, 0.50), _pct(v, 0.90), _pct(v, 0.99))
+    rep = repeated_later(segs)
+    skip_until = trailer_end(segs)
+    total = (segs[-1][2] - segs[0][1]) if segs else 0
+    short_rate = (sum(1 for s in segs if s[2] - s[1] < 2.0) * 10.0 / total) if total > 0 else None
     cands = []
     for i in range(len(segs)):
         # start only where a sentence starts (previous line ended, or there was a pause)
         if i > 0 and segs[i - 1][0].rstrip()[-1:] not in ".?!" and segs[i][1] - segs[i - 1][2] < 0.5:
+            continue
+        if segs[i][1] < skip_until:
             continue
         for j in range(i, len(segs)):
             dur = segs[j][2] - segs[i][1]
@@ -156,7 +212,12 @@ def find_moments(segments, loud=None, min_len=12.0, max_len=60.0, top=15, extra=
                 break
             if dur < min_len:
                 continue
-            sc, why, parts = score_window(segs, i, j, loud, base, extra)
+            # skip trailer windows: a quarter or more of the words are said again later in the video
+            wn = sum(len(segs[x][0].split()) for x in range(i, j + 1))
+            wr = sum(len(segs[x][0].split()) for x in range(i, j + 1) if x in rep)
+            if wn and wr / wn >= 0.25:
+                continue
+            sc, why, parts = score_window(segs, i, j, loud, base, extra, short_rate)
             cands.append((sc, i, j, why, parts))
     cands.sort(key=lambda c: -c[0])
     picked = []

@@ -23,7 +23,7 @@ Read `docs/HANDOFF.md` first (current goal, plan, what is and isn't tested), the
 Check the model picker; names change. `codex` config: `model_reasoning_effort = "high"`.
 
 ## First tasks
-See `docs/HANDOFF.md`. In order: (1) fix the Find moments scorer weak spots, (2) build Find moments step 3 (UI card + `moment_send`), (3) deploy r17 + new engine files and live-test with Aiman, (4) `docs/STATUS.md` open gaps.
+See `docs/HANDOFF.md`. In order: (1) ~~fix the Find moments scorer weak spots~~ done 2026-11-12, (2) build Find moments step 3 (UI card + `moment_send`), (3) deploy r17 + new engine files and live-test with Aiman, (4) `docs/STATUS.md` open gaps.
 
 ## Commits
 Casual, human, college-student voice. No AI/Codex/Claude attribution or co-author lines. Push after every change.

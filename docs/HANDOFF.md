@@ -28,13 +28,17 @@ python3 engine/flow_engine.py moments '{"file": "/path/video.mp4", "keywords": [
 Without `file`, both use the source file of the first V1 clip on the open Resolve timeline.
 Events: `transcribed {key, duration, words, segments}`, `moments {key, count, moments:[{start,end,dur,score,hook,last,why,text}]}` (seconds, source time).
 
-### Known weak spots in the scorer (fix these before trusting the ranking)
-1. "loud reaction in the room" fires on almost every window (threshold = median + 6 dB is too easy). Use a high percentile of the whole video instead.
-2. "fast back-and-forth" is maxed on every window in a multi-speaker podcast, so it doesn't separate anything.
-3. The cold-open trailer (first ~60 s) ranks top and repeats moments from later in the video. De-dupe by text similarity and prefer the full version.
-4. Campaign keywords are passed by hand. They should come from the campaign's pasted rules (per-campaign folders already exist: `camp_import`).
-5. No speaker info. No visual signal. No LLM re-rank (research says re-rank helps most; 8 GB limits local models).
-6. Weights are hand-set from 14 of his Shorts + 6 viral refs. Small sample. Treat as a starting point.
+### Scorer weak spots: fixed 2026-11-12 (evening), offline-tested + rerun on the FOMO video
+1. Loudness now compares each window with the video's own p90/p99 level and needs real dynamic range (flat audio scores 0).
+2. "Fast back-and-forth" only counts when a window is 1.3x faster than the video's normal pace.
+3. Cold-open trailer is detected (3+ lines of 5+ words from the first 2 min said again later) and skipped. FOMO video: trailer ends at 22.6 s.
+4. Endings on a new, unanswered question are penalised.
+5. Campaign keywords: auto-extracting them from a pasted brief gave junk ("focus", "footage", "seconds"), so that was dropped. Keywords stay a hand-typed list (`keywords` arg; the UI should offer a small text field).
+
+### Still weak (not fixed)
+- No speaker info, no visual signal, no LLM re-rank (research says re-rank helps most; 8 GB limits local models).
+- Weights are hand-set from 14 of his Shorts + 6 viral refs. Small sample. Aiman has not reviewed the picks yet.
+- Window ends can still land one line early/late; step 3 should let him nudge start/end before sending.
 
 ### Step 3 plan
 1. `plugin/index.html`: new card "Find moments": [Use open timeline's video | Pick file] -> run `mtranscribe` (progress events `stage: transcribe`) -> `moments` -> list rows: time, length, hook line, why chips, Preview, **Send to timeline**.

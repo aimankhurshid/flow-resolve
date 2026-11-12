@@ -8,9 +8,9 @@ segs, t = [], 0.0
 def add(txt, d):
     global t
     segs.append([txt, t, t + d]); t += d + 0.2
-for _ in range(12):
-    add("So yeah, we were just kind of hanging out and", 3.0)
-    add("you know, talking about stuff like that.", 3.0)
+for n in range(12):
+    add("So yeah, we were just kind of hanging out at place %d and" % n, 3.0)
+    add("you know, talking about stuff like thing %d." % n, 3.0)
 good_start = t
 add("How much money did you lose in one day?", 2.5)
 add("I lost $400k in a single trade.", 2.5)
@@ -20,9 +20,9 @@ add("Bro, what?", 1.0)
 add("It was the worst day of my life.", 2.5)
 add("That's crazy!", 1.2)
 good_end = t
-for _ in range(12):
-    add("And then, um, we went back to the", 3.0)
-    add("place where we started the whole thing.", 3.0)
+for n in range(12):
+    add("And then, um, we went back to spot %d and the" % n, 3.0)
+    add("place where we started the whole thing %d." % n, 3.0)
 
 R = m.find_moments(segs, min_len=12, max_len=60, top=5)
 assert R, "no moments"
@@ -43,4 +43,13 @@ for x in loud:
         x[1] = -12.0
 s1 = m.find_moments(segs, loud=loud, top=1)[0]["score"]
 assert s1 > s0, (s0, s1)
+# cold-open trailer: lines reused from later must not be picked from the intro
+tr = [["I lost $400k in a single trade.", 0.0, 2.5], ["No way, that's insane.", 2.7, 4.2],
+      ["It was the worst day of my life.", 4.4, 6.9], ["Welcome back to the show everybody.", 7.5, 10.0]]
+shift = 11.0
+later = [[x[0], x[1] + shift + 120, x[2] + shift + 120] for x in segs]
+R2 = m.find_moments(tr + later, min_len=12, max_len=60, top=5)
+assert R2 and all(r["start"] >= 6.9 for r in R2), [r["start"] for r in R2]
+g2 = good_start + shift + 120
+assert g2 - 0.01 <= R2[0]["start"] <= g2 + 6, R2[0]["start"]
 print("moments scorer ok")
