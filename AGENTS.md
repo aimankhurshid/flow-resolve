@@ -5,9 +5,9 @@ Read `docs/HANDOFF.md` first (current goal, plan, what is and isn't tested), the
 ## Hard rules
 1. Resolve and the Mac are not available in a cloud sandbox. You can edit and run offline checks (`bash scripts/check.sh`); anything touching Resolve (`engine` commands that use `resolve`/`project`) cannot be run by you. Say what you could not run. Never claim a Resolve feature works without a live test.
 2. Do not change the engine's JSON event protocol (one JSON object per stdout line, `type` field) without updating `plugin/index.html` and `plugin/main.js` in the same change.
-3. The engine must never leave the user's original timeline modified: build/reorder/tighten always create a NEW timeline (`DuplicateTimeline`), names `"<base> <LABEL> v<n>"`.
+3. The engine must never leave the user's original timeline modified. Use `temp_copy()` / `drop_temp()` for working copies (Resolve returns None when a name is taken, and then the user's timeline is still current): build/reorder/tighten always create a NEW timeline (`DuplicateTimeline`), names `"<base> <LABEL> v<n>"`.
 4. Never commit footage, renders, caches, transcripts, models, or tokens.
-5. Resolve scripting quirks: `SetCurrentRenderFormatAndCodec("mp4","H264")` (codec id, not "H.264"); first render of a fresh timeline can return audio-only (engine retries via `has_video`); keep long jobs under the `running` guard in `main.js`.
+5. Resolve scripting quirks: `SetCurrentRenderFormatAndCodec("mp4","H264")` (codec id, not "H.264"); set `ExportVideo`/`ExportAudio` in their own `SetRenderSettings` call BEFORE the rest, or Resolve 21.1 renders audio-only after an Analyze (the engine does this; `has_video` retry stays as a backstop); keep long jobs under the `running` guard in `main.js`.
 6. Keep one change per commit with a message saying what was verified (offline / live).
 
 ## Commands

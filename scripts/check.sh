@@ -4,12 +4,15 @@ set -e
 cd "$(dirname "$0")/.."
 for f in engine/*.py; do python3 -m py_compile "$f" && echo "ok  $f"; done
 python3 - <<'PY'
-import re,subprocess,sys
+import re
 h=open('plugin/index.html').read()
 js=re.findall(r'<script>(.*?)</script>',h,re.S)
 open('/tmp/_flow_inline.js','w').write("\n".join(js))
 PY
-for t in tests/mtranscribe_test.py tests/moments_test.py tests/scratch_engine_test.py; do python3 "$t"; done
+for t in tests/*_test.py; do python3 "$t"; done
 node --check /tmp/_flow_inline.js && echo "ok  plugin/index.html script"
 node --check plugin/main.js && echo "ok  plugin/main.js"
-if [ -d node_modules/playwright ] || npm ls -g playwright >/dev/null 2>&1; then node tests/ui_mock_test.js; else echo "skip UI mock test (npm i playwright to run it)"; fi
+node tests/main_run_test.js
+if node -e "require('playwright')" >/dev/null 2>&1; then
+  for t in tests/ui_mock_test.js tests/make_clip_test.js tests/tidy_test.js tests/stale_plan_test.js; do node "$t" | tail -1; done
+else echo "skip UI mock tests (npm i playwright to run them)"; fi

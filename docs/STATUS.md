@@ -28,3 +28,11 @@ serial job queue; black-preview detection + page restore; render retry when Reso
 11. Find moments step 2 `moments` (rule-based ranker, engine/flow_moments.py): run live on the same video, top 15 listed. Offline test: tests/moments_test.py. Ranking not reviewed by Aiman; known weak spots listed in HANDOFF.md.
 12. Find moments step 3 (UI card + send a moment to a new timeline): not started.
 13. Reference data added under data/reference (analytics with retention, 6 viral Shorts breakdown, SFX shortlist, fonts).
+
+## 2026-11-12 night: full bug audit (see docs/AUDIT_2026-11-12.md)
+14. Audit fixed 16 bugs. Engine verified LIVE on MAIN_CAMPAIGN with a 24 s FOMO clip: analyze, plan (33 captions), build (33/33 verified),
+    preview (picture OK, luma 127), tighten (3 cuts), tidy listing, then all test timelines removed. Panel UI changes are mock-tested only.
+15. Big one found live: every preview/export after an Analyze rendered audio-only (Resolve ignores ExportVideo inside a big settings dict
+    right after an audio-only render). Fixed by setting ExportVideo/ExportAudio on their own first. This was the real cause of the old
+    "first render comes out audio-only" quirk.
+16. Still not deployed to the Resolve plugin folder. Run `bash scripts/install.sh` (backs up first), then Cmd+R in the panel.

@@ -211,7 +211,8 @@ const log=m=>{const l=$('log');l.textContent+=m+'\n';l.scrollTop=1e9;
   else if(/…$/.test(m))toast(m,'busy')};
 // engine calls run one at a time (the engine refuses a second job while one runs), so they queue instead of being lost
 let jobChain=Promise.resolve();
-function runJob(c,a){const p=jobChain.then(()=>flow.run(c,a));jobChain=p.catch(()=>{});return p.finally(()=>{if(toastKind==='busy')toast('')})}
+// a call that throws still comes back as an error result, so no button is left disabled forever
+function runJob(c,a){const p=jobChain.then(()=>flow.run(c,a)).catch(e=>{log('ERROR: '+(e&&e.message||e));return {type:'error',msg:String(e&&e.message||e)}});jobChain=p;return p.finally(()=>{if(toastKind==='busy')toast('')})}
 const vsrc=f=>'file://'+TOOLS+'/previews/'+f;
 const styleFile=n=>{const s=STY.find(x=>x.name===n);return s?s.file:null};
 const io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting){if(!v.src)v.src=v.dataset.src;v.play().catch(()=>{})}else v.pause()}),{rootMargin:'150px'});
@@ -266,7 +267,10 @@ $('refresh').onclick=status;
 
 async function analyze(force){$('analyze').disabled=true;$('anBar').style.width='5%';log('Analyzing…');
   const r=await runJob('analyze',{force});$('analyze').disabled=false;$('anBar').style.width='100%';
-  if(r&&r.type==='analyzed'){analysis=r;curTl=r.timeline;curKey=r.key;story=null;punchLoad();$('storyCard').style.display='none';$('anInfo').textContent=r.timeline+' · '+r.words.length+' words'+(r.cached?' (saved)':'');log('Transcript ready.')}else log('Analyze failed.')}
+  if(r&&r.type==='analyzed'){analysis=r;curTl=r.timeline;curKey=r.key;story=null;
+    // a caption plan belongs to one timeline: drop it when another timeline is loaded, so Build can't put it on the wrong one
+    if(plan&&plan.key!==r.key){plan=null;built=null;$('tbl').innerHTML='';$('planInfo').textContent='';$('hookSummary').textContent='';$('build').disabled=true;$('preview').disabled=true;$('pvHook').disabled=true}
+    punchLoad();$('storyCard').style.display='none';$('anInfo').textContent=r.timeline+' · '+r.words.length+' words'+(r.cached?' (saved)':'');log('Transcript ready.')}else log('Analyze failed.')}
 $('analyze').onclick=()=>analyze(false);$('reanalyze').onclick=()=>analyze(true);
 
 async function makePlan(){if(!await ensureAnalysis(true))return;
@@ -291,12 +295,12 @@ async function build(){if(!plan)return;$('build').disabled=true;$('bBar').style.
     $('preview').disabled=false;$('pvHook').disabled=!plan.hook;if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed.')}
 $('build').onclick=build;
 
-async function preview(a,b){$('preview').disabled=true;log('Rendering preview…');
+async function preview(a,b){if(!built||!plan){log('Build the timeline first.');return}$('preview').disabled=true;log('Rendering preview…');
   const r=await runJob('preview',{timeline:built.timeline,in:a,out:b});$('preview').disabled=false;
   if(r&&r.type==='preview'){if(r.poster)$('pv').poster='file://'+r.poster;$('pv').src='file://'+r.path;$('pv').play().catch(()=>{});
     if(r.black)log('The preview frame is black. Check that V1 is enabled and the footage is online.')}else log('Preview failed.')}
 $('preview').onclick=()=>{const a=plan.start+Math.round(parseFloat($('pin').value||0)*plan.fps),b=plan.start+Math.round(parseFloat($('pout').value||5)*plan.fps);preview(a,b)};
-$('pvHook').onclick=()=>{const h=plan.hook;preview(h.range[0],Math.max(h.range[1],h.range[0]+60))};
+$('pvHook').onclick=()=>{const h=plan.hook;preview(h.range[0],Math.max(h.range[1],h.range[0]+Math.round(2*plan.fps)))};
 
 
 
@@ -328,7 +332,7 @@ async function mcNext(){if(mcBusy)return;mcBusy=true;$('mcGo').disabled=true;
     else if(mcStage==='review'){
       mcShow('Building the timeline…',null,'run');built=null;await build();
       if(!built||built.timeline==null){mcShow('Build failed. Check the log.','Try again','review');return}
-      if(plan.hook){mcShow('Rendering the hook preview…',null,'run');await preview(plan.hook.range[0],Math.max(plan.hook.range[1],plan.hook.range[0]+60))}
+      if(plan.hook){mcShow('Rendering the hook preview…',null,'run');await preview(plan.hook.range[0],Math.max(plan.hook.range[1],plan.hook.range[0]+Math.round(2*plan.fps)))}
       const bad=((story&&story.campaign)||[]).filter(c=>c.status==='fail').map(c=>c.msg);
       mcShow('Done: '+built.timeline+'.'+(bad.length?' Campaign problems: '+bad.join('; ')+'.':'')+' Before you post: host in frame, no other logos, nothing negative, watermark in CapCut.','OK','done')}
     else{mcReset()}}
@@ -508,7 +512,7 @@ function renderVideos(){const c=cur(),L=$('vList');L.innerHTML='';$('vInfo').tex
     sel.onchange=()=>{sv.status=sel.value;saveCamps();renderCamp()};q[0].onchange=()=>{sv.link=q[0].value.trim();saveCamps()};q[1].onchange=()=>{sv.views=q[1].value.trim();saveCamps()};
     d.querySelector('.rm').onclick=()=>{c.sources=c.sources.filter(x=>x!==sv);saveCamps();renderVideos();renderCamp()};
     d.querySelector('.op').onclick=async()=>{log('Opening '+sv.name+' in Resolve…');const r=await runJob('camp_import',{path:sv.path});
-      if(r&&r.type==='camp_imported'){CAMPS.active[CAMPS.current]=sv.id;if(sv.status==='New')sv.status='Editing';saveCamps();renderVideos();log('Timeline '+r.timeline+' ready. Go to the Clip tab and press Analyze.')}else log('Open failed.')};
+      if(r&&r.type==='camp_imported'){CAMPS.active[CAMPS.current]=sv.id;if(sv.status==='New')sv.status='Editing';saveCamps();renderVideos();if(r.fps_note)log('Frame rate: '+r.fps_note);log('Timeline '+r.timeline+(r.reused?' was already there, opened it':' ready')+'. Go to the Clip tab and press Analyze.')}else log('Open failed.')};
     L.appendChild(d)})}
 $('vAdd').onclick=async()=>{addSources(await flow.pick('video'))};
 const dz=$('drop');['dragenter','dragover'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('over')}));

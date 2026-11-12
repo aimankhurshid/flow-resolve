@@ -1,0 +1,82 @@
+"""Caption grouping + plan: no zero-length captions, no two captions on one frame, nothing outside the timeline."""
+import sys, os, json, io, contextlib, random, tempfile
+os.environ["FLOW_TOOLS"] = tempfile.mkdtemp()
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "engine"))
+import flow_engine as E
+
+random.seed(11)
+T0 = 108000
+
+
+def words(n, zero=True, overlap=False):
+    out, t = [], T0
+    for _ in range(n):
+        a = t + random.choice([0, 0, 1, 2, 5, 20, 60])
+        if overlap and out and random.random() < .3:
+            a = out[-1][1] + random.randint(0, 2)
+        b = a + random.randint(0 if zero else 1, 14)        # whisper really gives words with no length
+        w = random.choice("I think you know money never why crazy bro".split()) + (random.choice(".?!,") if random.random() < .18 else "")
+        out.append([w, a, b]); t = max(t, b)
+    return out
+
+
+for trial in range(300):
+    fps = random.choice([24, 25, 30, 50, 60])
+    W = words(random.choice([1, 2, 7, 60]), overlap=random.random() < .4)
+    hi = max(w[2] for w in W) + random.choice([0, 1, 30])
+    for MIN, MAXW, MAXC in E.PACE.values():
+        caps = E.group_words(W, [], MIN=MIN, MAXW=MAXW, MAXC=MAXC, fps=fps, lo=T0, hi=hi)
+        for i, c in enumerate(caps):
+            assert c["end"] > c["start"], ("zero-length caption", c)
+            assert c["start"] >= T0 and c["end"] <= hi, ("outside the timeline", c, hi)
+            if i:
+                assert c["start"] >= caps[i - 1]["end"], ("overlap", caps[i - 1], c)
+        st = [c["start"] for c in caps]
+        assert len(st) == len(set(st)), "two captions start on the same frame"
+
+# a first word right at the start must not put the caption before the timeline (lead-in is 2 frames)
+caps = E.group_words([["Here", T0 + 1, T0 + 6], ["we", T0 + 7, T0 + 10], ["go.", T0 + 11, T0 + 20]], [], fps=30, lo=T0, hi=T0 + 300)
+assert caps[0]["start"] >= T0, caps[0]
+
+# 30 fps behaviour is unchanged by the fps scaling
+W = words(80, zero=False)
+a = E.group_words(W, [], MIN=16, MAXW=3, MAXC=18)
+b = E.group_words(W, [], MIN=16, MAXW=3, MAXC=18, fps=30.0)
+assert a == b
+
+
+def run(fn, arg):
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf): fn(arg)
+    except SystemExit:
+        pass
+    ev = [json.loads(l) for l in buf.getvalue().splitlines() if l.strip()]
+    return ev[-1]
+
+
+def put(key, ws):
+    d = os.path.join(E.CACHE, key); os.makedirs(d, exist_ok=True)
+    json.dump({"fps": 30.0, "start": T0, "end": T0 + 3000, "cuts": [], "words": ws, "proxy": None}, open(os.path.join(d, "words.json"), "w"))
+
+
+put("empty", []); put("one", [["Hi", T0 + 10, T0 + 20]])
+hook = {"preset": 1, "mode": "neo", "timing": "neo", "lines": []}
+assert run(E.cmd_plan, {"key": "empty", "hook": hook})["type"] == "error"          # used to crash with IndexError
+assert run(E.cmd_plan, {"key": "one", "hook": hook})["type"] == "planned"
+r = run(E.cmd_plan, {"key": "never-analyzed"})
+assert r["type"] == "error" and "Analyze" in r["msg"], r                            # used to be a raw FileNotFoundError
+
+# el_at: a V1 clip and a title starting on the same frame -> the title wins
+els = ["<Element><Sm2TiVideoClip><Name>clip.mp4</Name><Start>108000</Start></Sm2TiVideoClip></Element>",
+       "<Element><Sm2TiVideoClip><Name>Glow Scale Up</Name><Start>108000</Start></Sm2TiVideoClip></Element>"]
+assert "Glow" in E.el_at(els, 108000, "Glow Scale Up") and "clip.mp4" in E.el_at(els, 108000)
+assert E.el_at(els, 5) is None
+
+# tidy finds every scratch name FLOW makes, and leaves normal names alone
+yes = ["Ep FLOW v1", "Ep TIGHT v2", "Ep ORDER v1", "Ep ORDB v1", "Ep ORDC v3", "Ep ORDD v1", "Ep FLOW tmp", "Ep FLOW tmp 2",
+       "FLOW styles tmp 1794000000", "Ep export 1080x1350"]
+no = ["Ep", "My FLOW notes", "Clip FLOWv1", "Export plan", "ORDER v1x"]
+assert all(E.SCRATCH_RE.search(n) for n in yes), [n for n in yes if not E.SCRATCH_RE.search(n)]
+assert not any(E.SCRATCH_RE.search(n) for n in no), [n for n in no if E.SCRATCH_RE.search(n)]
+print("captions + plan ok")

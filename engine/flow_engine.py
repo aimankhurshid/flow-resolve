@@ -24,7 +24,10 @@ UUID_RE = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 CLIP_RE = r'<Element>\s*<Sm2TiVideoClip .*?</Sm2TiVideoClip>\s*</Element>'
 
 for d in (CACHE, COMPS):
-    os.makedirs(d, exist_ok=True)
+    try:
+        os.makedirs(d, exist_ok=True)
+    except OSError:
+        pass  # SSD not connected: main() reports it properly instead of a traceback here
 
 
 # ---------------------------------------------------------------- events
@@ -52,7 +55,10 @@ def R():
     sys.path.append("/Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules/")
     os.environ.setdefault("RESOLVE_SCRIPT_LIB",
                           "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Libraries/Fusion/fusionscript.so")
-    import DaVinciResolveScript as d
+    try:
+        import DaVinciResolveScript as d
+    except ImportError:
+        fail("Resolve's scripting module wasn't found. Is DaVinci Resolve Studio installed in /Applications?")
     _R = d.scriptapp("Resolve")
     if not _R:
         fail("Can't reach Resolve. Open Resolve Studio and set Preferences > General > External scripting to Local.")
@@ -102,6 +108,58 @@ def save():
     R().GetProjectManager().SaveProject()
 
 
+def timeline_names(p):
+    return {p.GetTimelineByIndex(k).GetName() for k in range(1, p.GetTimelineCount() + 1)}
+
+
+def same_timeline(a, b):
+    if a is None or b is None:
+        return False
+    try:
+        ia, ib = a.GetUniqueId(), b.GetUniqueId()
+        if ia and ib:
+            return ia == ib
+    except Exception:
+        pass
+    return a.GetName() == b.GetName()
+
+
+def free_name(p, base):
+    names = timeline_names(p)
+    name, n = base, 1
+    while name in names:
+        n += 1
+        name = "%s %d" % (base, n)
+    return name
+
+
+def temp_copy(p, src, label):
+    """A working copy of `src` under a name nothing else uses. Stops if Resolve doesn't give a real copy:
+    Resolve returns None when the name is taken, and then the 'current timeline' is still the user's edit."""
+    name = free_name(p, "%s %s" % (src.GetName(), label))
+    work = src.DuplicateTimeline(name)
+    if not work or same_timeline(work, src) or work.GetName() != name:
+        fail("Resolve couldn't make a working copy of %s. Nothing was changed." % src.GetName())
+    p.SetCurrentTimeline(work)
+    cur = p.GetCurrentTimeline()
+    if not cur or cur.GetName() != name:
+        drop_temp(p, [work], src)
+        fail("Resolve didn't switch to the working copy. Nothing was changed.")
+    return cur
+
+
+def drop_temp(p, temps, keep):
+    """Delete FLOW's own temp timelines. Never deletes `keep` (the user's timeline), whatever is passed in."""
+    safe = [t for t in temps if t is not None and not same_timeline(t, keep)]
+    try:
+        if keep is not None:
+            p.SetCurrentTimeline(keep)
+        if safe:
+            p.GetMediaPool().DeleteTimelines(safe)
+    except Exception:
+        pass
+
+
 # ---------------------------------------------------------------- env
 def ensure_env():
     if not os.path.isdir(ENV):
@@ -114,14 +172,16 @@ def ensure_env():
 def cmd_status(_):
     ok = {"ssd": os.path.isdir(TOOLS), "env": os.path.isdir(ENV), "whisper": os.path.exists(WHISPER),
           "model": os.path.exists(WMODEL), "hooks": os.path.exists(HOOKS_DRT)}
+    import io, contextlib
     try:
-        p = project()
+        with contextlib.redirect_stdout(io.StringIO()):   # "Resolve not reachable" is a status here, not an error event
+            p = project()
         t = p.GetCurrentTimeline()
         ok.update(resolve=True, project=p.GetName(), timeline=t.GetName() if t else None)
         if t:
             k = tl_key(p, t)
             ok.update(key=k, cached=os.path.exists(os.path.join(CACHE, k, "words.json")))
-    except SystemExit:
+    except (SystemExit, Exception):
         ok["resolve"] = False
     emit("status", **ok)
 
@@ -134,9 +194,44 @@ def tl_key(p, t):
     return hashlib.sha1(json.dumps(sig).encode()).hexdigest()[:12]
 
 
-def _render_once(p, t, out_dir, name, mark=None, w=270, h=480, audio=True, video=True):
+def _render_once(p, t, out_dir, name, mark=None, w=270, h=480, audio=True, video=True, limit=900):
+    """Render with FLOW's settings, then go back to the page the user was on.
+    Saving/loading a render preset to restore the Deliver settings was tried (2026-11-12) and dropped:
+    on Resolve 21.1 it switched the codec to APV and made the next renders audio-only."""
+    page = None
+    try:
+        page = R().GetCurrentPage()
+    except Exception:
+        pass
+    try:
+        return _render_job(p, t, out_dir, name, mark, w, h, audio, video, limit)
+    finally:
+        try:   # rendering throws Resolve onto the Deliver page: go back to where the user was
+            if page and R().GetCurrentPage() != page:
+                R().OpenPage(page)
+        except Exception:
+            pass
+
+
+def _start_render(p, job, wait=60):
+    """Start the job and wait until Resolve really starts it. The first render of a session can sit on 'Ready'
+    for a while (seen live on the 8 GB Mac), so the start is sent again instead of giving up after 10 s."""
+    t0, tries = time.time(), 0
+    while time.time() - t0 < wait:
+        if tries < 3 and time.time() - t0 >= tries * 12:
+            p.StartRendering([job], False)
+            tries += 1
+        st = p.GetRenderJobStatus(job).get("JobStatus")
+        if p.IsRenderingInProgress() or st not in ("Ready", "Queued", None):
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def _render_job(p, t, out_dir, name, mark, w, h, audio, video, limit):
     p.SetCurrentTimeline(t)
-    p.SetCurrentRenderFormatAndCodec("mp4", "H264")
+    if not p.SetCurrentRenderFormatAndCodec("mp4", "H264"):
+        fail("Resolve wouldn't switch the render format to MP4 / H.264.")
     s = {"TargetDir": out_dir, "CustomName": name, "FormatWidth": w, "FormatHeight": h,
          "FrameRate": fps_of(t), "ExportVideo": video, "ExportAudio": audio, "AudioCodec": "aac",
          "AudioSampleRate": 48000}
@@ -148,17 +243,21 @@ def _render_once(p, t, out_dir, name, mark=None, w=270, h=480, audio=True, video
     job = p.AddRenderJob()
     if not job:
         fail("Couldn't add a render job.")
-    p.StartRendering([job], False)
+    if not _start_render(p, job):
+        p.DeleteRenderJob(job)
+        fail("Resolve didn't start the render (the job stayed on 'Ready'). Open the Deliver page once, then try again.")
     t0 = time.time()
-    while not p.IsRenderingInProgress() and p.GetRenderJobStatus(job).get("JobStatus") in ("Ready", "Queued") \
-            and time.time() - t0 < 10:
-        time.sleep(0.2)
     while p.IsRenderingInProgress():
         st = p.GetRenderJobStatus(job)
         emit("progress", stage="render", pct=st.get("CompletionPercentage", 0))
         time.sleep(0.5)
-        if time.time() - t0 > 900:
-            break
+        if time.time() - t0 > limit:
+            try:
+                p.StopRendering()
+            except Exception:
+                pass
+            p.DeleteRenderJob(job)
+            fail("The render took longer than %d minutes, so I stopped it." % (limit // 60))
     st = p.GetRenderJobStatus(job)
     p.DeleteRenderJob(job)
     if st.get("JobStatus") != "Complete":
@@ -179,12 +278,12 @@ def has_video(path):
         return True  # can't check, so don't block
 
 
-def render_range(p, t, out_dir, name, mark=None, w=270, h=480, audio=True, video=True):
+def render_range(p, t, out_dir, name, mark=None, w=270, h=480, audio=True, video=True, limit=900):
     """Resolve sometimes finishes its first render of a fresh timeline with no picture at all (audio only).
     Check the file and render again, up to three times."""
     path = None
     for attempt in range(3):
-        path = _render_once(p, t, out_dir, name, mark, w, h, audio, video)
+        path = _render_once(p, t, out_dir, name, mark, w, h, audio, video, limit)
         if not video or has_video(path):
             return path
         emit("log", msg="Render came out without a picture, trying again…")
@@ -252,14 +351,20 @@ def cmd_analyze(args):
 
 
 # ---------------------------------------------------------------- plan
-def group_words(W, cuts, MIN=16, LEAD=2, MAXW=3, MAXC=18):
+def group_words(W, cuts, MIN=16, LEAD=2, MAXW=3, MAXC=18, fps=30.0, lo=None, hi=None):
+    """Words -> captions. MIN/LEAD and the gaps below are in frames at 30 fps and are scaled to `fps`.
+    lo/hi = timeline start/end: captions never start before the timeline or run past it."""
+    k = (fps or 30.0) / 30.0
+    MIN, LEAD = max(1, int(round(MIN * k))), int(round(LEAD * k))
+    JOIN, CLOSE = max(1, int(round(6 * k))), max(1, int(round(8 * k)))
     cb = lambda a, b: any(a < c <= b for c in cuts)
     g = []
+    W = [[t, a, max(b, a + 1)] for t, a, b in W if str(t).strip()]   # whisper gives some words no length at all
     for t, a, b in W:
         if g:
             lw = g[-1]
             txt = " ".join(x[0] for x in lw) + " " + t
-            joinable = a - lw[-1][2] <= 6 and lw[-1][0][-1] not in ".?!" and not cb(lw[-1][1], a)
+            joinable = a - lw[-1][2] <= JOIN and lw[-1][0][-1] not in ".?!" and not cb(lw[-1][1], a)
             dur = lw[-1][2] - lw[0][1]
             short_tail = len(t.strip(".,?!")) <= 4 and t[-1] in ".?!"
             if joinable and ((len(lw) < MAXW and len(txt) <= MAXC) or
@@ -279,8 +384,20 @@ def group_words(W, cuts, MIN=16, LEAD=2, MAXW=3, MAXC=18):
         nxt = out[k + 1]["start"] if k + 1 < len(out) else out[k]["end"] + MIN
         if out[k]["end"] - out[k]["start"] < MIN:
             out[k]["end"] = min(out[k]["start"] + MIN, nxt)
-        if 0 < nxt - out[k]["end"] < 8:
+        if 0 < nxt - out[k]["end"] < CLOSE:
             out[k]["end"] = nxt
+    # last pass: inside the timeline, at least one frame long, never two captions on the same frame
+    prev = lo
+    for c in out:
+        if prev is not None and c["start"] < prev:
+            c["start"] = prev
+        if c["end"] <= c["start"]:
+            c["end"] = c["start"] + 1
+        prev = c["end"]
+    if hi is not None:
+        out = [c for c in out if c["start"] < hi]
+        for c in out:
+            c["end"] = min(c["end"], hi)
     return out
 
 
@@ -289,7 +406,10 @@ PACE = {"smooth": (16, 3, 18), "balanced": (12, 3, 18), "snappy": (8, 2, 12)}
 
 def cmd_plan(params):
     key = params["key"]
-    data = json.load(open(os.path.join(CACHE, key, "words.json")))
+    wf = os.path.join(CACHE, key, "words.json")
+    if not os.path.exists(wf):
+        fail("No transcript for this timeline yet. Press Analyze first.")
+    data = json.load(open(wf))
     W = data["words"]
     fixes = params.get("fixes", {})  # {"old": "new"} text fixes
     MIN, MAXW, MAXC = PACE.get(params.get("pacing", "smooth"), PACE["smooth"])
@@ -297,10 +417,14 @@ def cmd_plan(params):
         MAXW, MAXC = 1, 14
     elif params.get("words") == "2":
         MAXW, MAXC = 2, 14
-    caps = group_words(W, data["cuts"], MIN=MIN, MAXW=MAXW, MAXC=MAXC)
+    caps = group_words(W, data["cuts"], MIN=MIN, MAXW=MAXW, MAXC=MAXC, fps=data.get("fps", 30.0),
+                       lo=data.get("start"), hi=data.get("end"))
     for c in caps:
         for a, b in fixes.items():
             c["text"] = c["text"].replace(a, b)
+    caps = [c for c in caps if c["text"].strip()]
+    if not caps:
+        fail("No words to caption on this timeline.")
     rb = params.get("rulebook", {})
     punch = [k.lower() for k in params.get("punch", [])]
     for i, c in enumerate(caps):
@@ -347,11 +471,16 @@ def clip_elements(xml):
     return [m.group(0) for m in re.finditer(CLIP_RE, xml, re.S)]
 
 
-def el_at(els, start):
-    for e in els:
-        if "<Start>%d</Start>" % start in e:
-            return e
-    return None
+def el_at(els, start, name=None):
+    """The clip element that starts at `start`. Several clips can start on one frame (a V1 clip and a title),
+    so when a name is given the element carrying that name wins."""
+    hits = [e for e in els if "<Start>%d</Start>" % start in e]
+    if name:
+        tag = "<Name>%s</Name>" % name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        for e in hits:
+            if tag in e:
+                return e
+    return hits[0] if hits else None
 
 
 def drt_seq(path):
@@ -417,23 +546,56 @@ def split_for_layers(words, layer_texts):
 
 
 # ---------------------------------------------------------------- build
+def plan_timeline(p, key):
+    """The timeline a plan was made for. The open one if it matches, else any timeline in the project that does."""
+    cur = p.GetCurrentTimeline()
+    if cur and tl_key(p, cur) == key:
+        return cur
+    for k in range(1, p.GetTimelineCount() + 1):
+        t = p.GetTimelineByIndex(k)
+        try:
+            if tl_key(p, t) == key:
+                return t
+        except Exception:
+            continue
+    return None
+
+
 def cmd_build(plan):
     p = project()
-    src = p.GetCurrentTimeline()
+    src = plan_timeline(p, plan["key"])
     if not src:
-        fail("Open the timeline to build from.")
+        fail("The timeline changed since this caption plan was made (edited, renamed or deleted). "
+             "Open the timeline you want and press Make caption plan again.")
+    cur = p.GetCurrentTimeline()
+    if not same_timeline(cur, src):
+        log("Building from %s (the timeline this plan was made for), not the one that is open." % src.GetName())
+        p.SetCurrentTimeline(src)
+    temps = []
+    try:
+        _build(p, src, plan, temps)
+    except BaseException:
+        drop_temp(p, temps, src)   # a failed build leaves no temp timelines behind and your timeline open
+        raise
+
+
+def _build(p, src, plan, temps):
     caps, hook = plan["captions"], plan.get("hook")
+    if not caps:
+        fail("The plan has no captions.")
     fps = plan["fps"]
     mul = SIZE_MUL.get(plan.get("size", "medium"), 1.0)
     styles = sorted(set(c["style"] for c in caps))
     hook_meta = None
     if hook and hook.get("preset"):
-        hook_meta = [h for h in json.load(open(HOOKS_CAT)) if h["id"] == int(hook["preset"])][0]
+        found = [h for h in json.load(open(HOOKS_CAT)) if h["id"] == int(hook["preset"])]
+        if not found:
+            fail("Hook style #%s isn't in the hook catalog any more. Pick another hook style." % hook["preset"])
+        hook_meta = found[0]
 
     log("Preparing a working copy…")
-    work = src.DuplicateTimeline(src.GetName() + " FLOW tmp")
-    p.SetCurrentTimeline(work)
-    work = p.GetCurrentTimeline()
+    work = temp_copy(p, src, "FLOW tmp")
+    temps.append(work)
     n_orig = work.GetTrackCount("video")
     n_hook = len(hook_meta["layers"]) if hook_meta else 0
     for _ in range(1 + n_hook):
@@ -448,38 +610,54 @@ def cmd_build(plan):
         for it in work.GetItemListInTrack("video", i) or []:
             if it.GetName() in styles and it.GetName() not in src_start and text_tool(it):
                 src_start[it.GetName()] = it.GetStart()
+    os.makedirs(os.path.join(CACHE, plan["key"]), exist_ok=True)
     tmp = os.path.join(CACHE, plan["key"], "work.drt")
-    work.Export(tmp, R().EXPORT_DRT)
-    p.SetCurrentTimeline(src)
-    p.GetMediaPool().DeleteTimelines([work])
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    ok_exp = work.Export(tmp, R().EXPORT_DRT)
+    drop_temp(p, [work], src)
+    temps[:] = [x for x in temps if x is not work]
+    if not ok_exp or not os.path.exists(tmp):
+        fail("Resolve couldn't export the working copy. Nothing was changed.")
     z, seq, xml = drt_seq(tmp)
     els = clip_elements(xml)
-    style_el = {s: (st, el_at(els, st)) for s, st in src_start.items()}
+    style_el = {s: (st, el_at(els, st, s)) for s, st in src_start.items()}
 
     # styles not on the timeline yet: insert them into an empty scratch timeline (never touches the edit)
     missing = [s for s in styles if s not in src_start]
     if missing:
         mp = p.GetMediaPool()
-        scr = mp.CreateEmptyTimeline("FLOW styles tmp %d" % int(time.time()))
-        p.SetCurrentTimeline(scr)
+        sname = free_name(p, "FLOW styles tmp %d" % int(time.time()))
+        scr0 = mp.CreateEmptyTimeline(sname)
+        if not scr0 or same_timeline(scr0, src):
+            fail("Resolve couldn't make a scratch timeline for the caption styles. Nothing was changed.")
+        temps.append(scr0)
+        p.SetCurrentTimeline(scr0)
         scr = p.GetCurrentTimeline()
+        if not scr or scr.GetName() != sname:      # never insert titles into the user's timeline
+            fail("Resolve didn't switch to the scratch timeline. Nothing was changed.")
         starts = {}
         for s in missing:
             scr.SetCurrentTimecode(tc(scr.GetEndFrame(), fps))
             it = scr.InsertFusionTitleIntoTimeline(s)
             if not it:
-                p.SetCurrentTimeline(src)
-                mp.DeleteTimelines([scr])
                 fail("Style not installed: %s" % s)
             starts[s] = it.GetStart()
         stmp = os.path.join(CACHE, plan["key"], "styles.drt")
-        scr.Export(stmp, R().EXPORT_DRT)
-        p.SetCurrentTimeline(src)
-        mp.DeleteTimelines([scr])
+        if os.path.exists(stmp):
+            os.remove(stmp)
+        ok_exp = scr.Export(stmp, R().EXPORT_DRT)
+        drop_temp(p, [scr0], src)
+        temps[:] = [x for x in temps if x is not scr0]
+        if not ok_exp or not os.path.exists(stmp):
+            fail("Resolve couldn't export the caption styles. Nothing was changed.")
         _, _, sxml = drt_seq(stmp)
         sels = clip_elements(sxml)
         for s, st in starts.items():
-            style_el[s] = (st, el_at(sels, st))
+            style_el[s] = (st, el_at(sels, st, s))
+    lost = [s for s in styles if not style_el.get(s) or not style_el[s][1]]
+    if lost:
+        fail("Couldn't read these caption styles back from Resolve: %s" % ", ".join(lost))
     tracks = [m.group(0) for m in re.finditer(r"<Sm2TiTrack DbId=.*?</Sm2TiTrack>", xml, re.S)]
     vtracks = [t for t in tracks if "<Type>0</Type>" in t]
 
@@ -517,6 +695,8 @@ def cmd_build(plan):
             else:
                 st = a + (l[0] - h0)
             e = el_at(hels, 108000 + l[0])
+            if not e:
+                fail("Hook style #%s is missing a layer in the hook library file." % hook["preset"])
             tr = hook_tracks[k]
             xml = xml.replace(vtracks[tr - 1], fill(vtracks[tr - 1], clone(e, 108000 + l[0], st, hend - st)), 1)
             vtracks[tr - 1] = [t for t in re.findall(r"<Sm2TiTrack DbId=.*?</Sm2TiTrack>", xml, re.S) if "<Type>0</Type>" in t][tr - 1]
@@ -531,9 +711,11 @@ def cmd_build(plan):
     log("Importing the new timeline…")
     name = next_name(p, src.GetName())
     nt = p.GetMediaPool().ImportTimelineFromFile(out, {"importSourceClips": False})
-    if not nt:
-        fail("Import failed.")
-    nt.SetName(name)
+    if not nt or same_timeline(nt, src):
+        fail("Resolve couldn't import the built timeline. Nothing was changed.")
+    if not nt.SetName(name):
+        log("Couldn't rename the new timeline, it is called %s." % nt.GetName())
+        name = nt.GetName()
     p.SetCurrentTimeline(nt)
     if plan.get("disable_old_titles", True):
         for i in range(2, n_orig + 1):
@@ -596,8 +778,21 @@ def cmd_build(plan):
 def cmd_preview(args):
     p = project()
     t = timeline_by_name(p, args["timeline"]) if args.get("timeline") else p.GetCurrentTimeline()
+    if not t:
+        fail("Can't find the timeline to preview%s. Build it again." % (" (%s)" % args["timeline"] if args.get("timeline") else ""))
+    lo, hi = t.GetStartFrame(), t.GetEndFrame()
+    a, b = max(lo, int(args["in"])), min(hi, int(args["out"]))
+    if b - a < 2:
+        fail("That preview range is outside the timeline.")
+    args = dict(args, **{"in": a, "out": b})
     d = os.path.join(CACHE, "previews")
     os.makedirs(d, exist_ok=True)
+    try:  # keep the newest 20 previews (video + poster each), old ones only fill the SSD
+        old = sorted((f for f in os.listdir(d) if f.startswith("pv_")), key=lambda f: os.path.getmtime(os.path.join(d, f)))
+        for f in old[:-40]:
+            os.remove(os.path.join(d, f))
+    except Exception:
+        pass
     name = "pv_%d" % int(time.time())
     page = None
     try:
@@ -698,15 +893,33 @@ def cmd_camp_import(args):
     if not os.path.exists(path):
         fail("File not found: %s" % path)
     mp = p.GetMediaPool()
+    name = args.get("name") or os.path.splitext(os.path.basename(path))[0]
+    old = timeline_by_name(p, name) if args.get("timeline", True) else None
+    if old:  # opened before: go back to it instead of failing on the taken name
+        p.SetCurrentTimeline(old)
+        emit("camp_imported", clip=name, timeline=old.GetName(), reused=True, fps_note=None)
+        return
     clips = mp.ImportMedia([path])
     if not clips:
         fail("Resolve couldn't import that file.")
-    name = args.get("name") or os.path.splitext(os.path.basename(path))[0]
+    note = None
+    try:
+        cfps = float(clips[0].GetClipProperty("FPS"))
+        pfps = float(p.GetSetting("timelineFrameRate"))
+        if abs(cfps - pfps) > 0.01:
+            if p.GetTimelineCount() == 0 and p.SetSetting("timelineFrameRate", str(int(cfps) if cfps == int(cfps) else cfps)):
+                note = "Project frame rate set to %g fps to match the video. Set Playback frame rate to %g too (File > Project Settings)." % (cfps, cfps)
+            else:
+                note = "This video is %g fps but the project is %g fps. Resolve locks the project frame rate once it has a timeline, so use a fresh project for it." % (cfps, pfps)
+    except Exception:
+        pass
     t = mp.CreateTimelineFromClips(name, clips) if args.get("timeline", True) else None
+    if args.get("timeline", True) and not t:
+        fail("Resolve imported the video but couldn't make a timeline from it.")
     if t:
         p.SetCurrentTimeline(t)
     save()
-    emit("camp_imported", clip=clips[0].GetName(), timeline=t.GetName() if t else None)
+    emit("camp_imported", clip=clips[0].GetName(), timeline=t.GetName() if t else None, reused=False, fps_note=note)
 
 
 
@@ -758,7 +971,7 @@ def cmd_watermark(args):
         tries += 1
         want = hi - pos
         use = min(want, frames) if frames > 1 else want
-        info = {"mediaPoolItem": clip, "startFrame": 0, "endFrame": max(0, use - 1), "trackIndex": n, "recordFrame": pos, "mediaType": 1}
+        info = {"mediaPoolItem": clip, "startFrame": 0, "endFrame": max(1, use), "trackIndex": n, "recordFrame": pos, "mediaType": 1}
         got = mp.AppendToTimeline([info])
         if not got:
             if use > 24:  # a still may refuse long ranges: try a shorter piece
@@ -809,6 +1022,10 @@ def cmd_tighten(args):
         fail("Open a timeline first.")
     key = args["key"]
     d = os.path.join(CACHE, key)
+    if not os.path.exists(os.path.join(d, "words.json")):
+        fail("No transcript for this timeline yet. Press Analyze first.")
+    if tl_key(p, t) != key:
+        fail("The open timeline isn't the one that was analyzed (it was edited or switched). Press Analyze, then try again.")
     data = json.load(open(os.path.join(d, "words.json")))
     fps, t0 = data["fps"], data["start"]
     thr, pad = float(args.get("thr", .35)), float(args.get("pad", .10))
@@ -831,7 +1048,7 @@ def cmd_tighten(args):
         except Exception:
             pass
     pl = FT.plan(data["words"], fps, lo, hi, thr=thr, pad=pad, silent=silent, protect=protect)
-    if not pl:
+    if not pl or not pl["keep"]:
         fail("No speech in that range.")
     old = (hi - lo) / fps
     new = sum(b - a for a, b in pl["keep"]) / fps
@@ -864,17 +1081,25 @@ def cmd_tighten(args):
     name = versioned(p, t.GetName(), "TIGHT")
     mp = p.GetMediaPool()
     nt = t.DuplicateTimeline(name)
-    if not nt:
+    if not nt or same_timeline(nt, t):
         fail("Couldn't duplicate the timeline.")
     p.SetCurrentTimeline(nt)
-    kill = []
-    for kind in ("video", "audio", "subtitle"):
-        for k in range(1, int(nt.GetTrackCount(kind)) + 1):
-            kill += nt.GetItemListInTrack(kind, k) or []
-    if kill:
-        nt.DeleteClips(kill, False)
-    infos = [{"mediaPoolItem": sg["item"].GetMediaPoolItem(), "startFrame": sg["sf"], "endFrame": sg["ef"]} for sg in segs]
-    added = mp.AppendToTimeline(infos)
+    cur = p.GetCurrentTimeline()
+    if not cur or cur.GetName() != name:   # never clear the user's own timeline
+        drop_temp(p, [nt], t)
+        fail("Resolve didn't switch to the new copy. Nothing was changed.")
+    try:
+        kill = []
+        for kind in ("video", "audio", "subtitle"):
+            for k in range(1, int(nt.GetTrackCount(kind)) + 1):
+                kill += nt.GetItemListInTrack(kind, k) or []
+        if kill:
+            nt.DeleteClips(kill, False)
+        infos = [{"mediaPoolItem": sg["item"].GetMediaPoolItem(), "startFrame": sg["sf"], "endFrame": sg["ef"]} for sg in segs]
+        added = mp.AppendToTimeline(infos)
+    except BaseException:
+        drop_temp(p, [nt], t)
+        raise
     if not added or len(added) < len(segs):
         mp.DeleteTimelines([nt])
         fail("Resolve couldn't append the kept pieces (%s of %d)." % (len(added or []), len(segs)))
@@ -897,6 +1122,11 @@ def cmd_tighten(args):
             pass
     ns = nt.GetStartFrame()
     got = (nt.GetEndFrame() - ns) / fps
+    want_f = sum(sg["b"] - sg["a"] for sg in segs)
+    drift = (nt.GetEndFrame() - ns) - want_f     # not 0 when the source and timeline frame rates differ
+    if abs(drift) > 2:
+        log("Heads up: the new timeline is %d frames %s than planned, so late captions can be slightly off. "
+            "Press Re-analyze on it if they are." % (abs(drift), "longer" if drift > 0 else "shorter"))
     cuts = sorted(it.GetStart() for it in vitems)[1:]
     words = FT.remap_words(data["words"], pl["keep"], ns)
     nd = {"fps": fps, "start": ns, "end": nt.GetEndFrame(), "cuts": cuts, "words": words, "proxy": None}
@@ -926,6 +1156,10 @@ def cmd_reorder(args):
         fail("Open a timeline first.")
     key = args["key"]
     d = os.path.join(CACHE, key)
+    if not os.path.exists(os.path.join(d, "words.json")):
+        fail("No transcript for this timeline yet. Press Analyze first.")
+    if tl_key(p, t) != key:
+        fail("The open timeline isn't the one that was analyzed (it was edited or switched). Press Analyze, then try again.")
     data = json.load(open(os.path.join(d, "words.json")))
     fps, t0 = data["fps"], data["start"]
     W = data["words"]
@@ -960,21 +1194,29 @@ def cmd_reorder(args):
             except Exception:
                 ratio = 1.0
             sf = int(sf0) + int(round((x0 - s0) * ratio))
-            segs.append(dict(item=it, sf=sf, ef=sf + max(1, int(round((x1 - x0) * ratio)))))
+            segs.append(dict(item=it, sf=sf, ef=sf + max(1, int(round((x1 - x0) * ratio))), a=x0, b=x1))
     name = versioned(p, t.GetName(), args.get("label", "ORDER"))
     mp = p.GetMediaPool()
     nt = t.DuplicateTimeline(name)
-    if not nt:
+    if not nt or same_timeline(nt, t):
         fail("Couldn't duplicate the timeline.")
     p.SetCurrentTimeline(nt)
-    kill = []
-    for kind in ("video", "audio", "subtitle"):
-        for k in range(1, int(nt.GetTrackCount(kind)) + 1):
-            kill += nt.GetItemListInTrack(kind, k) or []
-    if kill:
-        nt.DeleteClips(kill, False)
-    infos = [{"mediaPoolItem": sg["item"].GetMediaPoolItem(), "startFrame": sg["sf"], "endFrame": sg["ef"]} for sg in segs]
-    added = mp.AppendToTimeline(infos)
+    cur = p.GetCurrentTimeline()
+    if not cur or cur.GetName() != name:   # never clear the user's own timeline
+        drop_temp(p, [nt], t)
+        fail("Resolve didn't switch to the new copy. Nothing was changed.")
+    try:
+        kill = []
+        for kind in ("video", "audio", "subtitle"):
+            for k in range(1, int(nt.GetTrackCount(kind)) + 1):
+                kill += nt.GetItemListInTrack(kind, k) or []
+        if kill:
+            nt.DeleteClips(kill, False)
+        infos = [{"mediaPoolItem": sg["item"].GetMediaPoolItem(), "startFrame": sg["sf"], "endFrame": sg["ef"]} for sg in segs]
+        added = mp.AppendToTimeline(infos)
+    except BaseException:
+        drop_temp(p, [nt], t)
+        raise
     if not added or len(added) < len(segs):
         mp.DeleteTimelines([nt])
         fail("Resolve couldn't append the pieces (%s of %d)." % (len(added or []), len(segs)))
@@ -992,6 +1234,10 @@ def cmd_reorder(args):
         except Exception:
             pass
     ns = nt.GetStartFrame()
+    drift = (nt.GetEndFrame() - ns) - sum(sg["b"] - sg["a"] for sg in segs)
+    if abs(drift) > 2:
+        log("Heads up: the new timeline is %d frames %s than planned, so late captions can be slightly off. "
+            "Press Re-analyze on it if they are." % (abs(drift), "longer" if drift > 0 else "shorter"))
     words = FT.remap_words_multi(W, spans, ns)
     cuts = sorted(it.GetStart() for it in vitems)[1:]
     nd = {"fps": fps, "start": ns, "end": nt.GetEndFrame(), "cuts": cuts, "words": words, "proxy": None}
@@ -1052,12 +1298,12 @@ def cmd_export(args):
     dup = None
     if (w, h) != (tw, th):
         mp = p.GetMediaPool()
-        dup = t.DuplicateTimeline(t.GetName() + " export %dx%d" % (w, h))
-        if not dup:
+        dup = t.DuplicateTimeline(free_name(p, t.GetName() + " export %dx%d" % (w, h)))
+        if not dup or same_timeline(dup, t):
             fail("Couldn't duplicate the timeline for export.")
         ok = [dup.SetSetting("timelineResolutionWidth", str(w)), dup.SetSetting("timelineResolutionHeight", str(h))]
         if not all(ok):
-            mp.DeleteTimelines([dup])
+            drop_temp(p, [dup], t)
             fail("Resolve wouldn't change the export timeline size. Open Timeline > Settings and untick 'Use project settings' once.")
         work = dup
         log("Exporting from a copy at %dx%d. Check framing and captions in it." % (w, h))
@@ -1067,13 +1313,18 @@ def cmd_export(args):
     if args.get("dry"):
         res = [int(work.GetSetting("timelineResolutionWidth")), int(work.GetSetting("timelineResolutionHeight"))]
         if dup:
-            p.GetMediaPool().DeleteTimelines([dup])
+            drop_temp(p, [dup], t)
         emit("exported", dry=True, size=res, path=os.path.join(d, name + ".mp4"))
         return
-    path = render_range(p, work, d, name, w=w, h=h)
-    if dup and not args.get("keep"):
-        p.GetMediaPool().DeleteTimelines([dup])
-    p.SetCurrentTimeline(t)
+    try:
+        path = render_range(p, work, d, name, w=w, h=h, limit=3600)
+    finally:
+        if dup and not args.get("keep"):
+            drop_temp(p, [dup], t)
+        try:
+            p.SetCurrentTimeline(t)
+        except Exception:
+            pass
     emit("exported", path=path, size=[w, h])
 
 
@@ -1081,7 +1332,7 @@ def cmd_export(args):
 
 # ---------------------------------------------------------------- scratch cleanup
 SCRATCH_BIN = "FLOW scratch"
-SCRATCH_RE = re.compile(r"\s(FLOW|TIGHT|ORDER|ORDD) v\d+$")
+SCRATCH_RE = re.compile(r"(\s(FLOW|TIGHT|ORDER|ORD[A-E]) v\d+$)|(\sFLOW tmp( \d+)?$)|(^FLOW styles tmp \d+( \d+)?$)|(\sexport \d+x\d+$)")
 
 
 def find_folder(parent, name):
@@ -1092,7 +1343,8 @@ def find_folder(parent, name):
 
 
 def cmd_scratch(args):
-    """List (apply=false) or tidy (apply=true) the scratch timelines FLOW makes: '<base> FLOW|TIGHT|ORDER|ORDD v<n>'.
+    """List (apply=false) or tidy (apply=true) the scratch timelines FLOW makes: '<base> FLOW|TIGHT|ORDER|ORDA-E v<n>',
+    plus temp timelines a crashed job left behind ('... FLOW tmp', 'FLOW styles tmp N', '... export WxH').
     Nothing is deleted: they are moved into a 'FLOW scratch' bin in the media pool, so they can be dragged back.
     The timeline that is open right now is never touched."""
     p = project()
@@ -1130,7 +1382,10 @@ def cmd_story(params):
     import importlib, flow_story
     importlib.reload(flow_story)
     key = params["key"]
-    data = json.load(open(os.path.join(CACHE, key, "words.json")))
+    wf = os.path.join(CACHE, key, "words.json")
+    if not os.path.exists(wf):
+        fail("No transcript for this timeline yet. Press Analyze first.")
+    data = json.load(open(wf))
     out = flow_story.run(data, params)
     if out.get("error"):
         fail(out["error"])
@@ -1298,6 +1553,10 @@ if __name__ == "__main__":
         a = sys.argv[2]
         arg = json.load(open(a)) if os.path.exists(a) else json.loads(a)
     try:
+        if cmd not in COMMANDS:
+            fail("Unknown command '%s'. The panel and the engine are different versions: run scripts/install.sh." % cmd)
+        if cmd != "status" and not os.path.isdir(TOOLS):
+            fail("The FLOW folder isn't there (%s). Is the SSD connected?" % TOOLS)
         COMMANDS[cmd](arg)
     except SystemExit:
         raise

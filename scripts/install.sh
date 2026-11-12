@@ -1,14 +1,21 @@
 #!/bin/bash
 # Deploy this repo to the Mac that runs Resolve. Backs up what it replaces. Run from the repo root.
 set -e
-TOOLS="/Volumes/AimanTB/Resolve_Work/FlowTools"
+cd "$(dirname "$0")/.."
+TOOLS="${FLOW_TOOLS:-/Volumes/AimanTB/Resolve_Work/FlowTools}"
 PLUG="/Library/Application Support/Blackmagic Design/DaVinci Resolve/Workflow Integration Plugins/FLOW"
-PY="/Volumes/FlowEnv/venv/bin/python"
-TS=$(date +%Y%m%d_%H%M%S); BK="$HOME/Downloads/flow_build/backup_$TS"; mkdir -p "$BK"
-for f in engine/*.py; do $PY -m py_compile "$f"; done          # refuse to deploy a file that does not compile
-for f in engine/*.py; do cp "$TOOLS/app/$(basename $f)" "$BK/" 2>/dev/null || true; cp "$f" "$TOOLS/app/"; done
-for f in plugin/*; do cp "$PLUG/$(basename $f)" "$BK/" 2>/dev/null || true; cp "$f" "$PLUG/"; done
-for f in data/*; do [ -f "$f" ] && { [ -e "$TOOLS/$(basename $f)" ] || cp "$f" "$TOOLS/"; }; done   # data is only seeded, never overwritten
+[ -d "$TOOLS" ] || { echo "The FLOW folder is not there ($TOOLS). Connect the SSD first."; exit 1; }
+[ -d "$PLUG" ] || { echo "The FLOW plugin folder is not there ($PLUG)."; exit 1; }
+PY="${FLOW_PY:-/Volumes/FlowEnv/venv/bin/python}"
+[ -x "$PY" ] || hdiutil attach "$TOOLS/FlowEnv.sparseimage" -nobrowse >/dev/null 2>&1 || true
+[ -x "$PY" ] || PY="$(command -v python3)"          # compile check only needs any Python 3
+TS=$(date +%Y%m%d_%H%M%S); BK="$HOME/Downloads/flow_build/backup_$TS"; mkdir -p "$BK" "$TOOLS/app"
+for f in engine/*.py; do "$PY" -m py_compile "$f"; done          # refuse to deploy a file that does not compile
+for f in engine/*.py; do cp "$TOOLS/app/$(basename "$f")" "$BK/" 2>/dev/null || true; cp "$f" "$TOOLS/app/"; done
+for f in plugin/*; do cp "$PLUG/$(basename "$f")" "$BK/" 2>/dev/null || true; cp "$f" "$PLUG/"; done
+for f in data/*; do if [ -f "$f" ] && [ ! -e "$TOOLS/$(basename "$f")" ]; then cp "$f" "$TOOLS/"; fi; done   # data is only seeded, never overwritten
 mkdir -p "$TOOLS/campaigns"; [ -e "$TOOLS/campaigns/campaigns.json" ] || cp data/campaigns/campaigns.json "$TOOLS/campaigns/" 2>/dev/null || true
-echo "Deployed. Backup of the old files: $BK"
+for f in engine/*.py; do cmp -s "$f" "$TOOLS/app/$(basename "$f")" || { echo "Copy check failed for $f"; exit 1; }; done
+for f in plugin/*; do cmp -s "$f" "$PLUG/$(basename "$f")" || { echo "Copy check failed for $f"; exit 1; }; done
+echo "Deployed $(ls engine/*.py | wc -l | tr -d ' ') engine files + $(ls plugin/* | wc -l | tr -d ' ') plugin files. Backup of the old files: $BK"
 echo "In Resolve: Workspace > Workflow Integrations > FLOW, then Cmd+R inside the panel to reload."

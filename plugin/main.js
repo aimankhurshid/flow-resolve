@@ -29,7 +29,7 @@ function ensureEnv() {
   if (fs.existsSync(PY)) return;
   const cp = require('child_process');
   const img = TOOLS + '/FlowEnv.sparseimage';
-  try { cp.execFileSync('hdiutil', ['attach', img, '-nobrowse']); } catch (e) {}
+  try { cp.execFileSync('hdiutil', ['attach', img, '-nobrowse'], { stdio: 'ignore' }); } catch (e) {}
   if (fs.existsSync(PY)) return;
   // image attached but its volume did not mount: detach it and attach again
   try {
@@ -41,34 +41,53 @@ function ensureEnv() {
         if (m) { try { cp.execFileSync('hdiutil', ['detach', m[0], '-force']); } catch (e) {} }
       }
     }
-    cp.execFileSync('hdiutil', ['attach', img, '-nobrowse']);
+    cp.execFileSync('hdiutil', ['attach', img, '-nobrowse'], { stdio: 'ignore' });
   } catch (e) {}
 }
 
+// A job must always end with an answer for the panel. A missing SSD or Python used to leave the panel stuck forever.
+function problem(msg) {
+  const ev = { type: 'error', msg };
+  if (win) win.webContents.send('flow:event', ev);
+  return ev;
+}
+
 ipcMain.handle('flow:run', async (_e, cmd, arg) => {
-  ensureEnv();
   if (running) return { error: 'A job is already running.' };
+  if (!fs.existsSync(TOOLS)) return problem('The FLOW folder is not there (' + TOOLS + '). Connect the SSD, then try again.');
+  if (!fs.existsSync(ENGINE)) return problem('The FLOW engine is missing (' + ENGINE + '). Run scripts/install.sh.');
+  ensureEnv();
+  if (!fs.existsSync(PY)) return problem('FLOW\'s Python was not found (' + PY + '). The FlowEnv disk image did not mount: open ' + TOOLS + '/FlowEnv.sparseimage in Finder, then try again.');
+  const argFile = path.join(TOOLS, 'app', 'last_' + cmd + '.json');
+  try { fs.writeFileSync(argFile, JSON.stringify(arg || {})); }
+  catch (e) { return problem('Could not write to the SSD (' + e.message + ').'); }
   return new Promise((resolve) => {
-    const argFile = path.join(TOOLS, 'app', 'last_' + cmd + '.json');
-    fs.writeFileSync(argFile, JSON.stringify(arg || {}));
-    const p = spawn(PY, [ENGINE, cmd, argFile]);
+    let p, done = false;
+    const finish = (ev) => { if (done) return; done = true; running = null; resolve(ev); };
+    try { p = spawn(PY, [ENGINE, cmd, argFile]); }
+    catch (e) { finish(problem('Could not start the engine: ' + e.message)); return; }
     running = p;
     const began = Date.now();
     let buf = '', last = null, err = '';
+    const take = (line) => {
+      if (!line.trim()) return;
+      try { const ev = JSON.parse(line); last = ev; if (win) win.webContents.send('flow:event', ev); }
+      catch (x) { if (win) win.webContents.send('flow:event', { type: 'log', msg: line }); }
+    };
+    p.stdout.setEncoding('utf8');   // a multi-byte character split across two chunks must not turn into junk
+    p.stderr.setEncoding('utf8');
     p.stdout.on('data', (d) => {
-      buf += d.toString();
+      buf += d;
       let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i); buf = buf.slice(i + 1);
-        if (!line.trim()) continue;
-        try { const ev = JSON.parse(line); last = ev; if (win) win.webContents.send('flow:event', ev); }
-        catch (x) { if (win) win.webContents.send('flow:event', { type: 'log', msg: line }); }
-      }
+      while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); take(line); }
     });
-    p.stderr.on('data', (d) => { err += d.toString(); });
+    p.stderr.on('data', (d) => { err += d; if (err.length > 20000) err = err.slice(-8000); });
+    p.on('error', (e) => { finish(problem('Could not start the engine: ' + e.message)); });
     p.on('close', (code) => {
-      running = null;
-      if (code !== 0 && (!last || last.type !== 'error')) last = { type: 'error', msg: err.slice(-800) || ('exit ' + code) };
+      if (done) return;
+      if (buf.trim()) take(buf);
+      if (code !== 0 && (!last || last.type !== 'error')) last = problem(err.slice(-800) || ('The engine stopped (exit ' + code + ').'));
+      if (!last) last = problem('The engine gave no answer.');
       // a long job ends: Resolve has taken focus meanwhile, so bring the panel back and say so
       if (win && cmd !== 'status' && Date.now() - began > 8000) {
         try { win.show(); win.moveTop(); app.focus({ steal: true }); } catch (e) {}
@@ -77,7 +96,7 @@ ipcMain.handle('flow:run', async (_e, cmd, arg) => {
           new Notification({ title: 'FLOW', body: bad ? ('Failed: ' + String(last.msg || '').slice(0, 120)) : ('Done: ' + (last && last.timeline ? last.timeline : cmd)) }).show();
         } catch (e) {}
       }
-      resolve(last);
+      finish(last);
     });
   });
 });
@@ -86,18 +105,23 @@ ipcMain.handle('flow:readJSON', async (_e, rel) => {
   try { return JSON.parse(fs.readFileSync(path.join(TOOLS, rel), 'utf8')); } catch (e) { return null; }
 });
 ipcMain.handle('flow:prefs', async (_e, obj) => {
-  if (obj) { fs.writeFileSync(PREFS, JSON.stringify(obj, null, 1)); return obj; }
+  if (obj) {
+    try { fs.writeFileSync(PREFS + '.tmp', JSON.stringify(obj, null, 1)); fs.renameSync(PREFS + '.tmp', PREFS); } catch (e) {}   // a crash mid-write can't wipe the settings
+    return obj;
+  }
   try { return JSON.parse(fs.readFileSync(PREFS, 'utf8')); } catch (e) { return {}; }
 });
 ipcMain.handle('flow:tools', async () => TOOLS);
 ipcMain.handle('flow:writeJSON', async (_e, rel, obj) => {
-  const f = path.join(TOOLS, rel);
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(f + '.tmp', JSON.stringify(obj, null, 1));
-  fs.renameSync(f + '.tmp', f);
-  return true;
+  try {
+    const f = path.join(TOOLS, rel);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f + '.tmp', JSON.stringify(obj, null, 1));
+    fs.renameSync(f + '.tmp', f);
+    return true;
+  } catch (e) { problem('Could not save ' + rel + ' (' + e.message + '). Is the SSD connected?'); return false; }
 });
-ipcMain.handle('flow:mkdir', async (_e, rel) => { fs.mkdirSync(path.join(TOOLS, rel), { recursive: true }); return true; });
+ipcMain.handle('flow:mkdir', async (_e, rel) => { try { fs.mkdirSync(path.join(TOOLS, rel), { recursive: true }); return true; } catch (e) { return false; } });
 ipcMain.handle('flow:exists', async (_e, abs) => { try { return fs.existsSync(abs); } catch (e) { return false; } });
 ipcMain.handle('flow:pick', async (_e, kind) => {
   const filters = kind === 'image' ? [{ name: 'Watermark', extensions: ['png', 'mov', 'mp4', 'jpg', 'jpeg', 'webp', 'psd', 'tif', 'tiff'] }]

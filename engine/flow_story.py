@@ -672,6 +672,9 @@ def make_modes(S, i0, i1, fps, typ, opts, roles, hook_k, bridge_k, pay_k, dur, s
         if m == "A" and dur <= 15: fit = max(fit, .9)
         if m != "E" and el and not o:
             el, why = False, "No hook text without a honesty-check problem"
+        seg = [x for x in seg if x["b"] - x["a"] >= 2]   # a piece with no length would be an empty cut
+        if el and not seg:
+            el, why = False, "Nothing left to play in this order"
         out[m] = dict(id=m, name=name, desc=desc, eligible=el, why=why, fit=round(fit if el else 0, 2),
                       hook=o["id"] if o else None, segments=seg, new_dur=round(newdur, 1),
                       trim_in=in_f if m != "B" and m != "D" else S[i0]["a"], trim_out=out_f,
@@ -763,9 +766,19 @@ def run(data, p):
     W8 = weights_for(typ, profile, p.get("weights"))
     camp = p.get("campaign") or {}
     band = list(TYPES[typ]["band"])
+    camp = dict(camp)
+    for k in ("min", "max"):   # "30s" or text typed in the Min/Max box: ignore it instead of crashing
+        try:
+            v = float(camp.get(k)) if str(camp.get(k) or "").strip() else None
+        except (TypeError, ValueError):
+            v = None
+        if v is None or v <= 0:
+            camp.pop(k, None)
+        else:
+            camp[k] = int(v) if v == int(v) else v
     if camp.get("min") or camp.get("max"):
-        mn = float(camp["min"]) if camp.get("min") else None
-        mx = float(camp["max"]) if camp.get("max") else None
+        mn = camp.get("min")
+        mx = camp.get("max")
         lo, hi = band
         # campaign wins where it conflicts with the type band
         if mn: lo = max(mn, lo) if (mx is None or mn <= hi) else mn
