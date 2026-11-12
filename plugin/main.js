@@ -4,8 +4,9 @@ const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 
-const TOOLS = '/Volumes/AimanTB/Resolve_Work/FlowTools';
-const PY = '/Volumes/FlowEnv/venv/bin/python';
+const ENVDIR = process.env.FLOW_ENV || '/Volumes/FlowEnv';
+const TOOLS = process.env.FLOW_TOOLS || '/Volumes/AimanTB/Resolve_Work/FlowTools';
+const PY = process.env.FLOW_PY || (ENVDIR + '/venv/bin/python');
 const ENGINE = TOOLS + '/app/flow_engine.py';
 const PREFS = TOOLS + '/app/prefs.json';
 

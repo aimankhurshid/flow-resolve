@@ -13,7 +13,7 @@ Reorder command + "Build this order as a new timeline"; transcript carry-over to
 serial job queue; black-preview detection + page restore; render retry when Resolve returns audio-only.
 
 ## Open gaps
-1. Hard-coded paths (`TOOLS`, `ENV`, `PY`, `FFMPEG`, `WHISPER`) -> env overrides.
+1. ~~Hard-coded paths~~ done: `FLOW_TOOLS`, `FLOW_ENV`, `FLOW_PY`, `FLOW_FFMPEG`, `FLOW_WHISPER` env vars override the defaults (engine + main.js). Defaults unchanged, so nothing to set on the current Mac.
 2. ~~Timeline naming~~ fixed in r16 (`versioned()` strips a same-label suffix: `... FLOW v1` -> `... FLOW v2`). Verified live 2026-11-09: building from `ORDD v1 FLOW v1` made `ORDD v1 FLOW v2`.
 3. Audio click at hard cuts where the hook fragment is copied (add 2-3 frame audio crossfade).
 4. Speaker labels (check H5 is manual).
@@ -21,4 +21,4 @@ serial job queue; black-preview detection + page restore; render retry when Reso
 6. Watermark + pre-flight not part of the same Build pass (user adds watermark in CapCut for now). Export + pre-flight deferred by the user.
 7. "Make clip" button (header, r16): analyze -> story, stop to pick hook + order, plan, stop to check captions, build + hook preview, then a final checklist. UI-only, all old controls stay. Mock-tested (tests/make_clip_test.js), Step 1 (analyze + story + first stop) verified live 2026-11-09; the plan, build and preview stages are mock-tested only. Posting is never automated.
 8. Zach (host) presence in the 9:16 crop is a manual pre-flight tick for Double Coverage.
-9. Samsung S25U PowerGrade ("Odyssey — Samsung Log S25U", Resolve) still has to be applied to a real clip; confirm Input Gamma Linear / Gamut Mapping None.
+9. Note: Blackmagic Camera on the S25U does record open gate + 10-bit (HEVC Main 10, BT.2020) with the Samsung Log HDR colour space, checked with ffprobe 2026-11-12. Samsung S25U PowerGrade ("Odyssey — Samsung Log S25U", Resolve) still has to be applied to a real clip; confirm Input Gamma Linear / Gamut Mapping None.

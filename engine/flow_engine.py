@@ -10,15 +10,15 @@ Commands (JSON events are printed one per line on stdout):
 """
 import sys, os, json, re, zipfile, uuid, subprocess, hashlib, time, shutil
 
-TOOLS = "/Volumes/AimanTB/Resolve_Work/FlowTools"
-ENV = "/Volumes/FlowEnv"
+TOOLS = os.environ.get("FLOW_TOOLS", "/Volumes/AimanTB/Resolve_Work/FlowTools")
+ENV = os.environ.get("FLOW_ENV", "/Volumes/FlowEnv")
 SPARSE = TOOLS + "/FlowEnv.sparseimage"
 CACHE = TOOLS + "/cache"
 COMPS = TOOLS + "/comps"
 HOOKS_DRT = TOOLS + "/stylized_hooks.drt"
 HOOKS_CAT = TOOLS + "/hooks_catalog.json"
-FFMPEG = "/opt/homebrew/bin/ffmpeg"
-WHISPER = "/opt/homebrew/bin/whisper-cli"
+FFMPEG = os.environ.get("FLOW_FFMPEG", "/opt/homebrew/bin/ffmpeg")
+WHISPER = os.environ.get("FLOW_WHISPER", "/opt/homebrew/bin/whisper-cli")
 WMODEL = TOOLS + "/models/ggml-large-v3-turbo-q5_0.bin"
 UUID_RE = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 CLIP_RE = r'<Element>\s*<Sm2TiVideoClip .*?</Sm2TiVideoClip>\s*</Element>'
