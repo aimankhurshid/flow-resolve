@@ -1,6 +1,6 @@
 # AGENTS.md — FLOW
 
-Read `README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md` first. Owner: Aiman. Style: short answers, tables/numbered steps, no extra explanation.
+Read `docs/HANDOFF.md` first (current goal, plan, what is and isn't tested), then `README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`. Owner: Aiman. Style: short answers, tables/numbered steps, no extra explanation.
 
 ## Hard rules
 1. Resolve and the Mac are not available in a cloud sandbox. You can edit and run offline checks (`bash scripts/check.sh`); anything touching Resolve (`engine` commands that use `resolve`/`project`) cannot be run by you. Say what you could not run. Never claim a Resolve feature works without a live test.
@@ -22,5 +22,8 @@ Read `README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md` first. Owner: Aiman. 
 | Copy changes, renames, small UI tweaks | same model | low or medium |
 Check the model picker; names change. `codex` config: `model_reasoning_effort = "high"`.
 
-## Known issues / first tasks
-See `docs/STATUS.md` "Open gaps". Top two: (1) hard-coded paths -> env overrides (`FLOW_TOOLS`, `FLOW_PY`), (2) audio click at hard cuts where a fragment is duplicated.
+## First tasks
+See `docs/HANDOFF.md`. In order: (1) fix the Find moments scorer weak spots, (2) build Find moments step 3 (UI card + `moment_send`), (3) deploy r17 + new engine files and live-test with Aiman, (4) `docs/STATUS.md` open gaps.
+
+## Commits
+Casual, human, college-student voice. No AI/Codex/Claude attribution or co-author lines. Push after every change.

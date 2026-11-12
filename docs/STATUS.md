@@ -22,3 +22,9 @@ serial job queue; black-preview detection + page restore; render retry when Reso
 7. "Make clip" button (header, r16): analyze -> story, stop to pick hook + order, plan, stop to check captions, build + hook preview, then a final checklist. UI-only, all old controls stay. Mock-tested (tests/make_clip_test.js), Step 1 (analyze + story + first stop) verified live 2026-11-09; the plan, build and preview stages are mock-tested only. Posting is never automated.
 8. Zach (host) presence in the 9:16 crop is a manual pre-flight tick for Double Coverage.
 9. Note: Blackmagic Camera on the S25U does record open gate + 10-bit (HEVC Main 10, BT.2020) with the Samsung Log HDR colour space, checked with ffprobe 2026-11-12. Samsung S25U PowerGrade ("Odyssey — Samsung Log S25U", Resolve) still has to be applied to a real clip; confirm Input Gamma Linear / Gamut Mapping None.
+
+## 2026-11-12 update (see docs/HANDOFF.md for the full picture)
+10. Find moments step 1 `mtranscribe` (whole long video -> transcript, cached): run live on a 27 min video (~5 min). Parser test: tests/mtranscribe_test.py.
+11. Find moments step 2 `moments` (rule-based ranker, engine/flow_moments.py): run live on the same video, top 15 listed. Offline test: tests/moments_test.py. Ranking not reviewed by Aiman; known weak spots listed in HANDOFF.md.
+12. Find moments step 3 (UI card + send a moment to a new timeline): not started.
+13. Reference data added under data/reference (analytics with retention, 6 viral Shorts breakdown, SFX shortlist, fonts).
