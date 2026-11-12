@@ -408,6 +408,24 @@ def group_words(W, cuts, MIN=16, LEAD=2, MAXW=3, MAXC=18, fps=30.0, lo=None, hi=
 PACE = {"smooth": (16, 3, 18), "balanced": (12, 3, 18), "snappy": (8, 2, 12)}
 
 
+# FLOW's own look, made from the viral Shorts in data/reference/viral_examples (installed by scripts/install.sh)
+VIRAL_RULES = {"Normal": "FLOW Viral White", "Punch": "FLOW Viral Yellow", "Number": "FLOW Viral Red",
+               "Question": "FLOW Viral White", "Hook": "FLOW Hook Big"}
+PILL_STYLE = "FLOW Title Pill"
+# vertical position (0 = bottom, 1 = top) of FLOW's styles. Set on every build, because Resolve keeps an old copy of
+# an edited .setting until it restarts (seen live 2026-11-13). Keep in sync with scripts/make_titles.py.
+FLOW_Y = {"FLOW Viral White": 0.32, "FLOW Viral Yellow": 0.32, "FLOW Viral Red": 0.32, "FLOW Viral Green": 0.32,
+          "FLOW Viral Glow": 0.36, "FLOW Viral Glow Red": 0.36, "FLOW Hook Big": 0.70, "FLOW Hook Glow": 0.70, PILL_STYLE: 0.865}
+NUM_RE = re.compile(r"(\$\s?\d|\d+\s?(k|m|x|%)\b|\b\d{2,}\b|\b(million|billion|thousand|hundred)\b)", re.I)
+STRONG_WORDS = set("""never always worst best craziest crazy insane wild biggest huge literally fake scam broke rich
+millionaire billionaire lost won fired quit hate love secret truth wrong impossible larp cap bro what why""".split())
+
+
+def caps_style(style):
+    """FLOW's viral styles are all caps, like the viral refs. The title pill stays as typed."""
+    return style.startswith("FLOW ") and style != PILL_STYLE
+
+
 def cmd_plan(params):
     key = params["key"]
     wf = os.path.join(CACHE, key, "words.json")
@@ -429,7 +447,8 @@ def cmd_plan(params):
     caps = [c for c in caps if c["text"].strip()]
     if not caps:
         fail("No words to caption on this timeline.")
-    rb = params.get("rulebook", {})
+    look = params.get("look", "pack")
+    rb = dict(VIRAL_RULES) if look == "viral" else params.get("rulebook", {})
     punch = [k.lower() for k in params.get("punch", [])]
     for i, c in enumerate(caps):
         t = c["text"]
@@ -438,8 +457,13 @@ def cmd_plan(params):
             role = "Question"
         if any(k in t.lower() for k in punch) or "!" in t:
             role = "Punch"
+        if look == "viral":   # the viral look colours numbers and strong words on its own
+            if NUM_RE.search(t):
+                role = "Number"
+            elif role == "Normal" and any(w.strip(".,!?'").lower() in STRONG_WORDS for w in t.split()):
+                role = "Punch"
         c["role"] = role
-        c["style"] = rb.get(role, rb.get("Normal", "Minimal Word Slide Up"))
+        c["style"] = rb.get(role, rb.get("Punch" if role == "Number" else "Normal", rb.get("Normal", "Minimal Word Slide Up")))
     hook = params.get("hook")
     if hook and hook.get("preset"):
         # hook covers the first sentence unless a range is given
@@ -457,7 +481,13 @@ def cmd_plan(params):
     elif caps and rb.get("Hook"):
         caps[0]["role"] = "Hook"
         caps[0]["style"] = rb["Hook"]
-    plan = {"key": key, "fps": data["fps"], "start": data["start"], "captions": caps, "hook": hook,
+    for c in caps:
+        if caps_style(c["style"]):
+            c["text"] = c["text"].upper()
+    pill = None
+    if (params.get("pill") or "").strip():
+        pill = {"text": params["pill"].strip(), "style": PILL_STYLE, "start": data["start"], "end": data.get("end") or caps[-1]["end"]}
+    plan = {"key": key, "fps": data["fps"], "start": data["start"], "captions": caps, "hook": hook, "pill": pill, "look": look,
             "size": params.get("size", "medium"), "disable_old_titles": params.get("disable_old_titles", True)}
     json.dump(plan, open(os.path.join(CACHE, key, "plan.json"), "w"))
     emit("planned", **plan)
@@ -508,6 +538,7 @@ def split_lines(txt, maxc=14):
 
 SIZE_MUL = {"small": 0.85, "medium": 1.0, "bold": 1.2}
 CAP = 2.0  # size * longest-line-chars that still fits a 9:16 frame
+CAP_FLOW = 3.3  # same for FLOW's Poppins caps styles (measured on a 1080x1920 render: width ~= chars * size * 0.23)
 
 
 def versioned(p, base, label):
@@ -589,7 +620,8 @@ def _build(p, src, plan, temps):
         fail("The plan has no captions.")
     fps = plan["fps"]
     mul = SIZE_MUL.get(plan.get("size", "medium"), 1.0)
-    styles = sorted(set(c["style"] for c in caps))
+    pill = plan.get("pill")
+    styles = sorted(set(c["style"] for c in caps) | ({pill["style"]} if pill else set()))
     hook_meta = None
     if hook and hook.get("preset"):
         found = [h for h in json.load(open(HOOKS_CAT)) if h["id"] == int(hook["preset"])]
@@ -602,10 +634,11 @@ def _build(p, src, plan, temps):
     temps.append(work)
     n_orig = work.GetTrackCount("video")
     n_hook = len(hook_meta["layers"]) if hook_meta else 0
-    for _ in range(1 + n_hook):
+    for _ in range(1 + n_hook + (1 if pill else 0)):
         work.AddTrack("video")
     cap_track = n_orig + 1
     hook_tracks = list(range(n_orig + 2, n_orig + 2 + n_hook))
+    pill_track = n_orig + 2 + n_hook if pill else None
 
     # style sources: reuse an existing title of that style, else insert one at the very end
     log("Collecting %d caption styles…" % len(styles))
@@ -706,6 +739,10 @@ def _build(p, src, plan, temps):
             vtracks[tr - 1] = [t for t in re.findall(r"<Sm2TiTrack DbId=.*?</Sm2TiTrack>", xml, re.S) if "<Type>0</Type>" in t][tr - 1]
             hook_items.append({"track": tr, "start": st, "text": texts[k], "orig": l[4] or "", "orig_size": l[5]})
 
+    if pill:   # title pill across the whole clip, on its own track above everything
+        pe = clone(style_el[pill["style"]][1], style_el[pill["style"]][0], pill["start"], max(1, pill["end"] - pill["start"]))
+        xml = xml.replace(vtracks[pill_track - 1], fill(vtracks[pill_track - 1], pe), 1)
+
     out = os.path.join(CACHE, plan["key"], "built.drt")
     o = zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED)
     for n in z.namelist():
@@ -742,9 +779,12 @@ def _build(p, src, plan, temps):
             base_size[st] = float(x.GetInput("Size") or 0.12)
         txt = split_lines(c["text"])
         L = max(len(s) for s in txt.split("\n"))
-        size = round(min(base_size[st] * mul, CAP / max(L, 1)), 4)
+        cap = CAP_FLOW if caps_style(st) else CAP
+        size = round(min(base_size[st] * mul, cap / max(L, 1)), 4)
         x.SetInput("StyledText", txt)
         x.SetInput("Size", size)
+        if st in FLOW_Y:
+            x.SetInput("Center", {1: 0.5, 2: FLOW_Y[st]})
     for hi in hook_items:
         its = [i for i in nt.GetItemListInTrack("video", hi["track"]) or [] if i.GetStart() == hi["start"]]
         x = text_tool(its[0]) if its else None
@@ -758,6 +798,20 @@ def _build(p, src, plan, temps):
             sz = sz * min(1.0, o_len / n_len * 1.15)
         x.SetInput("StyledText", hi["text"])
         x.SetInput("Size", round(sz, 4))
+
+    pill_ok = None
+    if pill:
+        its = nt.GetItemListInTrack("video", pill_track) or []
+        x = text_tool(its[0]) if its else None
+        pill_ok = bool(x)
+        if x:
+            x.SetInput("StyledText", pill["text"])
+            x.SetInput("Center", {1: 0.5, 2: FLOW_Y[PILL_STYLE]})
+            L = max(len(s) for s in pill["text"].split("\n"))
+            if L > 26:   # long titles shrink to stay inside the frame
+                x.SetInput("Size", round(float(x.GetInput("Size") or 0.075) * 26.0 / L, 4))
+        else:
+            bad.append(pill["start"])
 
     # verify
     ok = 0
@@ -775,7 +829,7 @@ def _build(p, src, plan, temps):
         pass
     save()
     emit("built", timeline=name, captions=len(caps), verified=ok, hook_layers=len(hook_items), problems=bad,
-         caption_track=cap_track, hook_tracks=hook_tracks)
+         caption_track=cap_track, hook_tracks=hook_tracks, pill=pill_ok)
 
 
 # ---------------------------------------------------------------- preview

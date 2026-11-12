@@ -92,6 +92,8 @@ header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{displa
   </div>
 
   <div class="card"><h3>4 · Captions</h3>
+    <div class="row"><span class="lbl">Look</span><div class="pills" data-k="look"><button data-v="viral">Viral (FLOW)</button><button data-v="pack">My pack styles</button></div></div>
+    <div class="hint" id="lookHint" style="margin:-2px 0 6px">Viral: big caps, black outline, numbers red, strong words yellow, hook at the top.</div>
     <div class="row"><span class="lbl">Pacing</span><div class="pills" data-k="pacing"><button data-v="smooth">Smooth</button><button data-v="balanced">Balanced</button><button data-v="snappy">Snappy</button></div></div>
     <div class="row"><span class="lbl">Words</span><div class="pills" data-k="words"><button data-v="auto">Auto</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
     <div class="row"><span class="lbl">Size</span><div class="pills" data-k="size"><button data-v="small">Small</button><button data-v="medium">Medium</button><button data-v="bold">Bold</button></div></div>
@@ -101,6 +103,8 @@ header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{displa
   </div>
 
   <div class="card"><h3>5 · Hook <span>(optional)</span></h3>
+    <div class="row"><label class="hint"><input type="checkbox" id="pillOn"> Title pill at the top (whole clip)</label></div>
+    <div class="row"><input id="pillText" style="flex:1" placeholder="e.g. Guess the fake millionaire 💀 (fills from the story hook)"></div>
     <div class="row"><div class="pills" data-k="hookOn"><button data-v="off">No hook</button><button data-v="on">Use a hook</button></div></div>
     <div id="hookBox">
       <div class="row"><span class="lbl">Preset</span><div class="thumb" id="hookThumb"></div><span id="hookName" class="hint">Pick one</span></div>
@@ -199,7 +203,7 @@ header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{displa
 <script>
 const $=id=>document.getElementById(id);
 let TOOLS='',STY=[],HK=[],prefs={},analysis=null,plan=null,built=null;
-const D={pacing:'smooth',words:'auto',size:'medium',hookOn:'off',hookMode:'neo',hookTiming:'neo',hookPreset:null,hookLines:[],
+const D={look:'viral',pacing:'smooth',words:'auto',size:'medium',hookOn:'off',hookMode:'neo',hookTiming:'neo',hookPreset:null,hookLines:[],
   rulebook:{Hook:'Layered Shadow Word Slide Up',Normal:'Minimal Word Slide Up',Punch:'Glow Scale Up',Question:'Inverted Flicker'},punch:''};
 let toastT=null,toastKind='';
 function toast(m,kind){clearTimeout(toastT);const t=$('toast');toastKind=m?(kind||'ok'):'';if(!m){t.style.display='none';return}
@@ -220,6 +224,7 @@ function vid(f){const v=document.createElement('video');v.muted=true;v.loop=true
 
 function savePrefs(){flow.prefs(prefs)}
 function setPill(k,v){prefs[k]=v;document.querySelectorAll('.pills[data-k="'+k+'"] button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));savePrefs();
+  if(k==='look'){$('roles').style.display=v==='viral'?'none':'';$('lookHint').style.display=v==='viral'?'':'none'}
   if(k==='hookOn')$('hookBox').style.display=v==='on'?'block':'none'; if(k==='hookMode'||k==='hookOn')renderHookLines(); if(k.startsWith('story_'))queueStory()}
 document.querySelectorAll('.pills[data-k]').forEach(p=>p.querySelectorAll('button').forEach(b=>b.onclick=()=>setPill(p.dataset.k,b.dataset.v)));
 
@@ -276,7 +281,9 @@ $('analyze').onclick=()=>analyze(false);$('reanalyze').onclick=()=>analyze(true)
 async function makePlan(){if(!await ensureAnalysis(true))return;
   const hook=prefs.hookOn==='on'&&prefs.hookPreset?{preset:prefs.hookPreset,mode:prefs.hookMode,timing:prefs.hookTiming,lines:prefs.hookMode==='neo'?prefs.hookLines:null}:null;
   const params={key:analysis.key,pacing:prefs.pacing,words:prefs.words,size:prefs.size,rulebook:prefs.rulebook,
-    punch:$('punch').value.split(',').map(s=>s.trim()).filter(Boolean),hook,disable_old_titles:$('disOld').checked};
+    punch:$('punch').value.split(',').map(s=>s.trim()).filter(Boolean),hook,disable_old_titles:$('disOld').checked,
+    look:prefs.look||'viral',pill:$('pillOn').checked?$('pillText').value.trim():''};
+  if($('pillOn').checked&&!params.pill){const h=($('sHookText')&&$('sHookText').value||'').trim();if(h){params.pill=h;$('pillText').value=h}}
   punchSave();
   const r=await runJob('plan',params);if(r&&r.type==='planned'){plan=r;renderPlan();$('build').disabled=false}else log('Plan failed.')}
 $('plan').onclick=makePlan;
@@ -625,7 +632,7 @@ $('tiWin').onclick=()=>{if(!story){log('Run Story first.');return}$('tiFrom').va
 
 (async()=>{TOOLS=await flow.tools();STY=(await flow.readJSON('previews/styles_index.json'))||[];HK=(await flow.readJSON('previews/hooks_index.json'))||[];
   prefs=Object.assign({},D,(await flow.prefs())||{});prefs.rulebook=Object.assign({},D.rulebook,prefs.rulebook||{});
-  for(const k of ['pacing','words','size','hookOn','hookMode','hookTiming'])setPill(k,prefs[k]);
+  for(const k of ['look','pacing','words','size','hookOn','hookMode','hookTiming'])setPill(k,prefs[k]);
   setPill('exPreset',prefs.exPreset||'9x16');exSync();setPill('ti_thr',prefs.ti_thr||'0.35');setPill('ti_pad',prefs.ti_pad||'0.1');
   for(const [k,v] of [['story_goal','auto'],['story_mode','auto'],['story_profile','balanced'],['story_scope','auto']])setPill(k,prefs[k]||v);
   prefs.story_type=prefs.story_type||'auto';$('sCustom').value=prefs.sCustom||'';$('sLang').checked=!!prefs.sLang;await loadCamps();drawTypePills();drawCampSel();drawPfCamp();$('punch').value='';

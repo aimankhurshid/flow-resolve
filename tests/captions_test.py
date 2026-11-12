@@ -80,3 +80,25 @@ no = ["Ep", "My FLOW notes", "Clip FLOWv1", "Export plan", "ORDER v1x"]
 assert all(E.SCRATCH_RE.search(n) for n in yes), [n for n in yes if not E.SCRATCH_RE.search(n)]
 assert not any(E.SCRATCH_RE.search(n) for n in no), [n for n in no if E.SCRATCH_RE.search(n)]
 print("captions + plan ok")
+
+
+# viral look: FLOW's own styles, caps, numbers red, strong words yellow, title pill across the clip
+put("viral", [["How", T0 + 10, T0 + 20], ["much", T0 + 21, T0 + 30], ["did", T0 + 31, T0 + 40], ["you", T0 + 41, T0 + 50], ["make?", T0 + 51, T0 + 60],
+              ["100K", T0 + 80, T0 + 95], ["dollars.", T0 + 96, T0 + 110], ["He's", T0 + 130, T0 + 140], ["a", T0 + 141, T0 + 145], ["fake.", T0 + 146, T0 + 160],
+              ["Okay", T0 + 200, T0 + 210], ["then.", T0 + 211, T0 + 220]])
+r = run(E.cmd_plan, {"key": "viral", "look": "viral", "words": "2", "pill": "Guess the fake millionaire"})
+assert r["type"] == "planned", r
+st = {c["text"]: (c["role"], c["style"]) for c in r["captions"]}
+assert all(c["text"] == c["text"].upper() for c in r["captions"]), st
+assert r["captions"][0]["style"] == "FLOW Hook Big", r["captions"][0]
+num = [c for c in r["captions"] if "100K" in c["text"]][0]
+assert num["style"] == "FLOW Viral Red", num
+fake = [c for c in r["captions"] if "FAKE" in c["text"]][0]
+assert fake["style"] == "FLOW Viral Yellow", fake
+plain = [c for c in r["captions"] if "OKAY" in c["text"]][0]
+assert plain["style"] == "FLOW Viral White", plain
+assert r["pill"]["text"] == "Guess the fake millionaire" and r["pill"]["style"] == "FLOW Title Pill"
+r2 = run(E.cmd_plan, {"key": "viral", "rulebook": {"Normal": "Minimal Word Slide Up"}})
+assert all(c["style"] == "Minimal Word Slide Up" for c in r2["captions"][1:]) and r2["pill"] is None
+assert any(c["text"] != c["text"].upper() for c in r2["captions"]), "pack look keeps the original case"
+print("viral look ok")

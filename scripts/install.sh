@@ -15,7 +15,9 @@ for f in engine/*.py; do cp "$TOOLS/app/$(basename "$f")" "$BK/" 2>/dev/null || 
 for f in plugin/*; do cp "$PLUG/$(basename "$f")" "$BK/" 2>/dev/null || true; cp "$f" "$PLUG/"; done
 for f in data/*; do if [ -f "$f" ] && [ ! -e "$TOOLS/$(basename "$f")" ]; then cp "$f" "$TOOLS/"; fi; done   # data is only seeded, never overwritten
 mkdir -p "$TOOLS/campaigns"; [ -e "$TOOLS/campaigns/campaigns.json" ] || cp data/campaigns/campaigns.json "$TOOLS/campaigns/" 2>/dev/null || true
+TITLES="$HOME/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Templates/Edit/Titles/FLOW"
+mkdir -p "$TITLES"; cp titles/*.setting "$TITLES/"          # FLOW's own caption/hook styles (viral look)
 for f in engine/*.py; do cmp -s "$f" "$TOOLS/app/$(basename "$f")" || { echo "Copy check failed for $f"; exit 1; }; done
 for f in plugin/*; do cmp -s "$f" "$PLUG/$(basename "$f")" || { echo "Copy check failed for $f"; exit 1; }; done
-echo "Deployed $(ls engine/*.py | wc -l | tr -d ' ') engine files + $(ls plugin/* | wc -l | tr -d ' ') plugin files. Backup of the old files: $BK"
+echo "Deployed $(ls engine/*.py | wc -l | tr -d ' ') engine files + $(ls plugin/* | wc -l | tr -d ' ') plugin files + $(ls titles/*.setting | wc -l | tr -d ' ') FLOW title styles. Backup of the old files: $BK"
 echo "In Resolve: Workspace > Workflow Integrations > FLOW, then Cmd+R inside the panel to reload."
