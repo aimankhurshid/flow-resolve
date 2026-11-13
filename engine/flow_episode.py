@@ -99,12 +99,17 @@ def pad_bounds(a, b, words, head, tail):
     return max(0.0, min(lo, a)), max(hi, b)
 
 
-def plan_segments(variant, clip, words, cfps, thr=0.6, pad=0.22, tail=0.45, head=0.30, tighten=True):
+PACE = {"relaxed": (1.0, 0.30), "normal": (0.6, 0.22), "fast": (0.4, 0.12)}   # (shortest gap that gets cut, speech kept each side)
+
+
+def plan_segments(variant, clip, words, cfps, thr=0.6, pad=0.22, tail=0.45, head=0.30, tighten=True, pace=None):
     """Source-frame segments [(start_frame, end_frame_exclusive)] in PLAY order for one clip variant.
     words = [[text, a_s, b_s]] of the whole video. clip = dict(start, end, setup?, order?).
     Every piece gets breathing room at head and tail; only dead air of `thr` seconds or more is cut, and each side of a
     cut keeps `pad` seconds."""
     fr = lambda s: int(round(float(s) * cfps))
+    if pace in PACE:
+        thr, pad = PACE[pace]
     starts, ends = sentence_edges(words)
     # no punctuation in the transcript (rare): fall back to cutting any real dead air
     at = {fr(e) for e in ends} if len(ends) * 60 >= len(words) else None

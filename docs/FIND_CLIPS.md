@@ -55,3 +55,6 @@ Timelines are named `<video> <start> - <short title> - Spoken | With context | R
 
 ## Shape/Picture re-shape the review list (2026-11-14)
 Changing **Shape** or **Picture** now re-shapes every timeline in the review list in place (`clips_shape`): same timelines, new size / Fill or Fit. "Project default" puts a timeline back on the project setting. Make timelines (new clips only) uses the same two boxes. Not verified on real Resolve.
+
+## Pace, fades, punch-in (2026-11-14)
+Make timelines card: **Pace** Relaxed / Normal / Fast (shortest silence that gets cut: 1.0 / 0.6 / 0.4 s, speech kept each side 0.30 / 0.22 / 0.12 s; still only at sentence ends). **Audio fade at cuts**: 3-frame fade in/out on each piece's audio (first fades out only, last fades in only). **Punch-in**: every 2nd, 4th... piece gets 110% zoom (zoom only, no grade). Offline tests only, not seen on real Resolve yet.

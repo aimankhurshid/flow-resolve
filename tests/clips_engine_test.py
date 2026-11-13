@@ -26,6 +26,10 @@ class Folder:
     def GetName(s): return s.n
     def GetSubFolderList(s): return s.subs
     def GetClipList(s): return s.clips
+class Item:
+    def __init__(s): s.props, s.fades = {}, None
+    def SetProperty(s, k, v): s.props[k] = v; return True
+    def SetFades(s, f): s.fades = dict(f); return True
 class TL:
     def __init__(s, n): s.n, s.items, s.mp = n, 0, None
     def GetName(s): return s.n
@@ -35,7 +39,7 @@ class TL:
     def GetSetting(s, k): return "25"
     def SetSetting(s, k, v): s.set = getattr(s, 'set', {}); s.set[k] = v; return True
     def GetTrackCount(s, k): return 1
-    def GetItemListInTrack(s, k, i): return []
+    def GetItemListInTrack(s, k, i): return list(getattr(s, "aitems", [])) if k == "audio" else []
 class MP:
     def __init__(s, src): s.root = Folder("Master"); s.root.clips = [src] if src else []; s.cur = s.root; s.appended = []; s.deleted = []; s.moves = []; s.refuse = False; s.p = None
     def GetRootFolder(s): return s.root
@@ -47,7 +51,7 @@ class MP:
         t = TL(name); s.p.tls.append(t); s.p.created_in = getattr(s.p, "created_in", []) + [(name, s.cur.n)]; return t
     def AppendToTimeline(s, infos):
         if s.refuse: return []
-        s.appended.append(infos); s.p.cur.items += sum(i["endFrame"] - i["startFrame"] for i in infos); return [object()] * len(infos)
+        s.appended.append(infos); s.p.cur.items += sum(i["endFrame"] - i["startFrame"] for i in infos); v = [Item() for _ in infos]; s.p.cur.vitems = v; s.p.cur.aitems = [Item() for _ in infos]; return v
     def DeleteTimelines(s, tl): s.deleted += [t.n for t in tl]; s.p.tls = [t for t in s.p.tls if t not in tl]; return True
     def MoveClips(s, items, folder): s.moves.append(([i.props["Clip Name"] for i in items], folder.n)); return True
 class Proj:
@@ -118,6 +122,10 @@ ep = run(fe.cmd_episode_load, {"key": KEY})
 t("smart picks come first and are marked", ep["clips"][0].get("smart") and ep["clips"][0]["title"] == "Big reveal" and ep["smart"] == 1)
 t("a broken smart entry is skipped", len(ep["clips"]) == 3)
 sp = run(fe.cmd_clips_shape, {"items": [{"timeline": names[1]}, {"timeline": "nope"}], "shape": "1x1"})
+pu = run(fe.cmd_clips_make, {"key": KEY, "clips": clips, "variants": ["reorder"], "fade": True, "punch": True})
+vt = [x for x in P.tls if x.n == pu["made"][0]["timeline"]][0] if pu.get("made") else None
+t("punch-in zooms every other piece only", vt is not None and len(vt.vitems) > 1 and "ZoomX" not in vt.vitems[0].props and vt.vitems[1].props.get("ZoomX") == 1.1)
+t("audio fades: first fades out only, last fades in only", vt is not None and vt.aitems[0].fades == {"FadeIn": 0, "FadeOut": 3} and vt.aitems[-1].fades == {"FadeIn": 3, "FadeOut": 0})
 t("existing timelines can be re-shaped in place", sp["done"] == [names[1]] and sp["failed"] == ["nope"] and [x for x in P.tls if x.n == names[1]][0].set["timelineResolutionWidth"] == "1080" and [x for x in P.tls if x.n == names[1]][0].set["timelineResolutionHeight"] == "1080")
 dl = run(fe.cmd_clip_delete, {"items": [{"timeline": names[0]}, {"timeline": "nope"}]})
 t("delete removes the timeline and the made.json entry", dl["deleted"] == [names[0]] and dl["failed"] == ["nope"] and names[0] not in [x.n for x in P.tls] and names[0] not in [m["timeline"] for m in json.load(open(TOOLS + "/episodes/%s/made.json" % KEY))])

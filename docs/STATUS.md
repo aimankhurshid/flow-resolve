@@ -40,3 +40,4 @@ Next: word-level model (words own their times; lines are derived), per-word colo
 27. Fixed word times drifting early (whisper --vad clock mismatch), clips snap to whole sentences and trimming only cuts between sentences. Run scripts/fix_cached_times.py once for already-cached transcripts. Not verified on real Resolve.
 28. Readable timeline names (video, start, title, version) and a Delete button (two presses) on each review row.
 29. Changing Shape/Picture re-shapes all timelines in the review list in place (clips_shape).
+30. Pace (Relaxed/Normal/Fast), audio fade at cuts, punch-in on alternate pieces in Make timelines. Offline only.

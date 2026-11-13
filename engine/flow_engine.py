@@ -1931,6 +1931,38 @@ def _set_fit(items, mode):
     return ok
 
 
+PUNCH = 1.10     # zoom on every other piece, so a jump cut reads as a deliberate cut
+FADE_FRAMES = 3  # audio fade on each side of a cut
+
+
+def _punch_in(items, zoom=PUNCH):
+    """Pieces 2, 4, 6... get a slight zoom. Only Zoom changes: no grade, no position."""
+    ok = False
+    for i, it in enumerate(items):
+        if i % 2 == 0:
+            continue
+        try:
+            ok = bool(it.SetProperty("ZoomX", zoom) and it.SetProperty("ZoomY", zoom)) or ok
+        except Exception:
+            pass
+    return ok
+
+
+def _fade_audio(tl, n, frames=FADE_FRAMES):
+    """Short fade in/out on the audio of every piece. The first piece fades in only, the last fades out only."""
+    try:
+        aud = tl.GetItemListInTrack("audio", 1) or []
+    except Exception:
+        return False
+    ok = False
+    for i, it in enumerate(aud):
+        try:
+            ok = bool(it.SetFades({"FadeIn": 0 if i == 0 else frames, "FadeOut": 0 if i == len(aud) - 1 else frames})) or ok
+        except Exception:
+            pass
+    return ok
+
+
 def cmd_clips_make(args):
     """Find clips, step 3: one timeline per clip (and per variant) in the 'FLOW clips / To review' bin. They only
     reference the footage already in the media pool, so they use its proxies and cost no render."""
@@ -1969,7 +2001,7 @@ def cmd_clips_make(args):
     try:
         for n, (c, v) in enumerate(todo, 1):
             emit("progress", stage="timelines", pct=int(100 * (n - 1) / len(todo)))
-            segs = FE.plan_segments(v, c, tr["words"], cfps, tighten=args.get("tighten", True))
+            segs = FE.plan_segments(v, c, tr["words"], cfps, tighten=args.get("tighten", True), pace=args.get("pace"))
             if not segs:
                 continue    # this variant doesn't exist for this clip (no setup / no order)
             name = free_name(p, FE.clip_name(c["id"], c["start"], c.get("title") or c.get("hook") or "", v, os.path.basename(ep.get("file", ""))))
@@ -1995,6 +2027,10 @@ def cmd_clips_make(args):
                 continue
             if fitmode in ("fill", "fit") and not _set_fit(added, fitmode):
                 warn.add("Resolve wouldn't set Fill/Fit. Set it in Timeline > Settings > Image Scaling.")
+            if args.get("punch", True) and len(added) > 1 and not _punch_in(added):
+                warn.add("Resolve wouldn't set the punch-in zoom.")
+            if args.get("fade", True) and len(added) > 1 and not _fade_audio(cur, len(added)):
+                warn.add("Resolve wouldn't set the audio fades.")
             dur = (nt.GetEndFrame() - nt.GetStartFrame()) / float(fps_of(nt) or 25)
             made.append({"id": c["id"], "variant": v, "timeline": name, "dur": round(dur, 1), "status": "review",
                          "tags": c.get("tags", []), "why": c.get("why", []), "start": c["start"], "end": c["end"]})

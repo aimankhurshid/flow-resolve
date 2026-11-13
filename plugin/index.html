@@ -226,7 +226,10 @@ body.adv #tbl select.adv{display:inline-block}
     <div class="row"><label class="hint"><input type="checkbox" id="vSpoken" checked> As spoken (dead air cut)</label></div>
     <div class="row"><label class="hint"><input type="checkbox" id="vContext" checked> With context (setup first, when found)</label></div>
     <div class="row"><label class="hint"><input type="checkbox" id="vReorder" checked> Reordered (from smart picks)</label></div>
-    <div class="row"><label class="hint"><input type="checkbox" id="fdTight" checked> Cut the dead air</label></div>
+    <div class="row"><label class="hint"><input type="checkbox" id="fdTight" checked> Cut the dead air</label>
+      <label class="hint">Pace <select id="fdPace"><option value="relaxed">Relaxed</option><option value="normal" selected>Normal</option><option value="fast">Fast</option></select></label></div>
+    <div class="row"><label class="hint"><input type="checkbox" id="fdFade" checked> Audio fade at cuts</label>
+      <label class="hint"><input type="checkbox" id="fdPunch" checked> Punch-in on every other piece</label></div>
     <div class="row"><button id="fdTop">Tick top 10</button><button id="fdNone">Clear</button><button class="pri" id="fdMake" style="flex:1" disabled>Make timelines</button></div>
     <div class="bar"><i id="fdMkBar"></i></div><div class="hint" id="fdMkOut">They go in the media pool bin FLOW clips / To review. Nothing is rendered.</div></div>
 </div>
@@ -872,7 +875,7 @@ $('fdMake').onclick=async()=>{if(!fd.ep)return;document.querySelectorAll('#fdLis
   $('fdMake').disabled=true;$('fdMkBar').style.width='3%';$('fdMkOut').textContent='Making timelines…';let n=0,bad=[],folder='',warns=[];
   for(const key of Object.keys(byKey)){
     const clips=byKey[key].map(c=>({id:c.id,start:c.start,end:c.end,title:c.title||'',hook:c.hook||'',tags:c.tags||[],why:c.why||[],order:c.order||null,setup:fdSetup(c)||null}));
-    const r=await runJob('clips_make',{key,clips,variants,tighten:$('fdTight').checked,shape:$('fdShape').value||undefined,fit:$('fdFit').value||undefined});
+    const r=await runJob('clips_make',{key,clips,variants,tighten:$('fdTight').checked,pace:$('fdPace').value,fade:$('fdFade').checked,punch:$('fdPunch').checked,shape:$('fdShape').value||undefined,fit:$('fdFit').value||undefined});
     if(r&&r.type==='clips_made'){const mm=r.made.map(m=>({...m,key}));fd.made=[...fd.made.filter(m=>!mm.some(x=>x.timeline===m.timeline)),...mm];n+=r.made.length;bad=bad.concat(r.failed);folder=r.folder;(r.warn||[]).forEach(w=>{if(!warns.includes(w))warns.push(w)})}else bad.push(key)}
   $('fdMake').disabled=false;$('fdMkBar').style.width='100%';
   $('fdMkOut').textContent='Made '+n+' timelines in '+(folder||'FLOW clips / To review')+(bad.length?(' · '+bad.length+' failed: '+bad.join(', ')):'')+'.'+(warns.length?(' '+warns.join(' ')):'');fdRev()};
