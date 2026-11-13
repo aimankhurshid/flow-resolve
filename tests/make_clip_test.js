@@ -12,7 +12,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__tl={name:'T1',key:'k1'};
    if(c==='plan')return{type:'planned',key:a.key,start:108000,fps:30,captions:[{start:108010,end:108040,text:'Hi there',role:'normal',style:'Minimal Word Slide Up'}],hook:{preset:10,mode:'adapt',timing:'neo',range:[108000,108060],text:'x'}};if(c==='build')return{type:'built',timeline:'T1 FLOW v1',verified:1,captions:1,hook_layers:1,problems:[]};return{type:'error',msg:'x'}},
   readJSON:async(r)=>r.includes('index')?[]:null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,
   prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
-await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html')+'');await p.waitForTimeout(600);
+await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html')+'');await p.waitForTimeout(600);await p.click('#tabClip');await p.waitForTimeout(100);
 const calls=()=>p.evaluate(()=>window.__calls.map(c=>c.join(':')).join(' '));
 await p.evaluate(()=>{HK=[{id:10,layers:[[0,0,0,0,'TITLE TEXT HERE']]}];prefs.hookPreset=10;prefs.hookOn='on'});
 await p.click('#mkClip');await p.waitForTimeout(800);

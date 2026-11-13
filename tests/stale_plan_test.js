@@ -12,7 +12,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__tl={name:'T1',key:'k1'};wi
    if(c==='build')return{type:'built',timeline:'T1 FLOW v1',captions:1,verified:1,hook_layers:0,problems:[]};
    return{type:'error',msg:'x'}},
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
-await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(700);
+await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(700);await p.click('#tabClip');await p.waitForTimeout(100);
 const ok=(c,m)=>{if(!c){console.log('FAIL: '+m);process.exit(1)}};
 await p.click('#plan');await p.waitForTimeout(400);
 ok(await p.$$eval('#tbl tr',r=>r.length)===1&&!(await p.$eval('#build',e=>e.disabled)),'plan made for T1, Rebuild enabled');

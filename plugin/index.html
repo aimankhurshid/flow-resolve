@@ -77,9 +77,21 @@ body.adv #tbl select.adv{display:inline-block}
 #lpBoxes div{position:absolute;left:3%;right:3%;border:1.5px solid rgba(255,70,70,.9);background:rgba(255,70,70,.14);border-radius:4px;pointer-events:none}
 #lpBoxes div::after{content:"already text here";position:absolute;right:4px;top:1px;font:10px sans-serif;color:#ff8a8a}
 #lpGuide{position:absolute;left:0;right:0;height:0;border-top:1px dashed rgba(255,255,255,.7);display:none;pointer-events:none}
+
+.fgrid{display:grid;grid-template-columns:420px 1fr;height:calc(100vh - 45px)}
+.fclip{border:1px solid var(--b);border-radius:9px;padding:9px;margin:8px 0;display:grid;grid-template-columns:22px 1fr 120px;gap:8px;background:var(--p2)}
+.fclip.sel{border-color:var(--a)}.fclip .top{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.fclip .hk{margin:4px 0;font-size:13px}.fclip img{width:120px;border-radius:5px;display:block}
+.chip{display:inline-block;padding:1px 7px;border:1px solid var(--b);border-radius:10px;font-size:11px;color:var(--m);margin:1px 3px 1px 0}
+.chip.tag{color:#9ecbff;border-color:#35507a}.chip.smart{color:#ffd479;border-color:#7a6535}
+.cx{font-size:12px;margin-top:4px}.cx.high{color:#7fd47f}.cx.medium{color:#e0c060}.cx.unclear{color:#e58a8a}
+.fclip video{width:100%;max-width:220px;border-radius:6px;margin-top:6px;display:block}
+.rev{display:flex;gap:8px;align-items:center;padding:6px;border:1px solid var(--b);border-radius:8px;margin:5px 0;background:var(--p2)}
+.rev.sel{border-color:var(--a)}.rev .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rev button.k.on{background:#285c33}.rev button.s.on{background:#5c2828}.rev button.f.on{background:#5c4a28}
 </style></head><body>
 <div id="toast"></div>
-<header><b>FLOW</b><button id="tabClip" class="on">Clip</button><button id="tabCamp">Campaigns</button><span id="st">Checking…</span><span style="flex:1"></span><button id="mkClip" class="pri">Make clip</button><button id="refresh">Refresh</button></header>
+<header><b>FLOW</b><button id="tabFind" class="on">Find clips</button><button id="tabClip">Captions</button><button id="tabCamp">Campaigns</button><span id="st">Checking…</span><span style="flex:1"></span><button id="mkClip" class="pri">Make clip</button><button id="refresh">Refresh</button></header>
 <div id="mc" style="display:none;position:sticky;top:0;z-index:5;padding:8px 14px;background:#1d2a44;border-bottom:1px solid #3b5a99;align-items:center;gap:10px;font-size:13px"><span id="mcTxt" style="flex:1"></span><button class="pri" id="mcGo">Continue</button><button id="mcX">Cancel</button></div>
 <main>
 <div class="col" id="left">
@@ -192,6 +204,34 @@ body.adv #tbl select.adv{display:inline-block}
 </div>
 </main>
 
+<div id="findView" style="display:none"><div class="fgrid">
+<div class="col" id="fdLeft">
+  <div class="card" id="fdProxy"><h3>Proxies <span id="fdProxyS">not checked</span></h3><div class="hint" id="fdProxyT"></div><div class="row"><button id="fdProxyB">Check</button></div></div>
+  <div class="card"><h3>1 · Episode <span id="fdInfo"></span></h3>
+    <div class="row"><button id="fdUse" class="on">This timeline's video</button><button id="fdPick">Pick a video…</button></div>
+    <div class="hint" id="fdFile">Uses the video on V1 of the open timeline.</div>
+    <div class="row"><input id="fdUrl" style="flex:1" placeholder="YouTube link (optional: title, chapters, Most Replayed)"><button id="fdUrlB">Get info</button></div>
+    <div class="row"><input id="fdTitle" style="flex:1" placeholder="Episode title / guests (optional)"></div>
+    <div class="row"><input id="fdKw" style="flex:1" placeholder="Campaign keywords, comma separated (optional)"></div>
+    <div class="row"><button class="pri" id="fdGo" style="flex:1">Analyze episode</button></div>
+    <div class="bar"><i id="fdBar"></i></div><div class="hint" id="fdStats"></div>
+  </div>
+  <div class="card"><h3>2 · Smart pass <span id="fdSmartS"></span></h3>
+    <div class="hint">After Analyze, tell Claude "smart pass". It reads the whole episode and writes better picks, setups and cuts. Then load them here.</div>
+    <div class="row"><button id="fdSmart">Load smart picks</button><button id="fdCopy">Copy pack path</button></div>
+    <div class="hint" id="fdPack"></div></div>
+  <div class="card"><h3>3 · Make timelines <span id="fdMkS"></span></h3>
+    <div class="row"><label class="hint"><input type="checkbox" id="vSpoken" checked> As spoken (dead air cut)</label></div>
+    <div class="row"><label class="hint"><input type="checkbox" id="vContext" checked> With context (setup first, when found)</label></div>
+    <div class="row"><label class="hint"><input type="checkbox" id="vReorder" checked> Reordered (from smart picks)</label></div>
+    <div class="row"><label class="hint"><input type="checkbox" id="fdTight" checked> Cut the dead air</label></div>
+    <div class="row"><button id="fdTop">Tick top 10</button><button id="fdNone">Clear</button><button class="pri" id="fdMake" style="flex:1" disabled>Make timelines</button></div>
+    <div class="bar"><i id="fdMkBar"></i></div><div class="hint" id="fdMkOut">They go in the media pool bin FLOW clips / To review. Nothing is rendered.</div></div>
+</div>
+<div class="col" id="fdRight">
+  <div class="card"><h3>Clips <span id="fdCount"></span></h3><div class="pills" id="fdChips"></div><div id="fdList"></div></div>
+  <div class="card" id="fdRevCard" style="display:none"><h3>Review <span id="fdRevS">J/K move, 1 keep, 2 skip, 3 fix</span></h3><div id="fdRev"></div></div>
+</div></div></div>
 <div id="campView" style="display:none"><div class="cgrid">
  <div class="col" id="cLeft">
   <div class="card"><h3>Campaigns</h3><div id="cList"></div>
@@ -289,6 +329,7 @@ function renderHookLines(){const box=$('hookLines');box.innerHTML='';const h=hoo
   const n=document.createElement('div');n.className='hint';n.textContent='Neo original keeps his sizes, positions and stagger. Keep each line near its character budget.';box.appendChild(n)}
 
 flow.onEvent(ev=>{if(ev.type==='log')log(ev.msg);else if(ev.type==='error')log('ERROR: '+ev.msg);
+  else if(ev.type==='progress'&&fdProg(ev)){}
   else if(ev.type==='progress'){const b=$('exGo').disabled?$('exBar'):((ev.stage==='render'||ev.stage==='transcribe'||ev.stage==='align')&&!plan?$('anBar'):$('bBar'));b.style.width=(ev.pct||0)+'%'}});
 
 let curTl=null,curKey=null,curCached=false,curProj='';
@@ -616,7 +657,10 @@ const TPL={
    {id:kid(),type:'manual',label:'Footage is from 2:56:29 to the end of the 11.6.26 stream'},{id:kid(),type:'manual',label:'Caption names the destination accurately'},{id:kid(),type:'manual',label:'Expedia is a major focus'},{id:kid(),type:'manual',label:'No logos except Expedia'},{id:kid(),type:'manual',label:'Nothing negative about IShowSpeed or Expedia'}]}
 };
 
-function showTab(t){const c=t==='camp';$('tabClip').classList.toggle('on',!c);$('tabCamp').classList.toggle('on',c);document.querySelector('main').style.display=c?'none':'grid';$('campView').style.display=c?'block':'none';if(c)renderCamp()}
+function showTab(t){for(const [id,k] of [['tabFind','find'],['tabClip','clip'],['tabCamp','camp']])$(id).classList.toggle('on',t===k);
+  document.querySelector('main').style.display=t==='clip'?'grid':'none';$('findView').style.display=t==='find'?'block':'none';$('campView').style.display=t==='camp'?'block':'none';
+  if(t==='camp')renderCamp();if(t==='find')fdShow()}
+$('tabFind').onclick=()=>showTab('find');
 $('tabClip').onclick=()=>showTab('clip');$('tabCamp').onclick=()=>showTab('camp');
 
 function renderCamp(){const L=$('cList');L.innerHTML='';
@@ -756,11 +800,94 @@ async function tiRun(dry){if(!await ensureAnalysis(true))return;
 $('tiDry').onclick=()=>tiRun(true);$('tiGo').onclick=()=>tiRun(false);
 $('tiWin').onclick=()=>{if(!story){log('Run Story first.');return}$('tiFrom').value=((story.win.a-story.start)/story.fps).toFixed(1);$('tiTo').value=((story.win.b-story.start)/story.fps+1).toFixed(1)};
 
+
+// ---------------------------------------------------------------- Find clips
+let fd={file:null,ep:null,sel:new Set(),tag:'all',made:[],cur:-1,busy:''};
+const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function fdProg(ev){if(ev.stage==='signals'||(ev.stage==='transcribe'&&fd.busy==='an')){$('fdBar').style.width=(ev.pct||0)+'%';return true}
+  if(ev.stage==='timelines'){$('fdMkBar').style.width=(ev.pct||0)+'%';return true}return false}
+function fdShow(){status();if(fd.ep)fdProxy();else if(prefs.fdKey&&!fd.loading){fd.loading=true;runJob('episode_load',{key:prefs.fdKey}).then(r=>{fd.loading=false;if(r&&r.type==='episode'){fdSet(r)}})}}
+function fdSet(ep){fd.ep=ep;fd.made=ep.made||[];prefs.fdKey=ep.key;savePrefs();
+  $('fdFile').textContent=ep.file;$('fdInfo').textContent=mmss(ep.duration)+' long';
+  const st=ep.stats||{};$('fdStats').textContent=(st.laughs||0)+' laughs/applause · '+(st.pauses||0)+' long pauses · '+(st.unsure_words||0)+' shaky words · '+(st.scene_cuts||0)+' scene cuts'+(st.speaker_turns?(' · '+st.speaker_turns+' speaker turns'):'');
+  $('fdPack').textContent=ep.pack||'';$('fdSmartS').textContent=ep.smart?(ep.smart+' smart picks loaded'):'none yet';
+  $('fdMake').disabled=false;fd.sel=new Set([...fd.sel].filter(id=>ep.clips.some(c=>c.id===id)));
+  fdChips();fdList();fdRev();fdProxy()}
+function fdChips(){const tags=['all',...new Set(fd.ep.clips.flatMap(c=>c.tags||[]))];const box=$('fdChips');box.innerHTML='';
+  tags.forEach(t=>{const b=document.createElement('button');b.textContent=t==='all'?'All':t;b.className=fd.tag===t?'on':'';b.onclick=()=>{fd.tag=t;fdChips();fdList()};box.appendChild(b)})}
+function fdSetup(c){const s=c.setup||(c.context&&c.context.setup);return s&&(!c.context||c.context.conf!=='unclear'||c.setup)?s:null}
+function fdList(){const box=$('fdList');box.innerHTML='';const L=fd.ep.clips.filter(c=>fd.tag==='all'||(c.tags||[]).includes(fd.tag));
+  $('fdCount').textContent=L.length+' of '+fd.ep.clips.length;
+  L.forEach(c=>{const d=document.createElement('div');d.className='fclip';
+    const cx=c.context,su=fdSetup(c);
+    d.innerHTML='<input type="checkbox" '+(fd.sel.has(c.id)?'checked':'')+'><div><div class="top"><b>'+esc(c.id)+'</b><span>'+mmss(c.start)+'–'+mmss(c.end)+' · '+Math.round(c.dur)+' s</span>'+(c.smart?'<span class="chip smart">smart pick</span>':'')+(c.tags||[]).map(t=>'<span class="chip tag">'+esc(t)+'</span>').join('')+'<span class="hint">score '+(c.adj!=null?c.adj:c.score)+(c.replay!=null?' · replayed '+c.replay:'')+'</span></div>'
+      +'<div class="hk">'+esc(c.title||c.hook||'')+'</div><div>'+(c.why||[]).map(w=>'<span class="chip">'+esc(w)+'</span>').join('')+'</div>'
+      +(cx?('<div class="cx '+cx.conf+'">Needs context ('+cx.conf+'): '+esc(cx.reasons.join('; '))+(cx.setup?(' → setup '+mmss(cx.setup.start)+'–'+mmss(cx.setup.end)+': "'+esc(cx.setup.text.slice(0,110))+'"'):' → no setup found, check by hand')+'</div>'):'')
+      +(c.setup&&c.smart?('<div class="cx high">Setup '+mmss(c.setup.start)+'–'+mmss(c.setup.end)+'</div>'):'')+(c.note?('<div class="hint">'+esc(c.note)+'</div>'):'')
+      +'<div class="row" style="margin-top:6px"><button class="pv">Preview</button>'+(su?'<button class="ps">Play setup</button>':'')+'</div><div class="pvbox"></div></div>'
+      +'<div>'+(c.sheet?'<img src="file://'+c.sheet+'">':'')+'</div>';
+    d.querySelector('input').onchange=e=>{e.target.checked?fd.sel.add(c.id):fd.sel.delete(c.id)};
+    const play=async(a,b,id)=>{const r=await runJob('clip_preview',{key:fd.ep.key,id,start:a,end:b});if(r&&r.type==='clip_preview'){const bx=d.querySelector('.pvbox');bx.innerHTML='<video controls autoplay playsinline></video>';bx.firstChild.src='file://'+r.path}else log('Preview failed.')};
+    d.querySelector('.pv').onclick=()=>play(c.start,c.end,c.id);
+    if(su)d.querySelector('.ps').onclick=()=>play(su.start,su.end,c.id+'s');
+    box.appendChild(d)})}
+$('fdUse').onclick=()=>{fd.file=null;$('fdUse').classList.add('on');$('fdFile').textContent='Uses the video on V1 of the open timeline.'};
+$('fdPick').onclick=async()=>{const f=await flow.pick('video');if(f&&f[0]){fd.file=f[0];$('fdUse').classList.remove('on');$('fdFile').textContent=f[0]}};
+$('fdUrlB').onclick=async()=>{const url=$('fdUrl').value.trim();if(!url)return;$('fdUrlB').disabled=true;
+  const r=await runJob('episode_info',{url,key:fd.ep&&fd.ep.key});$('fdUrlB').disabled=false;
+  if(r&&r.type==='episode_info'){if(r.title&&!$('fdTitle').value)$('fdTitle').value=r.title;log('Got "'+r.title+'"'+(r.chapters&&r.chapters.length?' · '+r.chapters.length+' chapters':'')+(r.heat?' · Most Replayed data':'')+'. Press Analyze to use it.');fd.url=url}else log('Could not read that link.')};
+$('fdGo').onclick=async()=>{$('fdGo').disabled=true;fd.busy='an';$('fdBar').style.width='3%';log('Analyzing the episode…');
+  const info={title:$('fdTitle').value.trim(),url:fd.url||''};
+  const kw=$('fdKw').value.split(',').map(x=>x.trim()).filter(Boolean);
+  let r=await runJob('episode',{file:fd.file||undefined,info,keywords:kw.length?kw:undefined});
+  if(r&&r.type==='episode'&&fd.url){await runJob('episode_info',{url:fd.url,key:r.key});r=await runJob('episode',{file:fd.file||undefined,info,keywords:kw.length?kw:undefined})}
+  fd.busy='';$('fdGo').disabled=false;$('fdBar').style.width='100%';
+  if(r&&r.type==='episode'){fdSet(r);log('Found '+r.clips.length+' clips. Tell Claude "smart pass" for a deeper read, or tick clips and make timelines.')}else log('Analyze failed.')};
+$('fdSmart').onclick=async()=>{if(!fd.ep){log('Analyze the episode first.');return}const r=await runJob('episode_load',{key:fd.ep.key});if(r&&r.type==='episode'){fdSet(r);log(r.smart?r.smart+' smart picks loaded.':'No smart picks yet. Tell Claude "smart pass".')}};
+$('fdCopy').onclick=()=>{if(fd.ep){navigator.clipboard&&navigator.clipboard.writeText(fd.ep.pack).catch(()=>{});log('Pack path copied: '+fd.ep.pack)}};
+$('fdTop').onclick=()=>{if(!fd.ep)return;fd.sel=new Set(fd.ep.clips.filter(c=>fd.tag==='all'||(c.tags||[]).includes(fd.tag)).slice(0,10).map(c=>c.id));fdList()};
+$('fdNone').onclick=()=>{fd.sel.clear();if(fd.ep)fdList()};
+$('fdMake').onclick=async()=>{if(!fd.ep)return;const ids=[...fd.sel];if(!ids.length){log('Tick some clips first (or press Tick top 10).');return}
+  const variants=[['vSpoken','spoken'],['vContext','context'],['vReorder','reorder']].filter(x=>$(x[0]).checked).map(x=>x[1]);if(!variants.length){log('Pick at least one version.');return}
+  const clips=fd.ep.clips.filter(c=>fd.sel.has(c.id)).map(c=>({id:c.id,start:c.start,end:c.end,title:c.title||'',hook:c.hook||'',tags:c.tags||[],why:c.why||[],order:c.order||null,setup:fdSetup(c)||null}));
+  $('fdMake').disabled=true;$('fdMkBar').style.width='3%';$('fdMkOut').textContent='Making timelines…';
+  const r=await runJob('clips_make',{key:fd.ep.key,clips,variants,tighten:$('fdTight').checked});$('fdMake').disabled=false;$('fdMkBar').style.width='100%';
+  if(r&&r.type==='clips_made'){fd.made=[...fd.made.filter(m=>!r.made.some(x=>x.timeline===m.timeline)),...r.made];
+    $('fdMkOut').textContent='Made '+r.made.length+' timelines in '+r.folder+(r.failed.length?(' · '+r.failed.length+' failed: '+r.failed.join(', ')):'')+'.';fdRev()}
+  else $('fdMkOut').textContent='Could not make the timelines.'};
+// review queue
+function fdRev(){const all=fd.made;$('fdRevCard').style.display=all.length?'block':'none';
+  const box=$('fdRev');box.innerHTML='';all.forEach((m,i)=>{const d=document.createElement('div');d.className='rev'+(i===fd.cur?' sel':'');
+    d.innerHTML='<span class="nm" title="'+esc(m.timeline)+'">'+esc(m.timeline)+'</span><span class="hint">'+Math.round(m.dur)+' s</span><input class="rs" style="width:110px" placeholder="reason" value="'+esc(m.reason||'')+'">'
+      +'<button class="o">Open</button><button class="k '+(m.status==='keep'?'on':'')+'">Keep</button><button class="s '+(m.status==='skip'?'on':'')+'">Skip</button><button class="f '+(m.status==='fix'?'on':'')+'">Fix</button>';
+    const set=st=>fdReview(i,st);
+    d.querySelector('.o').onclick=async()=>{fd.cur=i;const r=await runJob('clip_open',{timeline:m.timeline});if(!r||r.type!=='clip_opened')log('Could not open it.');fdRev()};
+    d.querySelector('.k').onclick=()=>set('keep');d.querySelector('.s').onclick=()=>set('skip');d.querySelector('.f').onclick=()=>set('fix');
+    d.querySelector('.rs').oninput=e=>{m.reason=e.target.value};d.onclick=e=>{if(e.target.tagName==='DIV'){fd.cur=i;fdRev()}};box.appendChild(d)});
+  const k=all.filter(m=>m.status==='keep').length,sk=all.filter(m=>m.status==='skip').length,fx=all.filter(m=>m.status==='fix').length;
+  $('fdRevS').textContent=(all.length-k-sk-fx)+' to review · '+k+' keep · '+sk+' skip · '+fx+' fix   (J/K move, 1 keep, 2 skip, 3 fix)'}
+async function fdReview(i,st){const m=fd.made[i];if(!m||!fd.ep)return;
+  const r=await runJob('clip_review',{key:fd.ep.key,items:[{timeline:m.timeline,id:m.id,status:st,reason:m.reason||''}]});
+  if(r&&r.type==='reviewed'&&r.moved.length){m.status=st;fd.cur=Math.min(fd.made.length-1,i+1);fdRev()}else log('Could not move it: '+((r&&r.failed||[]).join(', ')||'unknown')+' (was it renamed?)')}
+document.addEventListener('keydown',e=>{if($('findView').style.display==='none'||/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||'')))return;const n=fd.made.length;if(!n)return;
+  if(e.key==='j'||e.key==='ArrowDown'){fd.cur=Math.min(n-1,fd.cur+1);fdRev();e.preventDefault()}
+  else if(e.key==='k'||e.key==='ArrowUp'){fd.cur=Math.max(0,fd.cur-1);fdRev();e.preventDefault()}
+  else if(fd.cur>=0&&'123'.includes(e.key)){fdReview(fd.cur,{1:'keep',2:'skip',3:'fix'}[e.key])}});
+// proxy banner
+async function fdProxy(){const f=(fd.ep&&fd.ep.file)||fd.file;const r=await runJob('proxy_check',f?{file:f}:{});
+  if(!r||r.type!=='proxy'){$('fdProxyS').textContent='could not check';return}
+  const el=$('fdProxy');
+  if(r.ok===true){$('fdProxyS').textContent='linked ✓';$('fdProxyT').textContent='This video has proxy media. New timelines will use it when proxy playback is on.'}
+  else if(r.ok===false){$('fdProxyS').textContent='none yet';$('fdProxyT').textContent='In Resolve: right-click the clip in the media pool → Proxy Media → Generate Proxy Media. Timelines still work without it, just heavier on your 8 GB.'}
+  else{$('fdProxyS').textContent='not in the media pool';$('fdProxyT').textContent='FLOW imports the video when you make timelines. Then make its proxy (right-click → Proxy Media → Generate).'}
+  if(r.props&&Object.keys(r.props).length)$('fdProxyT').title=JSON.stringify(r.props)}
+$('fdProxyB').onclick=fdProxy;
+
 (async()=>{TOOLS=await flow.tools();STY=(await flow.readJSON('previews/styles_index.json'))||[];HK=(await flow.readJSON('previews/hooks_index.json'))||[];
   prefs=Object.assign({},D,(await flow.prefs())||{});prefs.rulebook=Object.assign({},D.rulebook,prefs.rulebook||{});
   for(const k of ['look','pacing','words','size','hookOn','hookMode','hookTiming'])setPill(k,prefs[k]);
   setPill('exPreset',prefs.exPreset||'9x16');exSync();setPill('ti_thr',prefs.ti_thr||'0.35');setPill('ti_pad',prefs.ti_pad||'0.1');
   for(const [k,v] of [['story_goal','auto'],['story_mode','auto'],['story_profile','balanced'],['story_scope','auto']])setPill(k,prefs[k]||v);
   prefs.story_type=prefs.story_type||'auto';$('sCustom').value=prefs.sCustom||'';$('sLang').checked=!!prefs.sLang;await loadCamps();drawTypePills();drawCampSel();drawPfCamp();$('punch').value='';
-  renderRoles();renderHook();const s0=await status();if(s0&&s0.cached)ensureAnalysis(false)})();
+  renderRoles();renderHook();showTab('find');const s0=await status();if(s0&&s0.cached)ensureAnalysis(false)})();
 </script></body></html>

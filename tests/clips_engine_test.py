@@ -1,0 +1,114 @@
+"""Find clips: timelines per clip, review bins, proxy check, smart picks. A fake Resolve, no Resolve needed."""
+import sys, os, json, io, contextlib, tempfile
+TOOLS = tempfile.mkdtemp()
+os.environ["FLOW_TOOLS"] = TOOLS
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "engine"))
+import flow_engine as fe
+
+KEY = "m_test"
+FILE = "/x/ep.mp4"
+words = [["so", 10.0, 10.2], ["what", 10.3, 10.6], ["happened", 10.7, 11.2], ["well", 14.0, 14.3], ["it", 14.4, 14.6], ["was", 14.7, 15.0], ["wild", 15.1, 15.6],
+         ["hello", 30.0, 30.4], ["there", 30.5, 31.0], ["friend", 36.0, 36.5], ["bye", 36.6, 37.0]]
+segs = [["So what happened?", 10.0, 11.2], ["Well it was wild.", 14.0, 15.6], ["Hello there", 30.0, 31.0], ["friend bye", 36.0, 37.0]]
+os.makedirs(TOOLS + "/cache/" + KEY); os.makedirs(TOOLS + "/episodes/" + KEY)
+json.dump({"file": FILE, "duration": 60, "words": words, "segments": segs}, open(TOOLS + "/cache/%s/transcript.json" % KEY, "w"))
+clips = [{"id": "C01", "start": 10.0, "end": 15.6, "dur": 5.6, "score": 7, "adj": 7, "hook": "so what happened", "why": ["hot take"], "tags": ["Q&A"],
+          "setup": {"start": 2.0, "end": 4.0}, "order": [[14.0, 15.6], [10.0, 11.2]]},
+         {"id": "C02", "start": 30.0, "end": 37.0, "dur": 7, "score": 5, "adj": 5, "hook": "hello", "why": [], "tags": ["moment"]}]
+json.dump({"key": KEY, "file": FILE, "duration": 60, "info": {}, "pack": "x", "clips": clips, "stats": {}, "laughs": []}, open(TOOLS + "/episodes/%s/episode.json" % KEY, "w"))
+
+class Media:
+    def __init__(s, props): s.props = props
+    def GetClipProperty(s, k=None):
+        return dict(s.props) if k is None else s.props.get(k)
+class Folder:
+    def __init__(s, n): s.n, s.subs, s.clips = n, [], []
+    def GetName(s): return s.n
+    def GetSubFolderList(s): return s.subs
+    def GetClipList(s): return s.clips
+class TL:
+    def __init__(s, n): s.n, s.items, s.mp = n, 0, None
+    def GetName(s): return s.n
+    def GetMediaPoolItem(s): return Media({"Clip Name": s.n})
+    def GetStartFrame(s): return 90000
+    def GetEndFrame(s): return 90000 + s.items
+    def GetSetting(s, k): return "25"
+class MP:
+    def __init__(s, src): s.root = Folder("Master"); s.root.clips = [src] if src else []; s.cur = s.root; s.appended = []; s.deleted = []; s.moves = []; s.refuse = False; s.p = None
+    def GetRootFolder(s): return s.root
+    def GetCurrentFolder(s): return s.cur
+    def SetCurrentFolder(s, f): s.cur = f; return True
+    def AddSubFolder(s, parent, name): f = Folder(name); parent.subs.append(f); return f
+    def CreateEmptyTimeline(s, name):
+        if name in [t.n for t in s.p.tls]: return None
+        t = TL(name); s.p.tls.append(t); s.p.created_in = getattr(s.p, "created_in", []) + [(name, s.cur.n)]; return t
+    def AppendToTimeline(s, infos):
+        if s.refuse: return []
+        s.appended.append(infos); s.p.cur.items += sum(i["endFrame"] - i["startFrame"] for i in infos); return [object()] * len(infos)
+    def DeleteTimelines(s, tl): s.deleted += [t.n for t in tl]; s.p.tls = [t for t in s.p.tls if t not in tl]; return True
+    def MoveClips(s, items, folder): s.moves.append(([i.props["Clip Name"] for i in items], folder.n)); return True
+class Proj:
+    def __init__(s, src):
+        s.tls = [TL("My edit")]; s.cur = s.tls[0]; s.mp = MP(src); s.mp.p = s
+    def GetTimelineCount(s): return len(s.tls)
+    def GetTimelineByIndex(s, k): return s.tls[k - 1]
+    def GetCurrentTimeline(s): return s.cur
+    def SetCurrentTimeline(s, t): s.cur = t; return True
+    def GetMediaPool(s): return s.mp
+    def GetSetting(s, k): return "1"
+
+def run(fn, args):
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf): fn(args)
+    except SystemExit: pass
+    return json.loads(buf.getvalue().strip().splitlines()[-1])
+
+fails = []
+def t(n, c):
+    if not c: fails.append(n)
+fe.save = lambda: None
+src = Media({"File Path": FILE, "FPS": "25"})
+P = Proj(src); fe.project = lambda: P
+r = run(fe.cmd_clips_make, {"key": KEY, "clips": clips, "variants": ["spoken", "context", "reorder"]})
+names = [m["timeline"] for m in r["made"]]
+t("clip 1 gets spoken, context and reorder; clip 2 only spoken", [(m["id"], m["variant"]) for m in r["made"]] == [("C01", "spoken"), ("C01", "context"), ("C01", "reorder"), ("C02", "spoken")])
+t("names carry id, time and variant", names[0].startswith("C01 0m10") and names[0].endswith("(A)") and names[1].endswith("(B)"))
+t("timelines made inside FLOW clips / To review", all(f == "To review" for _, f in P.created_in))
+top = [f for f in P.mp.root.subs if f.n == "FLOW clips"]
+t("the bin tree exists", top and [f.n for f in top[0].subs] == ["To review"])
+t("current folder is put back", P.mp.cur is P.mp.root)
+t("the user's own timeline is open again", P.cur.n == "My edit")
+sp = P.mp.appended[0]
+t("dead air is cut in the spoken version", len(sp) == 2 and sp[0]["endFrame"] <= sp[1]["startFrame"])
+t("frames are ints in the clip's own fps", all(isinstance(i["startFrame"], int) and i["endFrame"] > i["startFrame"] for g in P.mp.appended for i in g))
+t("context version starts with the setup", P.mp.appended[1][0]["startFrame"] == 50 and P.mp.appended[1][0]["endFrame"] == 100)
+t("reorder plays the later line first", P.mp.appended[2][0]["startFrame"] == 350)
+t("made.json written", len(json.load(open(TOOLS + "/episodes/%s/made.json" % KEY))) == 4)
+r2 = run(fe.cmd_clips_make, {"key": KEY, "clips": clips[1:], "variants": ["spoken"]})
+t("a second run never reuses a name", r2["made"][0]["timeline"] != names[3] and r2["made"][0]["timeline"].startswith(names[3]))
+P.mp.refuse = True
+r3 = run(fe.cmd_clips_make, {"key": KEY, "clips": clips[1:], "variants": ["spoken"]})
+t("a failed append is reported and cleaned up", len(r3["failed"]) == 1 and P.mp.deleted)
+t("the open timeline survives a failure", P.cur.n == "My edit")
+# review
+P.mp.refuse = False
+rv = run(fe.cmd_clip_review, {"key": KEY, "items": [{"timeline": names[0], "id": "C01", "status": "keep", "reason": "great hook"}, {"timeline": names[3], "id": "C02", "status": "skip"}, {"timeline": "nope", "id": "C09", "status": "keep"}]})
+t("keep and skip move to their bins", P.mp.moves[0][1] == "Keep" and P.mp.moves[1][1] == "Skip")
+t("a missing timeline is reported, not guessed", rv["failed"] == ["nope"])
+lines = [json.loads(l) for l in open(TOOLS + "/data/reference/notes/clip_reviews.jsonl")]
+t("choices are logged with tags", len(lines) == 2 and lines[0]["tags"] == ["Q&A"] and lines[0]["reason"] == "great hook")
+t("made.json status updated", [m["status"] for m in json.load(open(TOOLS + "/episodes/%s/made.json" % KEY)) if m["timeline"] == names[0]] == ["keep"])
+t("log is read back", len(fe._read_reviews()) == 2)
+# proxy
+src.props["Proxy"] = "None"
+t("no proxy reported", run(fe.cmd_proxy_check, {"file": FILE})["ok"] is False)
+src.props["Proxy Media Path"] = "/p/ep_proxy.mov"
+t("proxy path means proxy", run(fe.cmd_proxy_check, {"file": FILE})["ok"] is True)
+t("clip not in the pool is unknown, not a guess", run(fe.cmd_proxy_check, {"file": "/other.mp4"})["ok"] is None)
+# smart picks
+json.dump({"clips": [{"start": 30, "end": 37, "title": "Big reveal", "why": "payoff", "tags": ["story"], "setup": {"start": 10, "end": 11.2}}, {"start": "x"}]}, open(TOOLS + "/episodes/%s/smart.json" % KEY, "w"))
+ep = run(fe.cmd_episode_load, {"key": KEY})
+t("smart picks come first and are marked", ep["clips"][0].get("smart") and ep["clips"][0]["title"] == "Big reveal" and ep["smart"] == 1)
+t("a broken smart entry is skipped", len(ep["clips"]) == 3)
+print("clips engine ok" if not fails else "FAIL " + ", ".join(fails)); sys.exit(1 if fails else 0)

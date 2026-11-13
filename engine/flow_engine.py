@@ -1584,7 +1584,7 @@ def wcpp_words(js):
         segs.append([s.get("text", "").strip(), s["offsets"]["from"] / 1000, s["offsets"]["to"] / 1000])
         for tk in s.get("tokens", []):
             txt = tk.get("text", "")
-            if txt.startswith("[_") or not txt.strip():
+            if txt.startswith("[_") or "SPEAKER_TURN" in txt or not txt.strip():
                 continue
             a, b = tk["offsets"]["from"] / 1000, tk["offsets"]["to"] / 1000
             if txt.startswith(" ") or not words:
@@ -1682,6 +1682,365 @@ def cmd_moments(args):
     emit("moments", key=key, file=data["file"], duration=data["duration"], count=len(found),
          moments=[{k: v for k, v in m.items() if k != "parts"} for m in found])
 
+# ---------------------------------------------------------------- find clips (episode pack, timelines per clip, review)
+EPI = TOOLS + "/episodes"
+REVIEWS = TOOLS + "/data/reference/notes/clip_reviews.jsonl"
+CLIPS_BIN = "FLOW clips"
+YTDLP = os.environ.get("FLOW_YTDLP", "/opt/homebrew/bin/yt-dlp")
+
+
+def _jload(path, default):
+    try:
+        return json.load(open(path, encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def _read_reviews():
+    out = []
+    try:
+        for line in open(REVIEWS, encoding="utf-8"):
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                pass
+    except OSError:
+        pass
+    return out
+
+
+def _contact_sheet(path, a, b, out):
+    """5 frames across the clip tiled into one jpg (Claude reads these in the smart pass)."""
+    dur = max(1.0, b - a)
+    try:
+        r = subprocess.run([FFMPEG, "-v", "error", "-y", "-ss", "%.2f" % a, "-t", "%.2f" % dur, "-i", path, "-vf",
+                            "fps=%.4f,scale=240:-2,tile=5x1" % (5.0 / dur), "-frames:v", "1", "-q:v", "4", out],
+                           capture_output=True, timeout=180)
+        return r.returncode == 0 and os.path.exists(out)
+    except Exception:
+        return False
+
+
+def _scene_cuts(path, cache):
+    f = os.path.join(cache, "scenes.json")
+    got = _jload(f, None)
+    if got is not None:
+        return got
+    import flow_signals
+    try:
+        r = subprocess.run([FFMPEG, "-v", "info", "-skip_frame", "nokey", "-i", path, "-vf",
+                            "select='gt(scene,0.3)',showinfo", "-an", "-f", "null", "-"],
+                           capture_output=True, text=True, timeout=900)
+        cuts = flow_signals.scene_cuts(r.stderr)
+    except Exception:
+        return []
+    json.dump(cuts, open(f, "w"))
+    return cuts
+
+
+def _smart(key):
+    """Picks Claude wrote after reading the pack (episodes/<key>/smart.json). Shown first, marked smart."""
+    sm = _jload(os.path.join(EPI, key, "smart.json"), {})
+    out = []
+    for i, c in enumerate(sm.get("clips", []), 1):
+        try:
+            a, b = float(c["start"]), float(c["end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        out.append({"id": c.get("id") or "S%02d" % i, "start": round(a, 2), "end": round(b, 2), "dur": round(b - a, 1),
+                    "score": float(c.get("score", 9)), "adj": float(c.get("score", 9)) + 5, "smart": True,
+                    "hook": c.get("title", ""), "last": "", "why": [c["why"]] if c.get("why") else [],
+                    "tags": c.get("tags", []), "title": c.get("title", ""),
+                    "context": None, "setup": c.get("setup"), "order": c.get("order"), "note": c.get("note", "")})
+    return out
+
+
+def _episode_payload(key):
+    ep = _jload(os.path.join(EPI, key, "episode.json"), None)
+    if not ep:
+        fail("No episode pack yet. Press Analyze episode first.")
+    ep["clips"] = _smart(key) + ep["clips"]
+    ep["made"] = _jload(os.path.join(EPI, key, "made.json"), [])
+    ep["smart"] = len([c for c in ep["clips"] if c.get("smart")])
+    return ep
+
+
+def cmd_episode(args):
+    """Find clips, step 1: transcribe (saved), rank, tag, flag missing context, measure laughs/pauses/low-confidence
+    words/scene cuts, make contact sheets, and write the pack (episode.txt) that Claude reads in the smart pass."""
+    import flow_moments, flow_signals as FS, flow_episode as FE
+    path = args.get("file") or source_from_timeline()
+    cmd_mtranscribe({"file": path, "force": args.get("force")})
+    key = file_key(path)
+    cmd_moments({"key": key, "top": int(args.get("top", 12)), "keywords": args.get("keywords")})
+    d = os.path.join(CACHE, key)
+    out = os.path.join(EPI, key)
+    os.makedirs(os.path.join(out, "sheets"), exist_ok=True)
+    data = _jload(os.path.join(d, "transcript.json"), None)
+    if not data:
+        fail("The transcript went missing. Run Analyze again.")
+    words, segs = data["words"], data["segments"]
+    emit("progress", stage="signals", pct=5)
+    log("Finding laughs, pauses and shaky words…")
+    loud = _jload(os.path.join(d, "loud.json"), [])
+    laughs = FS.laughs(loud, words) if loud else []
+    pauses = FS.pauses(words)
+    wj = _jload(os.path.join(d, "wcpp.json"), None)
+    lowconf = FS.words_conf(wj) if wj else []
+    turns = FS.speaker_turns(wj) if wj else []
+    log("Looking for scene changes…")
+    scenes = _scene_cuts(path, d)
+    emit("progress", stage="signals", pct=40)
+    info = _jload(os.path.join(out, "info.json"), {})
+    if isinstance(args.get("info"), dict):
+        info.update({k: v for k, v in args["info"].items() if v})
+        json.dump(info, open(os.path.join(out, "info.json"), "w"))
+    found = _jload(os.path.join(d, "moments.json"), [])
+    bias = FE.review_bias(_read_reviews())
+    clips = []
+    for m in found:
+        inside = [x for x in segs if x[1] >= m["start"] - 0.05 and x[2] <= m["end"] + 0.05]
+        c = {k: m[k] for k in ("start", "end", "dur", "score", "hook", "last", "why", "text", "parts")}
+        c["tags"] = FS.tags(c, inside, laughs)
+        c["context"] = FS.context_flag(segs, m["start"], m["end"])
+        c["replay"] = FE.heat_for(info.get("heatmap"), m["start"], m["end"])
+        c["adj"] = FE.adjust(c, bias, c["replay"])
+        clips.append(c)
+    clips.sort(key=lambda c: -c["adj"])
+    for n, c in enumerate(clips, 1):
+        c["id"] = "C%02d" % n
+    for n, c in enumerate(clips, 1):
+        emit("progress", stage="signals", pct=40 + int(55 * n / max(1, len(clips))))
+        sh = os.path.join(out, "sheets", c["id"] + ".jpg")
+        c["sheet"] = sh if (args.get("sheets", True) and _contact_sheet(path, c["start"], c["end"], sh)) else None
+    meta = {"file": path, "duration": data["duration"], "info": info}
+    txt = FE.build_text(meta, clips, segs, laughs, pauses, lowconf, scenes, turns)
+    open(os.path.join(out, "episode.txt"), "w", encoding="utf-8").write(txt)
+    ep = {"key": key, "file": path, "duration": data["duration"], "info": {k: v for k, v in info.items() if k != "heatmap"},
+          "pack": os.path.join(out, "episode.txt"), "made_at": time.time(),
+          "stats": {"laughs": len(laughs), "pauses": len([x for x in pauses if x["len"] >= 1.0]), "unsure_words": len(lowconf),
+                    "scene_cuts": len(scenes), "speaker_turns": len(turns), "bias": bias},
+          "clips": clips, "laughs": laughs}
+    json.dump(ep, open(os.path.join(out, "episode.json"), "w"))
+    payload = _episode_payload(key)
+    emit("episode", **payload)
+
+
+def cmd_episode_load(args):
+    emit("episode", **_episode_payload(args["key"]))
+
+
+def cmd_episode_info(args):
+    """Title / description / chapters / Most Replayed for a YouTube link, through yt-dlp when it is installed."""
+    url = (args.get("url") or "").strip()
+    key = args.get("key")
+    if not url:
+        fail("Paste a YouTube link first.")
+    exe = YTDLP if os.path.exists(YTDLP) else shutil.which("yt-dlp")
+    if not exe:
+        fail("yt-dlp isn't installed (brew install yt-dlp). You can paste the title and description by hand instead.")
+    r = subprocess.run([exe, "--dump-json", "--skip-download", "--no-warnings", url], capture_output=True, text=True, timeout=120)
+    if r.returncode != 0 or not r.stdout.strip():
+        fail("Couldn't read that link: %s" % (r.stderr.strip().splitlines() or ["no answer"])[-1][:200])
+    j = json.loads(r.stdout.splitlines()[0])
+    info = {"title": j.get("title"), "description": (j.get("description") or "")[:1500], "url": url,
+            "chapters": [{"start_time": c["start_time"], "title": c["title"]} for c in (j.get("chapters") or [])],
+            "heatmap": [{"start_time": h["start_time"], "end_time": h["end_time"], "value": h["value"]} for h in (j.get("heatmap") or [])],
+            "channel": j.get("uploader")}
+    if key:
+        os.makedirs(os.path.join(EPI, key), exist_ok=True)
+        old = _jload(os.path.join(EPI, key, "info.json"), {})
+        old.update({k: v for k, v in info.items() if v})
+        json.dump(old, open(os.path.join(EPI, key, "info.json"), "w"))
+    emit("episode_info", **{k: v for k, v in info.items() if k != "heatmap"}, heat=bool(info["heatmap"]))
+
+
+def cmd_clip_preview(args):
+    """Small playable copy of one clip window (the source may be a big HEVC file the panel can't play)."""
+    key, cid = args["key"], re.sub(r"\W", "", str(args.get("id", "x")))
+    ep = _jload(os.path.join(EPI, key, "episode.json"), None)
+    if not ep:
+        fail("No episode pack yet.")
+    a, b = float(args["start"]), float(args["end"])
+    out = os.path.join(EPI, key, "pv")
+    os.makedirs(out, exist_ok=True)
+    f = os.path.join(out, "%s_%d_%d.mp4" % (cid, int(a * 10), int(b * 10)))
+    if not (os.path.exists(f) and os.path.getsize(f) > 1000):
+        r = subprocess.run([FFMPEG, "-v", "error", "-y", "-ss", "%.2f" % a, "-t", "%.2f" % (b - a), "-i", ep["file"], "-vf",
+                            "scale=-2:360", "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-c:a", "aac", "-b:a", "96k", f],
+                           capture_output=True, timeout=300)
+        if r.returncode != 0 or not os.path.exists(f):
+            fail("Couldn't make the preview for %s." % cid)
+    emit("clip_preview", id=cid, path=f)
+
+
+def pool_item_for(mp, path):
+    want = os.path.realpath(path)
+    def walk(folder):
+        for c in folder.GetClipList() or []:
+            fp = c.GetClipProperty("File Path") or ""
+            if fp and os.path.realpath(fp) == want:
+                return c
+        for sf in folder.GetSubFolderList() or []:
+            r = walk(sf)
+            if r:
+                return r
+        return None
+    return walk(mp.GetRootFolder())
+
+
+def _clips_bin(mp, sub):
+    root = mp.GetRootFolder()
+    top = find_folder(root, CLIPS_BIN) or mp.AddSubFolder(root, CLIPS_BIN)
+    if not top:
+        fail("Couldn't make the '%s' bin in the media pool." % CLIPS_BIN)
+    f = find_folder(top, sub) or mp.AddSubFolder(top, sub)
+    if not f:
+        fail("Couldn't make the '%s' bin." % sub)
+    return f
+
+
+def cmd_clips_make(args):
+    """Find clips, step 3: one timeline per clip (and per variant) in the 'FLOW clips / To review' bin. They only
+    reference the footage already in the media pool, so they use its proxies and cost no render."""
+    import flow_episode as FE
+    key = args["key"]
+    ep = _jload(os.path.join(EPI, key, "episode.json"), None)
+    tr = _jload(os.path.join(CACHE, key, "transcript.json"), None)
+    if not ep or not tr:
+        fail("Analyze the episode first.")
+    wanted = args.get("clips") or []
+    variants = args.get("variants") or ["spoken"]
+    if not wanted:
+        fail("No clips ticked.")
+    p = project()
+    mp = p.GetMediaPool()
+    orig = p.GetCurrentTimeline()
+    prev_folder = mp.GetCurrentFolder()
+    item = pool_item_for(mp, ep["file"])
+    if not item:
+        log("The video isn't in the media pool yet, importing it…")
+        got = mp.ImportMedia([ep["file"]])
+        item = got[0] if got else None
+    if not item:
+        fail("Couldn't get the video into the media pool.")
+    try:
+        cfps = float(item.GetClipProperty("FPS"))
+    except (TypeError, ValueError):
+        fail("Couldn't read the video's frame rate.")
+    review = _clips_bin(mp, "To review")
+    made, bad = [], []
+    todo = [(c, v) for c in wanted for v in variants]
+    mp.SetCurrentFolder(review)
+    try:
+        for n, (c, v) in enumerate(todo, 1):
+            emit("progress", stage="timelines", pct=int(100 * (n - 1) / len(todo)))
+            segs = FE.plan_segments(v, c, tr["words"], cfps, tighten=args.get("tighten", True))
+            if not segs:
+                continue    # this variant doesn't exist for this clip (no setup / no order)
+            name = free_name(p, FE.clip_name(c["id"], c["start"], c.get("title") or c.get("hook") or "", v))
+            nt = mp.CreateEmptyTimeline(name)
+            if not nt:
+                bad.append(name)
+                continue
+            p.SetCurrentTimeline(nt)
+            cur = p.GetCurrentTimeline()
+            if not cur or cur.GetName() != name:
+                bad.append(name)
+                continue
+            infos = [{"mediaPoolItem": item, "startFrame": a, "endFrame": b} for a, b in segs]
+            added = mp.AppendToTimeline(infos)
+            if not added or len(added) < len(segs):
+                try:
+                    mp.DeleteTimelines([nt])
+                except Exception:
+                    pass
+                bad.append(name)
+                continue
+            dur = (nt.GetEndFrame() - nt.GetStartFrame()) / float(fps_of(nt) or 25)
+            made.append({"id": c["id"], "variant": v, "timeline": name, "dur": round(dur, 1), "status": "review",
+                         "tags": c.get("tags", []), "why": c.get("why", []), "start": c["start"], "end": c["end"]})
+    finally:
+        try:
+            mp.SetCurrentFolder(prev_folder)
+        except Exception:
+            pass
+        if orig:
+            try:
+                p.SetCurrentTimeline(orig)
+            except Exception:
+                pass
+    save()
+    old = _jload(os.path.join(EPI, key, "made.json"), [])
+    names = {m["timeline"] for m in made}
+    json.dump([m for m in old if m["timeline"] not in names] + made, open(os.path.join(EPI, key, "made.json"), "w"))
+    emit("clips_made", key=key, made=made, failed=bad, folder=CLIPS_BIN + " / To review")
+
+
+def cmd_clip_review(args):
+    """Keep / Skip / Fix: moves each timeline to its bin (nothing is deleted) and logs the choice so the ranking learns."""
+    key = args["key"]
+    items = args.get("items") or []
+    if not items:
+        fail("Nothing to review.")
+    p = project()
+    mp = p.GetMediaPool()
+    made = _jload(os.path.join(EPI, key, "made.json"), [])
+    ep = _jload(os.path.join(EPI, key, "episode.json"), {}) or {}
+    byid = {c["id"]: c for c in ep.get("clips", [])}
+    folders = {"keep": "Keep", "skip": "Skip", "fix": "Fix", "review": "To review"}
+    os.makedirs(os.path.dirname(REVIEWS), exist_ok=True)
+    moved, missed = [], []
+    for it in items:
+        st = it.get("status")
+        if st not in folders:
+            continue
+        t = timeline_by_name(p, it["timeline"])
+        mpi = t.GetMediaPoolItem() if t else None
+        if not mpi:
+            missed.append(it["timeline"])
+            continue
+        if not mp.MoveClips([mpi], _clips_bin(mp, folders[st])):
+            missed.append(it["timeline"])
+            continue
+        moved.append(it["timeline"])
+        for m in made:
+            if m["timeline"] == it["timeline"]:
+                m["status"] = st
+        c = byid.get(it.get("id")) or next((m for m in made if m["timeline"] == it["timeline"]), {})
+        with open(REVIEWS, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": int(time.time()), "key": key, "id": it.get("id"), "timeline": it["timeline"], "status": st,
+                                "reason": it.get("reason", ""), "tags": c.get("tags", []), "why": c.get("why", []),
+                                "start": c.get("start"), "end": c.get("end")}) + "\n")
+    json.dump(made, open(os.path.join(EPI, key, "made.json"), "w"))
+    save()
+    emit("reviewed", moved=moved, failed=missed)
+
+
+def cmd_clip_open(args):
+    p = project()
+    t = timeline_by_name(p, args.get("timeline", ""))
+    if not t:
+        fail("Can't find that timeline (it may have been renamed).")
+    p.SetCurrentTimeline(t)
+    emit("clip_opened", timeline=t.GetName())
+
+
+def cmd_proxy_check(args):
+    """Does the source clip have proxy media linked? Reports what Resolve says so a wrong guess is visible."""
+    p = project()
+    mp = p.GetMediaPool()
+    path = args.get("file") or source_from_timeline()
+    it = pool_item_for(mp, path)
+    mode = p.GetSetting("perfProxyMediaMode") if hasattr(p, "GetSetting") else None
+    if not it:
+        emit("proxy", ok=None, reason="not in the media pool", mode=mode, props={}, file=path)
+        return
+    props = {k: v for k, v in (it.GetClipProperty() or {}).items() if "proxy" in str(k).lower()}
+    has = any(str(v).strip() not in ("", "None", "0", "Offline", "False", "No") for k, v in props.items())
+    emit("proxy", ok=has, mode=mode, props=props, file=path)
+
+
 
 def cmd_textscan(args):
     """Find where the footage already has text, and suggest a caption height that avoids it. Uses the cached
@@ -1715,7 +2074,7 @@ def cmd_textscan(args):
     emit("textscan", key=key, **res)
 
 
-COMMANDS = {"textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"

@@ -13,7 +13,7 @@ await p.addInitScript(()=>{window.__calls=[];
    if(c==='build'){window.__built=a;return{type:'built',timeline:'T1 FLOW v1',captions:2,verified:2,hook_layers:0,problems:[]}}
    return{type:'error',msg:'x'}},
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
-await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(700);
+await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(700);await p.click('#tabClip');await p.waitForTimeout(100);
 const ok=(c,m)=>{if(!c){console.log('FAIL: '+m);process.exit(1)}};
 ok((await p.textContent('#plan')).includes('Build captioned timeline'),'button label');
 await p.click('#plan');await p.waitForTimeout(500);

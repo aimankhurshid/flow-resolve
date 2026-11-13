@@ -8,7 +8,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__confirms=[];window.__names
    if(c==='scratch'){if(!a.apply)return{type:'scratch',names:window.__names,moved:0};const n=window.__names.length;window.__names=[];return{type:'scratch',names:[],moved:n,folder:'FLOW scratch'}}
    return{type:'error',msg:'x'}},
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
-await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(600);
+await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(600);await p.click('#tabClip');await p.waitForTimeout(100);
 await p.click('#tidyGo');await p.waitForTimeout(600);
 console.log('calls:',await p.evaluate(()=>window.__calls.join(' ')));
 console.log('confirm shown:',await p.evaluate(()=>window.__confirms[0].split('\n')[0]));
