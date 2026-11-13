@@ -426,6 +426,17 @@ PILL_STYLE = "FLOW Title Pill"
 # an edited .setting until it restarts (seen live 2026-11-13). Keep in sync with scripts/make_titles.py.
 FLOW_Y = {"FLOW Viral White": 0.32, "FLOW Viral Yellow": 0.32, "FLOW Viral Red": 0.32, "FLOW Viral Green": 0.32,
           "FLOW Viral Glow": 0.36, "FLOW Viral Glow Red": 0.36, "FLOW Hook Big": 0.70, "FLOW Hook Glow": 0.70, PILL_STYLE: 0.865}
+def place_y(style, y):
+    """Where a FLOW style sits. y (0 bottom .. 1 top) moves the caption styles; glow sits a little higher; the hook
+    goes to the other half when the captions are in the upper part, so the two never meet."""
+    base = FLOW_Y[style]
+    if y is None or style == PILL_STYLE:
+        return base
+    if style.startswith("FLOW Hook"):
+        return 0.70 if y < 0.55 else 0.30
+    return round(min(0.8, y + (base - 0.32)), 3)
+
+
 NUM_RE = re.compile(r"(\$\s?\d|\d+\s?(k|m|x|%)\b|\b\d{2,}\b|\b(million|billion|thousand|hundred)\b)", re.I)
 STRONG_WORDS = set("""never always worst best craziest crazy insane wild biggest huge literally fake scam broke rich
 millionaire billionaire lost won fired quit hate love secret truth wrong impossible larp cap bro what why""".split())
@@ -500,6 +511,7 @@ def cmd_plan(params):
     if (params.get("pill") or "").strip():
         pill = {"text": params["pill"].strip(), "style": PILL_STYLE, "start": data["start"], "end": data.get("end") or caps[-1]["end"]}
     plan = {"key": key, "fps": data["fps"], "start": data["start"], "captions": caps, "hook": hook, "pill": pill, "look": look,
+            "y": clamp_y(params.get("y")), "scale": clamp_scale(params.get("scale")),
             "size": params.get("size", "medium"), "disable_old_titles": params.get("disable_old_titles", True)}
     json.dump(plan, open(os.path.join(CACHE, key, "plan.json"), "w"))
     emit("planned", **plan)
@@ -546,6 +558,33 @@ def split_lines(txt, maxc=14):
         if best is None or sc < best[0]:
             best = (sc, a + "\n" + b)
     return best[1] if best else txt
+
+
+def clamp_y(v):
+    """Caption height as 0 (bottom) to 1 (top). None = each style's own default. Kept out of the very top (pill) and bottom."""
+    try:
+        return None if v in (None, "") else round(min(0.78, max(0.14, float(v))), 3)
+    except (TypeError, ValueError):
+        return None
+
+
+def clamp_scale(v):
+    try:
+        return round(min(1.6, max(0.5, float(v))), 3) if v not in (None, "") else 1.0
+    except (TypeError, ValueError):
+        return 1.0
+
+
+# Poppins Black caps are not monospace: W and M are wide, I and J narrow. Widths relative to an average capital,
+# so a line of W's no longer runs off the frame while a line of I's isn't shrunk for nothing.
+_W = {"I": .55, "J": .8, "1": .65, "L": .9, "T": .95, "F": .93, "E": .95, "!": .55, "?": .85, ".": .45, ",": .45,
+      "'": .4, ":": .45, " ": .5, "W": 1.45, "M": 1.3, "Q": 1.1, "O": 1.1, "D": 1.08, "G": 1.08, "C": 1.02, "U": 1.04,
+      "N": 1.06, "H": 1.06, "A": 1.05, "B": 1.02, "R": 1.0, "S": 0.95, "$": 1.0, "%": 1.3, "&": 1.15}
+
+
+def width_units(line):
+    """Estimated width of one caption line in 'average capital' units (about len(line) for ordinary text)."""
+    return sum(_W.get(ch, 1.0) for ch in line.upper())
 
 
 SIZE_MUL = {"small": 0.85, "medium": 1.0, "bold": 1.2}
@@ -632,6 +671,7 @@ def _build(p, src, plan, temps):
         fail("The plan has no captions.")
     fps = plan["fps"]
     mul = SIZE_MUL.get(plan.get("size", "medium"), 1.0)
+    plan_scale = clamp_scale(plan.get("scale"))
     pill = plan.get("pill")
     styles = sorted(set(c["style"] for c in caps) | ({pill["style"]} if pill else set()))
     hook_meta = None
@@ -791,12 +831,14 @@ def _build(p, src, plan, temps):
             base_size[st] = float(x.GetInput("Size") or 0.12)
         txt = split_lines(c["text"])
         L = max(len(s) for s in txt.split("\n"))
+        if caps_style(st):
+            L = max(width_units(s) for s in txt.split("\n"))
         cap = CAP_FLOW if caps_style(st) else CAP
-        size = round(min(base_size[st] * mul, cap / max(L, 1)), 4)
+        size = round(min(base_size[st] * mul * plan_scale, cap / max(L, 1)), 4)
         x.SetInput("StyledText", txt)
         x.SetInput("Size", size)
         if st in FLOW_Y:
-            x.SetInput("Center", {1: 0.5, 2: FLOW_Y[st]})
+            x.SetInput("Center", {1: 0.5, 2: place_y(st, plan.get("y"))})
     for hi in hook_items:
         its = [i for i in nt.GetItemListInTrack("video", hi["track"]) or [] if i.GetStart() == hi["start"]]
         x = text_tool(its[0]) if its else None
@@ -1641,7 +1683,39 @@ def cmd_moments(args):
          moments=[{k: v for k, v in m.items() if k != "parts"} for m in found])
 
 
-COMMANDS = {"pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+def cmd_textscan(args):
+    """Find where the footage already has text, and suggest a caption height that avoids it. Uses the cached
+    live-preview video (made first if needed)."""
+    import flow_textscan
+    key = args.get("key")
+    p = project()
+    t = plan_timeline(p, key) if key else p.GetCurrentTimeline()
+    if not t:
+        fail("Can't find the timeline to scan.")
+    key = key or tl_key(p, t)
+    src = os.path.join(CACHE, key, "pv_src.mp4")
+    if not os.path.exists(src) or os.path.getsize(src) < 1000:
+        cmd_pvsource({"key": key})   # makes the video (its own event is superseded by ours below)
+    if not os.path.exists(src):
+        fail("No preview video to scan. Try Load preview first.")
+    w, h, n = 90, 160, 8
+    dur = (t.GetEndFrame() - t.GetStartFrame()) / float(fps_of(t) or 25)
+    if dur <= 0:
+        fail("The preview video looks empty.")
+    frames = []
+    for i in range(n):
+        ts = dur * (i + 0.5) / n
+        r = subprocess.run([FFMPEG, "-v", "error", "-ss", "%.3f" % ts, "-i", src, "-frames:v", "1", "-vf",
+                            "scale=%d:%d,format=gray" % (w, h), "-f", "rawvideo", "-"], capture_output=True)
+        if len(r.stdout) == w * h:
+            frames.append(r.stdout)
+    if len(frames) < 3:
+        fail("Couldn't read frames from the preview video.")
+    res = flow_textscan.analyze(frames, w, h, default=FLOW_Y["FLOW Viral White"])
+    emit("textscan", key=key, **res)
+
+
+COMMANDS = {"textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"

@@ -71,6 +71,12 @@ header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{displa
 #tbl td.tm{cursor:pointer}
 #tbl select.adv{display:none}
 body.adv #tbl select.adv{display:inline-block}
+
+#lpStage{touch-action:none;cursor:ns-resize}
+#lpSafe{position:absolute;inset:8% 14% 22% 4%;border:1.5px dashed rgba(120,200,255,.8);border-radius:6px;pointer-events:none}
+#lpBoxes div{position:absolute;left:3%;right:3%;border:1.5px solid rgba(255,70,70,.9);background:rgba(255,70,70,.14);border-radius:4px;pointer-events:none}
+#lpBoxes div::after{content:"already text here";position:absolute;right:4px;top:1px;font:10px sans-serif;color:#ff8a8a}
+#lpGuide{position:absolute;left:0;right:0;height:0;border-top:1px dashed rgba(255,255,255,.7);display:none;pointer-events:none}
 </style></head><body>
 <div id="toast"></div>
 <header><b>FLOW</b><button id="tabClip" class="on">Clip</button><button id="tabCamp">Campaigns</button><span id="st">Checking…</span><span style="flex:1"></span><button id="mkClip" class="pri">Make clip</button><button id="refresh">Refresh</button></header>
@@ -134,8 +140,13 @@ body.adv #tbl select.adv{display:inline-block}
 <div class="col" id="right">
 
   <div class="card" id="lpCard"><h3>Preview <span id="lpInfo">live: every edit shows here at once</span></h3>
-    <div id="lpStage"><video id="lpVid" playsinline preload="auto"></video><div id="lpPill"></div><div id="lpCap"></div>
+    <div id="lpStage"><video id="lpVid" playsinline preload="auto"></video><div id="lpPill"></div><div id="lpCap"></div><div id="lpSafe" style="display:none"></div><div id="lpBoxes"></div><div id="lpGuide"></div>
       <div id="lpEmpty">Press <b>Build captioned timeline</b> (or <b>Load preview</b>) to see the clip here.</div></div>
+    <div class="row" id="lpPlace"><span class="lbl">Place</span><div class="pills" id="lpPre"><button data-y="0.62">Upper</button><button data-y="0.45">Middle</button><button data-y="0.28">Lower</button><button data-y="auto">Auto</button></div>
+      <label class="hint" style="white-space:nowrap"><input type="checkbox" id="lpSafeOn"> Safe zone</label></div>
+    <div class="row"><span class="lbl">Size</span><input type="range" id="lpSize" min="50" max="160" value="100" style="flex:1"><span id="lpSizeV" class="hint" style="width:44px;text-align:right">100%</span>
+      <button id="lpReset" title="Back to the style's own position and size">Reset</button></div>
+    <div class="hint" id="lpHint">Drag on the preview to move the captions. It snaps to the middle.</div>
     <div class="row"><button id="lpPlay">▶</button><input type="range" id="lpSeek" min="0" max="1000" value="0" style="flex:1"><span id="lpTime" class="hint" style="width:62px;text-align:right">0.0 s</span></div>
     <div class="row"><button id="lpLoad">Load preview</button><span class="hint">Live = drawn by FLOW, instant. Real = rendered by Resolve, exact.</span></div>
     <details id="lpReal"><summary class="hint">Real render from Resolve</summary>
@@ -305,12 +316,12 @@ async function makePlan(){if(!await ensureAnalysis(true))return;
   const hook=prefs.hookOn==='on'&&prefs.hookPreset?{preset:prefs.hookPreset,mode:prefs.hookMode,timing:prefs.hookTiming,lines:prefs.hookMode==='neo'?prefs.hookLines:null}:null;
   const params={key:analysis.key,pacing:prefs.pacing,words:prefs.words,size:prefs.size,rulebook:prefs.rulebook,
     punch:$('punch').value.split(',').map(s=>s.trim()).filter(Boolean),hook,disable_old_titles:$('disOld').checked,
-    look:prefs.look||'viral',pill:$('pillOn').checked?$('pillText').value.trim():''};
+    look:prefs.look||'viral',y:(plan&&plan.key===analysis.key&&plan.y!=null)?plan.y:(((prefs.place||{})[analysis.key]||{}).y??null),scale:(((prefs.place||{})[analysis.key]||{}).scale)||1,pill:$('pillOn').checked?$('pillText').value.trim():''};
   if($('pillOn').checked&&!params.pill){const h=($('sHookText')&&$('sHookText').value||'').trim();if(h){params.pill=h;$('pillText').value=h}}
   punchSave();
-  const r=await runJob('plan',params);if(r&&r.type==='planned'){plan=r;renderPlan();$('build').disabled=false}else log('Plan failed.')}
+  const r=await runJob('plan',params);if(r&&r.type==='planned'){plan=r;restorePlace();renderPlan();$('build').disabled=false}else log('Plan failed.')}
 // one click: make the captions, then build straight away (the list stays below for fixes + Rebuild)
-async function planAndBuild(){$('plan').disabled=true;try{await makePlan();if(plan&&analysis&&plan.key===analysis.key)await build()}finally{$('plan').disabled=false}}
+async function planAndBuild(){$('plan').disabled=true;try{await makePlan();if(plan&&analysis&&plan.key===analysis.key&&!((prefs.place||{})[plan.key]))await autoPlace();if(plan&&analysis&&plan.key===analysis.key)await build()}finally{$('plan').disabled=false}}
 $('plan').onclick=planAndBuild;
 
 function fmt(f){return ((f-plan.start)/plan.fps).toFixed(1)}
@@ -319,16 +330,65 @@ const CYCLE=['FLOW Viral White','FLOW Viral Yellow','FLOW Viral Red'];
 let origCaps=[],pvInfo=null,lpRaf=0;
 function styleLook(n){n=n||'';const glow=/glow/i.test(n);let col='#fff';if(/yellow/i.test(n))col='#ffe600';else if(/red/i.test(n))col='#ff2d2d';else if(/green/i.test(n))col='#39ff14';
   return {col,glow,hook:/hook/i.test(n)}}
-function applyLook(el,n){const L=styleLook(n);el.style.color=L.col;
+// same numbers as the engine (FLOW_Y, place_y, width_units, CAP_FLOW), so the preview frames text the way Resolve will
+const FY={'FLOW Viral Glow':.36,'FLOW Viral Glow Red':.36,'FLOW Hook Big':.70,'FLOW Hook Glow':.70};
+const BASE_SIZE=n=>/glow/i.test(n)?.2:/hook/i.test(n)?.17:.24;
+const SIZE_MUL={small:.85,medium:1,bold:1.2};
+const WU={I:.55,J:.8,1:.65,L:.9,T:.95,F:.93,E:.95,'!':.55,'?':.85,'.':.45,',':.45,"'":.4,':':.45,' ':.5,W:1.45,M:1.3,Q:1.1,O:1.1,D:1.08,G:1.08,C:1.02,U:1.04,N:1.06,H:1.06,A:1.05,B:1.02,R:1,S:.95,$:1,'%':1.3,'&':1.15};
+const wUnits=l=>[...l.toUpperCase()].reduce((a,c)=>a+(WU[c]||1),0);
+function splitLines(t,maxc=14){if(t.length<=maxc||t.includes('\n'))return t;const w=t.split(/\s+/);let best=null;for(let i=1;i<w.length;i++){const a=w.slice(0,i).join(' '),b=w.slice(i).join(' '),sc=Math.max(a.length,b.length);if(!best||sc<best[0])best=[sc,a+'\n'+b]}return best?best[1]:t}
+function placeY(style,y){const base=style==='FLOW Title Pill'?.865:(FY[style]??.32);if(y==null||style==='FLOW Title Pill')return base;
+  if(/^FLOW Hook/.test(style))return y<.55?.70:.30;return Math.min(.8,y+(base-.32))}
+const cvs=document.createElement('canvas').getContext('2d');
+function fitFont(text,style,stageW){const caps=/^FLOW /.test(style),lines=splitLines(text).split('\n');
+  if(!caps)return {text:lines.join('\n'),px:stageW*.1};
+  const L=Math.max(...lines.map(wUnits)),mul=SIZE_MUL[plan&&plan.size||'medium']||1,sc=(plan&&plan.scale)||1;
+  const size=Math.min(BASE_SIZE(style)*mul*sc,3.3/Math.max(L,1));
+  const widest=lines.reduce((a,b)=>wUnits(b)>wUnits(a)?b:a,'');
+  cvs.font='900 100px Poppins,"Arial Black",sans-serif';const w100=Math.max(1,cvs.measureText(widest.toUpperCase()).width);
+  return {text:lines.join('\n'),px:100*(wUnits(widest)*size*.23*stageW)/w100}}
+function applyLook(el,n,px){const L=styleLook(n);el.style.color=L.col;
   el.style.textShadow=L.glow?('0 0 .12em '+L.col+',0 0 .3em '+L.col+',0 2px 4px rgba(0,0,0,.5)'):'0 0 0 #000,-.04em -.04em 0 #000,.04em -.04em 0 #000,-.04em .04em 0 #000,.04em .04em 0 #000,0 .07em .1em rgba(0,0,0,.6)';
-  el.style.fontSize=(L.hook?10:14)+'cqw'}
-function lpFrame(){if(!plan)return;const v=$('lpVid'),fps=plan.fps,f=(pvInfo?pvInfo.start:plan.start)+v.currentTime*fps;
+  el.style.fontSize=px+'px'}
+function lpFrame(){if(!plan)return;const v=$('lpVid'),fps=plan.fps,f=(pvInfo?pvInfo.start:plan.start)+v.currentTime*fps,stage=$('lpStage');
   const c=plan.captions.findIndex(x=>f>=x.start&&f<x.end),box=$('lpCap'),pill=$('lpPill');
-  if(c>=0){const x=plan.captions[c];if(box.dataset.i!==String(c)||box.textContent!==x.text){box.textContent=x.text;box.dataset.i=c;applyLook(box,x.style);const L=styleLook(x.style);box.style.top=(L.hook?30:68)+'%';box.classList.remove('pop');void box.offsetWidth;box.classList.add('pop')}else applyLook(box,x.style)}
-  else{box.textContent='';box.dataset.i=''}
-  if(plan.pill&&/\S/.test(plan.pill)){pill.style.top='13.5%';pill.style.fontSize='4.6cqw';if(!pill.firstChild||pill.textContent!==plan.pill)pill.innerHTML='<span></span>',pill.firstChild.textContent=plan.pill}else pill.innerHTML='';
+  if(c>=0){const x=plan.captions[c],fit=fitFont(x.text,x.style,stage.clientWidth);
+    const same=box.dataset.i===String(c)&&box.dataset.t===x.text&&box.dataset.s===x.style;
+    box.textContent=fit.text;applyLook(box,x.style,fit.px);box.style.top=(100*(1-placeY(x.style,plan.y)))+'%';
+    if(!same){box.dataset.i=c;box.dataset.t=x.text;box.dataset.s=x.style;box.classList.remove('pop');void box.offsetWidth;box.classList.add('pop')}}
+  else{box.textContent='';box.dataset.i='';box.dataset.t=''}
+  const pt=plan.pill&&(plan.pill.text||'');
+  if(pt&&/\S/.test(pt)){pill.style.top='13.5%';pill.style.fontSize=(stage.clientWidth*.046)+'px';if(pill.textContent!==pt){pill.innerHTML='<span></span>';pill.firstChild.textContent=pt}}else pill.innerHTML='';
   const d=Math.max(1,v.duration||1);$('lpSeek').value=Math.round(1000*v.currentTime/d);$('lpTime').textContent=v.currentTime.toFixed(1)+' s';
   document.querySelectorAll('#tbl tr').forEach((tr,i)=>tr.classList.toggle('now',i===c))}
+// ---- framing: drag on the preview, presets, size, safe zone, "already text here" boxes
+function setPlace(y,keep){if(!plan)return;plan.y=y==null?null:Math.min(.78,Math.max(.14,y));if(!keep)plan.autoY=false;
+  prefs.place=prefs.place||{};prefs.place[plan.key]={y:plan.y,scale:plan.scale||1};savePrefs();
+  document.querySelectorAll('#lpPre button').forEach(b=>b.classList.toggle('on',b.dataset.y!=='auto'&&plan.y!=null&&Math.abs(parseFloat(b.dataset.y)-plan.y)<.015));
+  if($('lpVid').paused)lpFrame();if(!keep)noteEdit()}
+function setScale(sc){if(!plan)return;plan.scale=sc;$('lpSizeV').textContent=Math.round(sc*100)+'%';$('lpSize').value=Math.round(sc*100);
+  prefs.place=prefs.place||{};prefs.place[plan.key]={y:plan.y==null?null:plan.y,scale:sc};savePrefs();lpFrame();noteEdit()}
+function noteEdit(){plan.framed=true;$('chgInfo').textContent='Placement or size changed. Press Rebuild to put it on the timeline.'}
+(()=>{const st=$('lpStage');let drag=false;
+  const at=e=>{const r=st.getBoundingClientRect();let y=1-(e.clientY-r.top)/r.height;if(Math.abs(y-.5)<.025)y=.5;
+    const g=$('lpGuide');g.style.display=y===.5?'block':'none';g.style.top='50%';return y};
+  st.addEventListener('pointerdown',e=>{if(!plan)return;drag=true;st.setPointerCapture(e.pointerId);setPlace(at(e))});
+  st.addEventListener('pointermove',e=>{if(drag)setPlace(at(e))});
+  const end=()=>{drag=false;$('lpGuide').style.display='none'};st.addEventListener('pointerup',end);st.addEventListener('pointercancel',end)})();
+$('lpSize').oninput=()=>setScale(parseInt($('lpSize').value)/100);
+$('lpSafeOn').onchange=()=>{$('lpSafe').style.display=$('lpSafeOn').checked?'block':'none'};
+$('lpReset').onclick=()=>{if(!plan)return;plan.y=null;plan.scale=1;setPlace(null);setScale(1);$('lpBoxes').innerHTML=''};
+function drawBoxes(text){const b=$('lpBoxes');b.innerHTML='';(text||[]).forEach(t=>{const d=document.createElement('div');d.style.top=(100*(1-t.hi))+'%';d.style.height=(100*(t.hi-t.lo))+'%';b.appendChild(d)})}
+async function autoPlace(){if(!plan)return;$('lpHint').textContent='Looking for text already in the footage…';
+  const r=await runJob('textscan',{key:plan.key});
+  if(r&&r.type==='textscan'){drawBoxes(r.text);
+    if(r.busy)$('lpHint').textContent='The footage has text almost everywhere. Drag the captions to the cleanest spot.';
+    else{setPlace(r.y,true);plan.autoY=true;$('lpHint').textContent=r.text.length?(r.moved?'Found text already in the footage (red). Moved the captions clear of it.':'Found text already in the footage (red). The captions are already clear of it.'):'No text found in the footage. Using the default spot.'}}
+  else $('lpHint').textContent='Could not scan the footage. Drag the captions where you want them.'}
+document.querySelectorAll('#lpPre button').forEach(b=>b.onclick=()=>{if(!plan)return;b.dataset.y==='auto'?autoPlace():setPlace(parseFloat(b.dataset.y))});
+function restorePlace(){if(!plan)return;const m=(prefs.place||{})[plan.key];if(m){plan.y=m.y;plan.scale=m.scale||1}else{plan.y=plan.y??null;plan.scale=plan.scale||1}
+  $('lpSizeV').textContent=Math.round(plan.scale*100)+'%';$('lpSize').value=Math.round(plan.scale*100);
+  document.querySelectorAll('#lpPre button').forEach(b=>b.classList.toggle('on',b.dataset.y!=='auto'&&plan.y!=null&&Math.abs(parseFloat(b.dataset.y)-plan.y)<.015))}
 function lpLoop(){lpFrame();lpRaf=0;const v=$('lpVid');if(!v.paused&&!v.ended)lpRaf=requestAnimationFrame(lpLoop)}
 $('lpVid').addEventListener('play',()=>{$('lpPlay').textContent='❚❚';if(!lpRaf)lpLoop()});
 $('lpVid').addEventListener('pause',()=>{$('lpPlay').textContent='▶';lpFrame()});

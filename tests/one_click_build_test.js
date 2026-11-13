@@ -9,6 +9,7 @@ await p.addInitScript(()=>{window.__calls=[];
    if(c==='plan'){window.__plan=a;return{type:'planned',key:a.key,fps:25,start:90000,look:a.look,pill:null,hook:null,size:'medium',
      captions:[{text:'100K DOLLARS',start:90000,end:90020,role:'Number',style:'FLOW Viral Red',words:[]},{text:'OKAY',start:90030,end:90050,role:'Normal',style:'FLOW Viral White',words:[]}]}}
    if(c==='pvsource')return{type:'pvsource',key:'k1',path:'/x/pv.mp4',cached:true,fps:25,start:90000,end:91000};
+   if(c==='textscan')return{type:'textscan',key:'k1',text:[{lo:.08,hi:.2,score:.3}],y:.45,moved:true,busy:false};
    if(c==='build'){window.__built=a;return{type:'built',timeline:'T1 FLOW v1',captions:2,verified:2,hook_layers:0,problems:[]}}
    return{type:'error',msg:'x'}},
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
@@ -35,4 +36,20 @@ ok(await p.$eval('#chgInfo',e=>/changed/.test(e.textContent)),'change counter sh
 ok(await p.$eval('#tbl tr:nth-child(2)',e=>e.classList.contains('chg')),'changed row marked');
 ok(await p.$eval('#lpStage',e=>e.offsetHeight>100),'preview stage visible');
 ok(await p.$eval('#exGo',e=>e.closest('.card').style.display==='none'),'export card hidden');
+// framing: auto-placed before the first build, boxes drawn, drag + size slider move things
+ok(await p.evaluate(()=>window.__calls.join(' ')).then(c=>/textscan.*build/.test(c)),'text scan runs before the first build');
+ok(await p.evaluate(()=>window.__built.y)===0.45||await p.evaluate(()=>Math.abs(window.__built.y-0.45)<1e-6),'build gets the auto-placed height');
+ok(await p.$$eval('#lpBoxes div',d=>d.length)===1,'existing-text box drawn');
+const bb=await p.$eval('#lpStage',e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}});
+await p.mouse.move(bb.x+bb.w/2,bb.y+bb.h*0.25);await p.mouse.down();await p.mouse.up();
+await p.click('#build');await p.waitForTimeout(300);
+const y2=await p.evaluate(()=>window.__built.y);
+ok(Math.abs(y2-0.75)<0.04||Math.abs(y2-0.78)<0.001,'dragging the preview sets the height, got '+y2);
+await p.mouse.move(bb.x+bb.w/2,bb.y+bb.h*0.5);await p.mouse.down();await p.mouse.up();
+await p.$eval('#lpSize',e=>{e.value=130;e.dispatchEvent(new Event('input'))});
+await p.click('#build');await p.waitForTimeout(300);
+ok(Math.abs(await p.evaluate(()=>window.__built.scale)-1.3)<1e-6,'size slider reaches the build');
+await p.click('#lpReset');await p.click('#build');await p.waitForTimeout(300);
+ok(await p.evaluate(()=>window.__built.y)===null&&await p.evaluate(()=>window.__built.scale)===1,'reset goes back to the style defaults');
+ok(!errs.length,errs.join('|'));
 console.log('one-click build ok');await b.close()})();
