@@ -60,6 +60,11 @@ let ra=await p.evaluate(()=>window.__args.clip_review);ok(ra.items[0].status==='
 ok((await p.textContent('#fdMkOut')).includes('Marked keep'),'Keep says what it did');
 await p.keyboard.press('2');await p.waitForTimeout(250);ra=await p.evaluate(()=>window.__args.clip_review);ok(ra.items[0].status==='skip','key 2 skips the selected one');
 ok((await p.textContent('#fdRevS')).includes('keep')&&await p.$$eval('.rev .k.on',r=>r.length)===1,'status shown');
+await p.click('.rev:nth-child(1) .k');await p.waitForTimeout(250);
+ra=await p.evaluate(()=>window.__args.clip_review);
+ok(ra.items[0].status==='review'&&await p.$$eval('.rev .k.on',r=>r.length)===0&&(await p.textContent('#fdMkOut')).includes('Un-selected'),'pressing Keep again un-selects it (back to To review)');
+await p.click('.rev:nth-child(1) .k');await p.waitForTimeout(250);
+ok((await p.evaluate(()=>window.__args.clip_review)).items[0].status==='keep'&&await p.$$eval('.rev .k.on',r=>r.length)===1,'and pressing it once more selects it again');
 await p.selectOption('#fdShape','4x5');await p.waitForTimeout(250);
 ok(await p.evaluate(()=>window.__shape.shape)==='4x5'&&await p.evaluate(()=>window.__shape.items.length)>=3&&(await p.textContent('#fdMkOut')).includes('Changed'),'changing Shape re-shapes every timeline in review');
 await p.click('#fdPost');await p.waitForTimeout(300);

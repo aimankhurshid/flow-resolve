@@ -123,6 +123,11 @@ with open(TOOLS + "/data/reference/notes/clip_reviews.jsonl", "a") as _f:
 rr = fe._read_reviews()
 t("newest verdict wins per timeline", [r["status"] for r in rr if r["timeline"] == names[0]] == ["skip"] and len(rr) == 2)
 t("repeated lines count once", len([r for r in rr if r["timeline"] == names[3]]) == 1)
+# un-selecting: back to To review, and it no longer counts as a verdict
+run(fe.cmd_clip_review, {"key": KEY, "items": [{"timeline": names[0], "id": "C01", "status": "review", "reason": "boring"}]})
+t("un-select moves it back to To review", P.mp.moves[-1][1] == "To review")
+t("un-selected clip is not a skip/fix/keep any more", [r["status"] for r in fe._read_reviews() if r["timeline"] == names[0]] == ["review"]
+  and __import__("flow_learn").threshold_from_reviews([r for r in fe._read_reviews() if r["timeline"] == names[0]], base=0.6) == 0.6)
 # proxy
 src.props["Proxy"] = "None"
 t("no proxy reported", run(fe.cmd_proxy_check, {"file": FILE})["ok"] is False)

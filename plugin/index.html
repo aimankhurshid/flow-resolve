@@ -910,9 +910,11 @@ function fdRev(){const all=fd.made;$('fdRevCard').style.display=all.length?'bloc
   $('fdRevS').textContent=(all.length-k-sk-fx)+' to review · '+k+' keep · '+sk+' skip · '+fx+' fix   (J/K move, 1 keep, 2 skip, 3 fix)'}
 async function fdReview(i,st){const m=fd.made[i];if(!m)return;
   if(!fd.ep){$('fdMkOut').textContent='Pick the video again (left side) first, then press '+st+'.';return}
-  if(fd.revBusy)return;fd.revBusy=true;$('fdMkOut').textContent='Moving to '+st+'…';
+  if(fd.revBusy)return;
+  const undo=m.status===st;if(undo)st='review';       // pressing the button that is already on un-selects it: back to To review
+  fd.revBusy=true;$('fdMkOut').textContent=undo?'Un-selecting…':'Moving to '+st+'…';
   try{const r=await runJob('clip_review',{key:m.key||fd.ep.key,items:[{timeline:m.timeline,id:m.id,status:st,reason:m.reason||''}]});
-    if(r&&r.type==='reviewed'&&r.moved.length){m.status=st;fd.cur=Math.min(fd.made.length-1,i+1);fdRev();$('fdMkOut').textContent='Marked '+st+': moved to FLOW clips / '+({keep:'Keep',skip:'Skip',fix:'Fix'}[st]||st)+'.'}
+    if(r&&r.type==='reviewed'&&r.moved.length){m.status=st;if(!undo)fd.cur=Math.min(fd.made.length-1,i+1);fdRev();$('fdMkOut').textContent=undo?'Un-selected: back in FLOW clips / To review.':'Marked '+st+': moved to FLOW clips / '+({keep:'Keep',skip:'Skip',fix:'Fix'}[st]||st)+'.'}
     else{const why=((r&&r.failed||[]).join(', '))||(r&&r.msg)||'unknown';log('Could not move it: '+why+' (was it renamed?)');$('fdMkOut').textContent='Could not move it: '+why}
   }finally{fd.revBusy=false}}
 document.addEventListener('keydown',e=>{if($('findView').style.display==='none'||/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||'')))return;const n=fd.made.length;if(!n)return;
