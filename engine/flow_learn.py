@@ -213,3 +213,49 @@ def suggest_cuts(words, clip, model, vtype="conversation", thr=0.6, protect=None
     while out and sum(b - a for a, b, _ in out) > max_frac * total:
         out.remove(min(out, key=lambda x: x[2]))
     return [[a, b] for a, b, _ in sorted(out)]
+
+
+def wilson(k, n, z=1.96):
+    """95% interval for a proportion k/n (small samples: the plain k/n is too confident)."""
+    if n <= 0:
+        return (0.0, 1.0)
+    p = k / float(n)
+    d = 1 + z * z / n
+    c = (p + z * z / (2.0 * n)) / d
+    h = z * math.sqrt(p * (1 - p) / n + z * z / (4.0 * n * n)) / d
+    return (round(max(0.0, c - h), 2), round(min(1.0, c + h), 2))
+
+
+def oof_scores(groups, epochs=150):
+    """Leave-one-video-out: groups = [[(features, label), ...] per video]. Returns [(probability, label)] where every
+    probability comes from a model that never saw that video."""
+    out = []
+    for gi, g in enumerate(groups):
+        rest = [x for gj, h in enumerate(groups) if gj != gi for x in h]
+        if not rest or not g:
+            continue
+        m = train(rest, epochs=epochs)
+        out += [(predict(m, f), y) for f, y in g]
+    return out
+
+
+def pick_threshold(oof, target=0.75, min_pos=8, default=0.6):
+    """Lowest threshold whose out-of-fold precision reaches `target` with at least `min_pos` predicted cuts: the most
+    cutting we can do while staying careful. Returns (threshold, info)."""
+    best = None
+    for k in range(30, 91, 5):
+        thr = k / 100.0
+        tp = sum(1 for p, y in oof if p >= thr and y)
+        fp = sum(1 for p, y in oof if p >= thr and not y)
+        npred = tp + fp
+        if npred < min_pos:
+            continue
+        if tp / float(npred) >= target:
+            best = (thr, tp, npred)
+            break
+    if best is None:
+        return default, {"auto": False, "n_oof": len(oof)}
+    thr, tp, npred = best
+    npos = sum(1 for _, y in oof if y)
+    return thr, {"auto": True, "precision": round(tp / float(npred), 2), "recall": round(tp / float(max(1, npos)), 2),
+                 "wilson": wilson(tp, npred), "predicted": npred, "n_oof": len(oof)}

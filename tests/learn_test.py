@@ -52,6 +52,22 @@ t("street interview is spotted", L.video_type(street, turns=0) == "street")
 t("a monologue is spotted", L.video_type(mono, turns=0) == "monologue")
 t("many speaker turns means street", L.video_type(mono, turns=40, duration=60) == "street")
 t("protect words come from the rules file", "mike" in L.protect_words("- Mike Majlak prominently featured") and "majlak" in L.protect_words("- Mike Majlak prominently featured"))
+lo, hi = L.wilson(17, 21)
+t("wilson interval is wider than the point estimate", lo < 17 / 21.0 < hi and hi - lo > 0.1)
+import random
+random.seed(1)
+def grp(n):
+    g = []
+    for _ in range(n):
+        y = 1 if random.random() < 0.35 else 0
+        g.append(({"bias": 1.0, "ack": float(y) if random.random() < 0.9 else float(1 - y), "len": random.random()}, y))
+    return g
+groups = [grp(30) for _ in range(5)]
+oof = L.oof_scores(groups)
+t("out-of-fold scores cover every sample", len(oof) == 150)
+thr, info = L.pick_threshold(oof, target=0.75)
+t("threshold is picked from out-of-fold precision", 0.3 <= thr <= 0.9 and (not info["auto"] or info["precision"] >= 0.75))
+t("too little data falls back to the default", L.pick_threshold(oof[:5])[0] == 0.6)
 if fails:
     print("FAIL", fails); sys.exit(1)
 print("learn ok")

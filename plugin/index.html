@@ -228,10 +228,10 @@ body.adv #tbl select.adv{display:inline-block}
     <div class="row"><label class="hint"><input type="checkbox" id="vReorder" checked> Reordered (from smart picks)</label></div>
     <div class="row"><label class="hint"><input type="checkbox" id="fdTight" checked> Cut the dead air</label>
       <label class="hint">Pace <select id="fdPace"><option value="relaxed">Relaxed</option><option value="normal" selected>Normal</option><option value="fast">Fast</option></select></label></div>
-    <div class="row"><label class="hint"><input type="checkbox" id="fdFade" checked> Audio fade at cuts</label>
-      <label class="hint"><input type="checkbox" id="fdPunch" checked> Punch-in on every other piece</label>
-      <label class="hint"><input type="checkbox" id="fdAuto" checked> Cut boring parts (FLOW learns this)</label></div>
-    <div class="row"><button id="fdTop">Tick top 10</button><button id="fdNone">Clear</button><button class="pri" id="fdMake" style="flex:1" disabled>Make timelines</button></div>
+    <div class="row"><label class="hint"><input type="checkbox" id="fdFade"> Audio fade at cuts</label>
+      <label class="hint"><input type="checkbox" id="fdPunch"> Punch-in on every other piece</label>
+      <label class="hint">Boring parts <select id="fdCutMode"><option value="suggest" selected>Suggest (red markers)</option><option value="cut">Cut them</option><option value="off">Leave alone</option></select></label></div>
+    <div class="row"><button id="fdTop">Tick top 10</button><button id="fdNone">Clear</button><button class="pri" id="fdMake" style="flex:1" disabled>Make timelines</button><button id="fdPost" title="Write the post text from the campaign's rules.md and check it against the brief">Post text + check</button></div>
     <div class="bar"><i id="fdMkBar"></i></div><div class="hint" id="fdMkOut">They go in the media pool bin FLOW clips / To review. Nothing is rendered.</div></div>
 </div>
 <div class="col" id="fdRight">
@@ -876,10 +876,17 @@ $('fdMake').onclick=async()=>{if(!fd.ep)return;document.querySelectorAll('#fdLis
   $('fdMake').disabled=true;$('fdMkBar').style.width='3%';$('fdMkOut').textContent='Making timelines…';let n=0,bad=[],folder='',warns=[],lrn=[];
   for(const key of Object.keys(byKey)){
     const clips=byKey[key].map(c=>({id:c.id,start:c.start,end:c.end,title:c.title||'',hook:c.hook||'',tags:c.tags||[],why:c.why||[],order:c.order||null,cuts:c.cuts||null,setup:fdSetup(c)||null}));
-    const r=await runJob('clips_make',{key,clips,variants,tighten:$('fdTight').checked,pace:$('fdPace').value,fade:$('fdFade').checked,punch:$('fdPunch').checked,auto_cuts:$('fdAuto').checked,shape:$('fdShape').value||undefined,fit:$('fdFit').value||undefined});
+    const r=await runJob('clips_make',{key,clips,variants,tighten:$('fdTight').checked,pace:$('fdPace').value,fade:$('fdFade').checked,punch:$('fdPunch').checked,cut_mode:$('fdCutMode').value,shape:$('fdShape').value||undefined,fit:$('fdFit').value||undefined});
     if(r&&r.type==='clips_made'){const mm=r.made.map(m=>({...m,key}));fd.made=[...fd.made.filter(m=>!mm.some(x=>x.timeline===m.timeline)),...mm];if(r.learn)lrn.push(r.learn);n+=r.made.length;bad=bad.concat(r.failed);folder=r.folder;(r.warn||[]).forEach(w=>{if(!warns.includes(w))warns.push(w)})}else bad.push(key)}
   $('fdMake').disabled=false;$('fdMkBar').style.width='100%';
-  $('fdMkOut').textContent='Made '+n+' timelines in '+(folder||'FLOW clips / To review')+(bad.length?(' · '+bad.length+' failed: '+bad.join(', ')):'')+'.'+(warns.length?(' '+warns.join(' ')):'')+(lrn.length?(' Video type: '+lrn.map(l=>l.type).join(', ')+'. Learned cuts from '+(lrn[0].n||0)+' sentences'+(lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)?(', cut parts in '+lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)+' clips.'):', nothing to cut.')):'');fdRev()};
+  $('fdMkOut').textContent='Made '+n+' timelines in '+(folder||'FLOW clips / To review')+(bad.length?(' · '+bad.length+' failed: '+bad.join(', ')):'')+'.'+(warns.length?(' '+warns.join(' ')):'')+(lrn.length?(' Video type: '+lrn.map(l=>l.type).join(', ')+'. Cut model trained on '+(lrn[0].n||0)+' sentences'+(lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)?((lrn[0].mode==='cut'?', cut applied in ':', red Cut? markers in ')+lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)+' clips.'):', nothing to cut.')):'');fdRev()};
+// post text + pre-flight from the campaign's rules.md (nothing campaign-specific lives in FLOW)
+$('fdPost').onclick=async()=>{const items=fd.made.map(m=>({key:m.key||(fd.ep&&fd.ep.key),id:m.id,timeline:m.timeline,dur:m.dur}));
+  if(!items.length){$('fdMkOut').textContent='Make some timelines first.';return}
+  $('fdMkOut').textContent='Writing post texts…';const r=await runJob('clips_post',{items});
+  if(r&&r.type==='clips_posted'){const note=r.results.find(x=>x.note);const bl=[],wn=new Set();
+    r.results.forEach(x=>x.issues.forEach(i=>{if(i.tier==='block')bl.push(x.timeline.slice(0,40)+': '+i.msg);else wn.add(i.msg)}));
+    $('fdMkOut').textContent=(note&&!r.wrote?note.note:('Wrote '+r.wrote+' post text file(s) in the Posts folder'+(r.campaign?(' of '+r.campaign):'')+'. '+(bl.length?('Would be rejected: '+bl.slice(0,4).join(' | ')+(bl.length>4?' (+'+(bl.length-4)+' more)':'')):'No blocking problems.')+(wn.size?(' Heads-up: '+[...wn].join(' | ')):'')))}};
 // changing Shape / Picture re-shapes every timeline already in the review list, in place
 async function fdReshape(){const names=fd.made.map(m=>m.timeline);if(!names.length)return;
   const shape=$('fdShape').value,fit=$('fdFit').value;$('fdMkOut').textContent='Changing '+names.length+' timelines…';

@@ -18,7 +18,7 @@ def silent_intervals(stderr_text, t0, fps):
     return out
 
 
-def plan(words, fps, lo, hi, thr=0.35, pad=0.10, tail=0.30, silent=None, protect=None, protect_s=0.6, minseg=4, head=None, at=None):
+def plan(words, fps, lo, hi, thr=0.35, pad=0.10, tail=0.30, silent=None, protect=None, protect_s=0.6, minseg=4, head=None, at=None, keep_spans=None, beat_gap=None, beat=0.7):
     """Return dict(keep=[[a,b],...], cuts=[[a,b],...], removed_frames). Frames are record frames.
     thr: only gaps at least this long are candidates. pad: speech kept on each side of a cut.
     silent: intervals where the audio is really quiet; a cut only happens inside them (keeps laughs, reactions).
@@ -35,20 +35,35 @@ def plan(words, fps, lo, hi, thr=0.35, pad=0.10, tail=0.30, silent=None, protect
             continue
         if at is not None and ga not in at:
             continue    # only cut where a sentence ends, never in the middle of one
-        c0, c1 = ga + pad_f, gb - pad_f
+        pf = pad_f
+        if beat_gap is not None and gb - ga >= int(round(beat_gap * fps)):
+            pf = max(pad_f, int(round(beat * fps / 2.0)))    # a long pause is a beat: shorten it, never remove it
+        c0, c1 = ga + pf, gb - pf
         if protect is not None and ga <= protect <= gb + 1:
             c1 = min(c1, gb - int(round(protect_s * fps)))
         if c1 - c0 < 3:
             continue
         if silent is not None:
-            parts = []
+            cand = []
             for s0, s1 in silent:
                 a, b = max(c0, s0), min(c1, s1)
                 if b - a >= 3:
-                    parts.append([a, b])
-            cuts += parts
+                    cand.append([a, b])
         else:
-            cuts.append([c0, c1])
+            cand = [[c0, c1]]
+        for k0, k1 in (keep_spans or []):
+            # never cut into a laugh / reaction: take its span out of this cut
+            nxt_ = []
+            for x0, x1 in cand:
+                if k1 <= x0 or k0 >= x1:
+                    nxt_.append([x0, x1])
+                    continue
+                if k0 > x0:
+                    nxt_.append([x0, k0])
+                if k1 < x1:
+                    nxt_.append([k1, x1])
+            cand = nxt_
+        cuts += [x for x in cand if x[1] - x[0] >= 3]
     start = max(lo, ws[0][1] - head_f)
     end = min(hi, ws[-1][2] + tail_f)
     keep, cur = [], start

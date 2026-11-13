@@ -42,4 +42,6 @@ for key, (name, words, vt, clips) in data.items():
     tp += a; fp += b; fn += c_
     print("%-26s type=%-12s hit %d  extra %d  missed %d" % (name[:26], vt, a, b, c_))
 pr = tp / float(max(1, tp + fp)); rc = tp / float(max(1, tp + fn))
+lo, hi = FL.wilson(tp, tp + fp)
+print("precision 95%% interval %.2f-%.2f" % (lo, hi))
 print("TOTAL  precision %.2f  recall %.2f  (hit %d, extra %d, missed %d)" % (pr, rc, tp, fp, fn))

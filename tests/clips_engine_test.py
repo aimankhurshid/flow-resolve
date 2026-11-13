@@ -39,6 +39,7 @@ class TL:
     def GetSetting(s, k): return "25"
     def SetSetting(s, k, v): s.set = getattr(s, 'set', {}); s.set[k] = v; return True
     def GetTrackCount(s, k): return 1
+    def AddMarker(s, f, c, n, note, d, cd): s.markers = getattr(s, "markers", []) + [(f, c, n, d, cd)]; return True
     def GetItemListInTrack(s, k, i): return list(getattr(s, "aitems", [])) if k == "audio" else []
 class MP:
     def __init__(s, src): s.root = Folder("Master"); s.root.clips = [src] if src else []; s.cur = s.root; s.appended = []; s.deleted = []; s.moves = []; s.refuse = False; s.p = None
@@ -125,10 +126,28 @@ sp = run(fe.cmd_clips_shape, {"items": [{"timeline": names[1]}, {"timeline": "no
 pu = run(fe.cmd_clips_make, {"key": KEY, "clips": clips, "variants": ["reorder"], "fade": True, "punch": True})
 vt = [x for x in P.tls if x.n == pu["made"][0]["timeline"]][0] if pu.get("made") else None
 t("punch-in zooms every other piece only", vt is not None and len(vt.vitems) > 1 and "ZoomX" not in vt.vitems[0].props and vt.vitems[1].props.get("ZoomX") == 1.1)
-t("audio fades: first fades out only, last fades in only", vt is not None and vt.aitems[0].fades == {"FadeIn": 0, "FadeOut": 3} and vt.aitems[-1].fades == {"FadeIn": 3, "FadeOut": 0})
-hc = [dict(clips[0], cuts=[[11.0, 12.0]])]
-hr = run(fe.cmd_clips_make, {"key": KEY, "clips": hc, "variants": ["spoken"], "auto_cuts": True})
-t("hand-chosen cuts are kept and reported", hr["learn"]["cuts"] == {"C01": [[11.0, 12.0]]} and hr["made"][0]["cuts"] == [[11.0, 12.0]] and hr["made"][0]["auto"] is False and "type" in hr["learn"])
+t("audio fades: first fades out only, last fades in only", vt is not None and vt.aitems[0].fades == {"FadeIn": 0, "FadeOut": 1} and vt.aitems[-1].fades == {"FadeIn": 1, "FadeOut": 0})
+hc = [dict(clips[0], cuts=[[14.0, 14.6]])]
+hr = run(fe.cmd_clips_make, {"key": KEY, "clips": hc, "variants": ["spoken"], "cut_mode": "cut"})
+t("hand-chosen cuts are kept and reported", hr["learn"]["cuts"] == {"C01": [[14.0, 14.6]]} and hr["made"][0]["cuts"] == [[14.0, 14.6]] and hr["made"][0]["auto"] is False and "type" in hr["learn"])
+sg = run(fe.cmd_clips_make, {"key": KEY, "clips": hc, "variants": ["spoken"]})
+sg_tl = [x for x in P.tls if x.n == sg["made"][0]["timeline"]][0]
+nocut = run(fe.cmd_clips_make, {"key": KEY, "clips": [dict(clips[0])], "variants": ["spoken"], "cut_mode": "off"})
+t("suggest is the default: cuts are not applied, they become Red 'Cut?' markers", sg["made"][0]["mode"] == "suggest" and sg["made"][0]["applied"] is False and any(m[2] == "Cut?" and m[1] == "Red" for m in getattr(sg_tl, "markers", [])))
+t("suggest keeps the footage whole (same pieces as with no cuts)", [(i["startFrame"], i["endFrame"]) for i in P.mp.appended[-2]] == [(i["startFrame"], i["endFrame"]) for i in P.mp.appended[-1]])
+t("off adds no markers", nocut["made"][0]["mode"] == "off" and not getattr([x for x in P.tls if x.n == nocut["made"][0]["timeline"]][0], "markers", []))
+t("pace, fades and punch-in are off unless asked for", all(not x.props and x.fades is None for x in sg_tl.vitems + sg_tl.aitems))
+_camp = tempfile.mkdtemp()
+_old = (fe._campaign_rules, fe._campaign_dir)
+fe._campaign_rules = lambda p: ("Acme", "hashtags: #acme\ndescription: Acme does it.\nduration: 3-60\n- be fun")
+fe._campaign_dir = lambda p: (_camp, "Acme")
+po = run(fe.cmd_clips_post, {"items": [{"key": KEY, "id": "C01", "timeline": "ep 0m10 - x - Spoken", "dur": 30}, {"key": KEY, "id": "C02", "timeline": "ep 0m30 - y - Spoken", "dur": 1.5}]})
+t("post text is written to the campaign's Posts folder", po["wrote"] == 2 and os.path.exists(os.path.join(_camp, "Posts", "ep 0m10 - x - Spoken.txt")) and "#acme" in open(po["results"][0]["file"]).read())
+t("a too-short clip is flagged as blocking", not [i for i in po["results"][0]["issues"] if i["tier"] == "block"] and any("Too short" in i["msg"] for i in po["results"][1]["issues"]))
+fe._campaign_rules = lambda p: ("Acme", "- be fun")
+po2 = run(fe.cmd_clips_post, {"items": [{"key": KEY, "id": "C01", "timeline": "z", "dur": 30}]})
+t("prose-only rules write nothing and say what to add", po2["wrote"] == 0 and "hashtags:" in po2["results"][0]["note"])
+fe._campaign_rules, fe._campaign_dir = _old
 t("existing timelines can be re-shaped in place", sp["done"] == [names[1]] and sp["failed"] == ["nope"] and [x for x in P.tls if x.n == names[1]][0].set["timelineResolutionWidth"] == "1080" and [x for x in P.tls if x.n == names[1]][0].set["timelineResolutionHeight"] == "1080")
 dl = run(fe.cmd_clip_delete, {"items": [{"timeline": names[0]}, {"timeline": "nope"}]})
 t("delete removes the timeline and the made.json entry", dl["deleted"] == [names[0]] and dl["failed"] == ["nope"] and names[0] not in [x.n for x in P.tls] and names[0] not in [m["timeline"] for m in json.load(open(TOOLS + "/episodes/%s/made.json" % KEY))])

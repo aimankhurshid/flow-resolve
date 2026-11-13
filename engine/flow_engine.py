@@ -1956,7 +1956,8 @@ def _cut_model():
     """Retrain FLOW's cut model from everything it has seen so far: the cuts chosen in every smart.json (clips with no
     cuts count as 'nothing boring here'), cuts on clips marked Keep, and the reasons typed on Skip / Fix. Saved to disk."""
     import flow_learn as FL
-    samples, seen = [], {"smart": 0, "keep": 0}
+    import flow_episode as FE
+    samples, seen, groups = [], {"smart": 0, "keep": 0}, []
     for ed in sorted(glob.glob(os.path.join(EPI, "*"))):
         key = os.path.basename(ed)
         sm = _jload(os.path.join(ed, "smart.json"), {})
@@ -1967,6 +1968,8 @@ def _cut_model():
         words = tr["words"]
         vt = FL.video_type(words, (ep.get("stats") or {}).get("speaker_turns", 0), ep.get("duration"))
         prot = FL.protect_words(_campaign_rules(ep.get("file"))[1])
+        words = FE.ensure_punct(words)
+        grp = []
         for c in sm.get("clips", []):
             try:
                 got = FL.samples_from_clip(words, c, vt, c.get("cuts") or [], prot)
@@ -1974,17 +1977,29 @@ def _cut_model():
                 continue
             if len(got) >= 3:
                 samples += got
+                grp += got
                 seen["smart"] += 1
         for m in _jload(os.path.join(ed, "made.json"), []):
-            if m.get("status") == "keep" and m.get("auto") and m.get("cuts") is not None:
+            if m.get("status") == "keep" and m.get("auto") and m.get("applied") and m.get("cuts") is not None:
                 try:
                     got = FL.samples_from_clip(words, m, vt, m["cuts"], prot)
                 except (KeyError, TypeError, ValueError):
                     continue
                 samples += got
+                grp += got
                 seen["keep"] += 1
+        if grp:
+            groups.append(grp)
     model = FL.train(samples)
-    model["thr"] = FL.threshold_from_reviews(_read_reviews())
+    # the operating point comes from out-of-fold scores (every video scored by a model that never saw it); only redone
+    # when the amount of training data changed
+    old = _jload(MODEL, {})
+    if old.get("n") == model["n"] and "thr_auto" in old:
+        model["thr_auto"], model["oof"] = old["thr_auto"], old.get("oof", {})
+    else:
+        thr_auto, info = FL.pick_threshold(FL.oof_scores(groups)) if len(groups) >= 3 else (0.6, {"auto": False})
+        model["thr_auto"], model["oof"] = thr_auto, info
+    model["thr"] = FL.threshold_from_reviews(_read_reviews(), base=model["thr_auto"])
     model["seen"] = seen
     model["at"] = int(time.time())
     try:
@@ -1996,20 +2011,60 @@ def _cut_model():
 
 
 PUNCH = 1.10     # zoom on every other piece, so a jump cut reads as a deliberate cut
-FADE_FRAMES = 3  # audio fade on each side of a cut
+FADE_FRAMES = 1  # Resolve fades are whole frames (about 35 ms): enough to stop a click, short enough not to eat speech
 
 
-def _punch_in(items, zoom=PUNCH):
-    """Pieces 2, 4, 6... get a slight zoom. Only Zoom changes: no grade, no position."""
+def _punch_flags(segs, cfps, scenes):
+    """Which pieces get the zoom: alternate on every real jump cut (same shot, stretch removed), start again from
+    'no zoom' wherever a scene change falls in the removed stretch, because that cut already changes the picture."""
+    flags, state = [False], False
+    for i in range(1, len(segs)):
+        a, b = segs[i - 1][1] / cfps, segs[i][0] / cfps
+        if any(a - 0.1 <= x <= b + 0.1 for x in (scenes or [])):
+            state = False
+        else:
+            state = not state
+        flags.append(state)
+    return flags
+
+
+def _punch_in(items, flags, zoom=PUNCH):
+    """Pieces flagged get a slight zoom. Only Zoom changes: no grade, no position."""
     ok = False
-    for i, it in enumerate(items):
-        if i % 2 == 0:
+    for it, f in zip(items, flags):
+        if not f:
             continue
         try:
             ok = bool(it.SetProperty("ZoomX", zoom) and it.SetProperty("ZoomY", zoom)) or ok
         except Exception:
             pass
     return ok
+
+
+def _suggest_markers(tl, segs, cuts, fillers, cfps):
+    """Write FLOW's proposals on the timeline as markers (nothing is cut): red 'Cut?' over a boring stretch that is still
+    in, yellow 'Filler' over an um / uh. Marker position = frames from the timeline start. Returns how many were added."""
+    tf = float(fps_of(tl) or cfps)
+    todo, pos = [], 0
+    for a, b in segs:
+        for kind, spans in (("cut", cuts), ("filler", fillers)):
+            for x, y in spans:
+                lo, hi = max(a, int(round(x * cfps))), min(b, int(round(y * cfps)))
+                if hi - lo >= 2:
+                    todo.append((kind, int(round((pos + lo - a) / cfps * tf)), max(1, int(round((hi - lo) / cfps * tf)))))
+        pos += b - a
+    n = 0
+    for kind, off, dur in todo:
+        name, color, note = (("Cut?", "Red", "FLOW suggests removing this stretch (boring)") if kind == "cut"
+                             else ("Filler", "Yellow", "um / uh: FLOW suggests removing it"))
+        try:
+            ok = bool(tl.AddMarker(off, color, name, note, dur, "flow:" + kind))
+            if not ok:
+                ok = bool(tl.AddMarker(tl.GetStartFrame() + off, color, name, note, dur, "flow:" + kind))
+            n += ok
+        except Exception:
+            pass
+    return n
 
 
 def _fade_audio(tl, n, frames=FADE_FRAMES):
@@ -2066,20 +2121,27 @@ def cmd_clips_make(args):
     learn = {"type": FL.video_type(tr["words"], (ep.get("stats") or {}).get("speaker_turns", 0), ep.get("duration")),
              "cuts": {}, "n": 0, "thr": None}
     model = None
-    if args.get("auto_cuts", True):
+    mode = args.get("cut_mode") or ("suggest" if args.get("auto_cuts", True) else "off")
+    if mode not in ("off", "suggest", "cut"):
+        mode = "suggest"
+    learn["mode"] = mode
+    if mode != "off":
         try:
             model = _cut_model()
             learn["n"], learn["thr"] = model.get("n", 0), model.get("thr")
         except Exception as e:
             log("Learned cuts skipped: %s" % e)
     prot = FL.protect_words(_campaign_rules(ep.get("file"))[1])
+    words = FE.ensure_punct(tr["words"])
+    laughs = [(l["start"], l["end"]) for l in (ep.get("laughs") or []) if "start" in l and "end" in l]
+    scenes = _jload(os.path.join(CACHE, key, "scenes.json"), [])
     auto_ids = set()
     for c in wanted:
         hand = c.get("cuts") or (smart_by.get(c["id"]) or {}).get("cuts")
         if hand:
             c["cuts"] = hand
         elif model:
-            c["cuts"] = FL.suggest_cuts(tr["words"], c, model, learn["type"], model.get("thr", 0.6), prot)
+            c["cuts"] = FL.suggest_cuts(words, c, model, learn["type"], model.get("thr", 0.6), prot)
             auto_ids.add(c["id"])
         if c.get("cuts"):
             learn["cuts"][c["id"]] = c["cuts"]
@@ -2088,7 +2150,8 @@ def cmd_clips_make(args):
     try:
         for n, (c, v) in enumerate(todo, 1):
             emit("progress", stage="timelines", pct=int(100 * (n - 1) / len(todo)))
-            segs = FE.plan_segments(v, c, tr["words"], cfps, tighten=args.get("tighten", True), pace=args.get("pace"))
+            cc = c if mode == "cut" else {k: x for k, x in c.items() if k != "cuts"}   # suggest / off: footage stays whole
+            segs = FE.plan_segments(v, cc, words, cfps, tighten=args.get("tighten", True), pace=args.get("pace"), laughs=laughs)
             if not segs:
                 continue    # this variant doesn't exist for this clip (no setup / no order)
             name = free_name(p, FE.clip_name(c["id"], c["start"], c.get("title") or c.get("hook") or "", v, os.path.basename(ep.get("file", ""))))
@@ -2114,14 +2177,22 @@ def cmd_clips_make(args):
                 continue
             if fitmode in ("fill", "fit") and not _set_fit(added, fitmode):
                 warn.add("Resolve wouldn't set Fill/Fit. Set it in Timeline > Settings > Image Scaling.")
-            if args.get("punch", True) and len(added) > 1 and not _punch_in(added):
+            if args.get("punch", False) and len(added) > 1 and not _punch_in(added, _punch_flags(segs, cfps, scenes)):
                 warn.add("Resolve wouldn't set the punch-in zoom.")
-            if args.get("fade", True) and len(added) > 1 and not _fade_audio(cur, len(added)):
+            if args.get("fade", False) and len(added) > 1 and not _fade_audio(cur, len(added)):
                 warn.add("Resolve wouldn't set the audio fades.")
+            nmark = 0
+            if mode != "off":
+                a_, b_ = float(c["start"]), float(c["end"])
+                nmark = _suggest_markers(cur, segs, (c.get("cuts") or []) if mode == "suggest" else [],
+                                         FE.filler_spans(words, a_, b_), cfps)
+                if (c.get("cuts") or FE.filler_spans(words, a_, b_)) and not nmark and mode == "suggest":
+                    warn.add("Resolve wouldn't add the suggestion markers.")
             dur = (nt.GetEndFrame() - nt.GetStartFrame()) / float(fps_of(nt) or 25)
             made.append({"id": c["id"], "variant": v, "timeline": name, "dur": round(dur, 1), "status": "review",
                          "tags": c.get("tags", []), "why": c.get("why", []), "start": c["start"], "end": c["end"],
-                         "cuts": c.get("cuts") or [], "auto": c["id"] in auto_ids})
+                         "cuts": c.get("cuts") or [], "auto": c["id"] in auto_ids, "mode": mode,
+                         "applied": mode == "cut" and bool(c.get("cuts")), "markers": nmark})
     finally:
         try:
             mp.SetCurrentFolder(prev_folder)
@@ -2177,6 +2248,40 @@ def cmd_clip_review(args):
     json.dump(made, open(os.path.join(EPI, key, "made.json"), "w"))
     save()
     emit("reviewed", moved=moved, failed=missed)
+
+
+def cmd_clips_post(args):
+    """Post text + pre-flight for the clips in the review list. Reads the campaign's rules.md (hashtags, mentions,
+    description, disclosure, duration window: see flow_rules.py), writes <campaign>/Posts/<timeline>.txt and reports what a
+    brief would reject. Nothing here is specific to any campaign."""
+    import flow_rules as FR
+    items = args.get("items") or []
+    if not items:
+        fail("Nothing in the review list yet.")
+    res, wrote = [], 0
+    for it in items:
+        ep = _jload(os.path.join(EPI, it.get("key", ""), "episode.json"), {}) or {}
+        d, name = _campaign_dir(ep.get("file"))
+        rules = FR.parse(_campaign_rules(ep.get("file"))[1])
+        if not rules["structured"]:
+            res.append({"timeline": it["timeline"], "file": None, "issues": [], "text": "",
+                        "note": "No checkable rules in rules.md yet (add lines like hashtags: #tag, description: ..., duration: 15-60)."})
+            continue
+        text = FR.post_text(rules, it.get("title", ""))
+        issues = FR.preflight(rules, text, it.get("dur"))
+        folder = os.path.join(d, "Posts") if d else os.path.join(TOOLS, "data", "posts", it.get("key", "x"))
+        safe = re.sub(r"[^\w .&'()-]", "", it["timeline"]).strip()[:120] or "clip"
+        fn = None
+        try:
+            os.makedirs(folder, exist_ok=True)
+            fn = os.path.join(folder, safe + ".txt")
+            open(fn, "w", encoding="utf-8").write(text + "\n")
+            wrote += 1
+        except OSError:
+            fn = None
+        res.append({"timeline": it["timeline"], "file": fn, "issues": issues, "text": text})
+    emit("clips_posted", results=res, wrote=wrote, campaign=_campaign_dir(
+        (_jload(os.path.join(EPI, items[0].get("key", ""), "episode.json"), {}) or {}).get("file"))[1])
 
 
 def cmd_clip_open(args):
@@ -2310,7 +2415,7 @@ def cmd_textscan(args):
     emit("textscan", key=key, **res)
 
 
-COMMANDS = {"episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
