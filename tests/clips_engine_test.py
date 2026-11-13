@@ -74,7 +74,7 @@ P = Proj(src); fe.project = lambda: P
 r = run(fe.cmd_clips_make, {"key": KEY, "clips": clips, "variants": ["spoken", "context", "reorder"]})
 names = [m["timeline"] for m in r["made"]]
 t("clip 1 gets spoken, context and reorder; clip 2 only spoken", [(m["id"], m["variant"]) for m in r["made"]] == [("C01", "spoken"), ("C01", "context"), ("C01", "reorder"), ("C02", "spoken")])
-t("names carry id, time and variant", names[0].startswith("C01 0m10") and names[0].endswith("(A)") and names[1].endswith("(B)"))
+t("names carry video, time and which version", names[0].startswith("ep 0m10") and names[0].endswith("Spoken") and names[1].endswith("With context"))
 t("timelines made inside FLOW clips / To review", all(f == "To review" for _, f in P.created_in))
 top = [f for f in P.mp.root.subs if f.n == "FLOW clips"]
 t("the bin tree exists", top and [f.n for f in top[0].subs] == ["To review"])
@@ -114,4 +114,7 @@ json.dump({"clips": [{"start": 30, "end": 37, "title": "Big reveal", "why": "pay
 ep = run(fe.cmd_episode_load, {"key": KEY})
 t("smart picks come first and are marked", ep["clips"][0].get("smart") and ep["clips"][0]["title"] == "Big reveal" and ep["smart"] == 1)
 t("a broken smart entry is skipped", len(ep["clips"]) == 3)
+dl = run(fe.cmd_clip_delete, {"items": [{"timeline": names[0]}, {"timeline": "nope"}]})
+t("delete removes the timeline and the made.json entry", dl["deleted"] == [names[0]] and dl["failed"] == ["nope"] and names[0] not in [x.n for x in P.tls] and names[0] not in [m["timeline"] for m in json.load(open(TOOLS + "/episodes/%s/made.json" % KEY))])
+t("deleting never touches the user's own timeline", "My edit" in [x.n for x in P.tls])
 print("clips engine ok" if not fails else "FAIL " + ", ".join(fails)); sys.exit(1 if fails else 0)

@@ -49,3 +49,6 @@ Cuts: head 0.30 s, tail 0.45 s of room, never more than half the gap to the neig
 ## Cuts land on sentences (2026-11-14)
 - Bug fixed: whisper.cpp with `--vad` gives segment times on the real clock but word (token) times on the silence-removed clock, so words drifted earlier through the video (1-5 s in the 70 s clips). Every word-based cut was misplaced. `flow_signals.unshift_vad` puts tokens back using their segment's times; used by `wcpp_words` and the signals step. Already-cached transcripts are repaired with `scripts/fix_cached_times.py` (no re-transcribing).
 - Clip edges snap to whole sentences (`flow_episode.snap`, reach 4 s) and dead-air trimming only cuts where a sentence ends (`flow_tighten.plan(at=...)`); a pause in the middle of a sentence is kept. No punctuation in a transcript: falls back to cutting any dead air.
+
+## Names and Delete (2026-11-14)
+Timelines are named `<video> <start> - <short title> - Spoken | With context | Reordered`, e.g. `Radio heart show 0m24 - What if I told you you could fire - Spoken`. Each review row has a **Delete** button (press twice: Delete, then Sure?) that runs `clip_delete`: deletes the timeline from Resolve (no undo), opens another timeline first if it was the open one (makes an empty `<project> Main` if nothing is left), and drops it from made.json. Not verified on real Resolve.

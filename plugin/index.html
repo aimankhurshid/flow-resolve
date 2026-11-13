@@ -88,7 +88,7 @@ body.adv #tbl select.adv{display:inline-block}
 .fclip video{width:100%;max-width:220px;border-radius:6px;margin-top:6px;display:block}
 .rev{display:flex;gap:8px;align-items:center;padding:6px;border:1px solid var(--b);border-radius:8px;margin:5px 0;background:var(--p2)}
 .rev.sel{border-color:var(--a)}.rev .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rev button.k.on{background:#285c33}.rev button.s.on{background:#5c2828}.rev button.f.on{background:#5c4a28}
+.rev button.d.on{background:#7a2020;border-color:#a33}.rev button.k.on{background:#285c33}.rev button.s.on{background:#5c2828}.rev button.f.on{background:#5c4a28}
 </style></head><body>
 <div id="toast"></div>
 <header><b>FLOW</b><button id="tabFind" class="on">Find clips</button><button id="tabClip">Captions</button><button id="tabCamp">Campaigns</button><span id="st">Checking…</span><span style="flex:1"></span><button id="mkClip" class="pri">Make clip</button><button id="refresh">Refresh</button></header>
@@ -880,9 +880,12 @@ $('fdMake').onclick=async()=>{if(!fd.ep)return;document.querySelectorAll('#fdLis
 function fdRev(){const all=fd.made;$('fdRevCard').style.display=all.length?'block':'none';
   const box=$('fdRev');box.innerHTML='';all.forEach((m,i)=>{const d=document.createElement('div');d.className='rev'+(i===fd.cur?' sel':'');
     d.innerHTML='<span class="nm" title="'+esc(m.timeline)+'">'+esc(m.timeline)+'</span><span class="hint">'+Math.round(m.dur)+' s</span><input class="rs" style="width:110px" placeholder="reason" value="'+esc(m.reason||'')+'">'
-      +'<button class="o">Open</button><button class="k '+(m.status==='keep'?'on':'')+'">Keep</button><button class="s '+(m.status==='skip'?'on':'')+'">Skip</button><button class="f '+(m.status==='fix'?'on':'')+'">Fix</button>';
+      +'<button class="o">Open</button><button class="d" title="Delete this timeline from Resolve">Delete</button><button class="k '+(m.status==='keep'?'on':'')+'">Keep</button><button class="s '+(m.status==='skip'?'on':'')+'">Skip</button><button class="f '+(m.status==='fix'?'on':'')+'">Fix</button>';
     const set=st=>fdReview(i,st);
     d.querySelector('.o').onclick=async()=>{fd.cur=i;const r=await runJob('clip_open',{timeline:m.timeline});if(!r||r.type!=='clip_opened')log('Could not open it.');fdRev()};
+    d.querySelector('.d').onclick=async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Sure?';b.classList.add('on');setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Delete';b.classList.remove('on')}},3500);return}
+      const r=await runJob('clip_delete',{items:[{timeline:m.timeline}]});
+      if(r&&r.type==='clip_deleted'&&r.deleted.length){fd.made=fd.made.filter(x=>x.timeline!==m.timeline);fd.cur=Math.min(fd.cur,fd.made.length-1);fdRev()}else log('Could not delete it: '+((r&&r.failed||[]).join(', ')||'unknown'))};
     d.querySelector('.k').onclick=()=>set('keep');d.querySelector('.s').onclick=()=>set('skip');d.querySelector('.f').onclick=()=>set('fix');
     d.querySelector('.rs').oninput=e=>{m.reason=e.target.value};d.onclick=e=>{if(e.target.tagName==='DIV'){fd.cur=i;fdRev()}};box.appendChild(d)});
   const k=all.filter(m=>m.status==='keep').length,sk=all.filter(m=>m.status==='skip').length,fx=all.filter(m=>m.status==='fix').length;

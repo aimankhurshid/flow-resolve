@@ -8,7 +8,7 @@ Commands (JSON events are printed one per line on stdout):
   preview <args.json>    -> fast low-res render of a frame range
   status                 -> environment check
 """
-import sys, os, json, re, zipfile, uuid, subprocess, hashlib, time, shutil
+import sys, os, json, re, glob, zipfile, uuid, subprocess, hashlib, time, shutil
 
 TOOLS = os.environ.get("FLOW_TOOLS", "/Volumes/AimanTB/Resolve_Work/FlowTools")
 ENV = os.environ.get("FLOW_ENV", "/Volumes/FlowEnv")
@@ -1972,7 +1972,7 @@ def cmd_clips_make(args):
             segs = FE.plan_segments(v, c, tr["words"], cfps, tighten=args.get("tighten", True))
             if not segs:
                 continue    # this variant doesn't exist for this clip (no setup / no order)
-            name = free_name(p, FE.clip_name(c["id"], c["start"], c.get("title") or c.get("hook") or "", v))
+            name = free_name(p, FE.clip_name(c["id"], c["start"], c.get("title") or c.get("hook") or "", v, os.path.basename(ep.get("file", ""))))
             nt = mp.CreateEmptyTimeline(name)
             if not nt:
                 bad.append(name)
@@ -2064,6 +2064,41 @@ def cmd_clip_open(args):
     emit("clip_opened", timeline=t.GetName())
 
 
+def cmd_clip_delete(args):
+    """Delete timelines FLOW made (the panel asks twice first). Resolve has no undo for this. If one of them is the open
+    timeline, another one is opened first, and an empty one is made if nothing else is left."""
+    p = project()
+    mp = p.GetMediaPool()
+    names = [i.get("timeline") if isinstance(i, dict) else i for i in (args.get("items") or [])]
+    targets, missed = [], []
+    for n in names:
+        t = timeline_by_name(p, n)
+        (targets if t else missed).append(t or n)
+    if not targets:
+        emit("clip_deleted", deleted=[], failed=missed)
+        return
+    tn = {t.GetName() for t in targets}
+    others = [p.GetTimelineByIndex(k) for k in range(1, p.GetTimelineCount() + 1)]
+    others = [t for t in others if t.GetName() not in tn]
+    cur = p.GetCurrentTimeline()
+    if cur and cur.GetName() in tn:
+        nxt = others[0] if others else mp.CreateEmptyTimeline(free_name(p, "%s Main" % p.GetName()))
+        if not nxt or not p.SetCurrentTimeline(nxt):
+            fail("Couldn't move off the open timeline, so nothing was deleted.")
+    elif not others and not cur:
+        pass
+    done = [t.GetName() for t in targets]
+    if not mp.DeleteTimelines(targets):
+        fail("Resolve wouldn't delete them.")
+    for f in glob.glob(os.path.join(EPI, "*", "made.json")):
+        m = _jload(f, [])
+        k = [x for x in m if x.get("timeline") not in tn]
+        if len(k) != len(m):
+            json.dump(k, open(f, "w"))
+    save()
+    emit("clip_deleted", deleted=done, failed=missed)
+
+
 def cmd_proxy_check(args):
     """Does the source clip have proxy media linked? Reports what Resolve says so a wrong guess is visible."""
     p = project()
@@ -2112,7 +2147,7 @@ def cmd_textscan(args):
     emit("textscan", key=key, **res)
 
 
-COMMANDS = {"episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"

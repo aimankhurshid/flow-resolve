@@ -43,9 +43,19 @@ def adjust(clip, bias, heat=None):
     return round(clip["score"] + adj, 2)
 
 
-def clip_name(cid, start, title, variant):
-    t = re.sub(r"[^\w\s$%&'!?-]", "", title or "").strip()[:30].strip()
-    return ("%s %s %s (%s)" % (cid, fmt_t(start).replace(":", "m"), t, VARIANTS.get(variant, "A"))).replace("  ", " ")
+VARIANT_LABEL = {"spoken": "Spoken", "context": "With context", "reorder": "Reordered"}
+
+
+def clip_name(cid, start, title, variant, video=""):
+    """A name you can read in the media pool: video, start time, a short title, which version it is.
+    e.g. 'Radio heart show 0m24 - What if I told you you could fire - Spoken'."""
+    t = re.sub(r"[^\w\s$%&'!?-]", "", title or "").strip()
+    if len(t) > 34:
+        t = t[:34].rsplit(" ", 1)[0] if " " in t[:34] else t[:34]
+    stem = re.sub(r"\.[A-Za-z0-9]{2,4}$", "", str(video or "")).strip()
+    stem = re.sub(r"[^\w\s$%&'!?-]", "", stem).strip()[:28].strip() or cid
+    head = ("%s %s" % (stem, fmt_t(start).replace(":", "m"))).strip()
+    return " - ".join(x for x in (head, t.strip(), VARIANT_LABEL.get(variant, "Spoken")) if x).replace("  ", " ")
 
 
 _END = re.compile(r"[.?!\u2026][\"')\]]*$")
