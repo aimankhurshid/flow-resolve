@@ -229,7 +229,8 @@ body.adv #tbl select.adv{display:inline-block}
     <div class="row"><label class="hint"><input type="checkbox" id="fdTight" checked> Cut the dead air</label>
       <label class="hint">Pace <select id="fdPace"><option value="relaxed">Relaxed</option><option value="normal" selected>Normal</option><option value="fast">Fast</option></select></label></div>
     <div class="row"><label class="hint"><input type="checkbox" id="fdFade" checked> Audio fade at cuts</label>
-      <label class="hint"><input type="checkbox" id="fdPunch" checked> Punch-in on every other piece</label></div>
+      <label class="hint"><input type="checkbox" id="fdPunch" checked> Punch-in on every other piece</label>
+      <label class="hint"><input type="checkbox" id="fdAuto" checked> Cut boring parts (FLOW learns this)</label></div>
     <div class="row"><button id="fdTop">Tick top 10</button><button id="fdNone">Clear</button><button class="pri" id="fdMake" style="flex:1" disabled>Make timelines</button></div>
     <div class="bar"><i id="fdMkBar"></i></div><div class="hint" id="fdMkOut">They go in the media pool bin FLOW clips / To review. Nothing is rendered.</div></div>
 </div>
@@ -872,13 +873,13 @@ $('fdNone').onclick=()=>{fd.sel.clear();if(fd.ep)fdList()};
 $('fdMake').onclick=async()=>{if(!fd.ep)return;document.querySelectorAll('#fdList input[data-id]').forEach(i=>{if(i.checked)fd.sel.add(i.dataset.id)});const ids=[...fd.sel].filter(id=>fd.ep.clips.some(c=>c.id===id));if(!ids.length){log('Tick some clips first (or press Tick top 10).');$('fdMkOut').textContent='No clip is ticked. Tick clips in the list on the right (the small box at the left of each clip row) to make new timelines. To re-shape the timelines you already made, just change Shape or Picture.';return}
   const variants=[['vSpoken','spoken'],['vContext','context'],['vReorder','reorder']].filter(x=>$(x[0]).checked).map(x=>x[1]);if(!variants.length){log('Pick at least one version.');$('fdMkOut').textContent='Tick at least one version (As spoken, With context or Reordered).';return}
   const picked=fd.ep.clips.filter(c=>fd.sel.has(c.id));const byKey={};picked.forEach(c=>(byKey[c.key]=byKey[c.key]||[]).push(c));
-  $('fdMake').disabled=true;$('fdMkBar').style.width='3%';$('fdMkOut').textContent='Making timelines…';let n=0,bad=[],folder='',warns=[];
+  $('fdMake').disabled=true;$('fdMkBar').style.width='3%';$('fdMkOut').textContent='Making timelines…';let n=0,bad=[],folder='',warns=[],lrn=[];
   for(const key of Object.keys(byKey)){
-    const clips=byKey[key].map(c=>({id:c.id,start:c.start,end:c.end,title:c.title||'',hook:c.hook||'',tags:c.tags||[],why:c.why||[],order:c.order||null,setup:fdSetup(c)||null}));
-    const r=await runJob('clips_make',{key,clips,variants,tighten:$('fdTight').checked,pace:$('fdPace').value,fade:$('fdFade').checked,punch:$('fdPunch').checked,shape:$('fdShape').value||undefined,fit:$('fdFit').value||undefined});
-    if(r&&r.type==='clips_made'){const mm=r.made.map(m=>({...m,key}));fd.made=[...fd.made.filter(m=>!mm.some(x=>x.timeline===m.timeline)),...mm];n+=r.made.length;bad=bad.concat(r.failed);folder=r.folder;(r.warn||[]).forEach(w=>{if(!warns.includes(w))warns.push(w)})}else bad.push(key)}
+    const clips=byKey[key].map(c=>({id:c.id,start:c.start,end:c.end,title:c.title||'',hook:c.hook||'',tags:c.tags||[],why:c.why||[],order:c.order||null,cuts:c.cuts||null,setup:fdSetup(c)||null}));
+    const r=await runJob('clips_make',{key,clips,variants,tighten:$('fdTight').checked,pace:$('fdPace').value,fade:$('fdFade').checked,punch:$('fdPunch').checked,auto_cuts:$('fdAuto').checked,shape:$('fdShape').value||undefined,fit:$('fdFit').value||undefined});
+    if(r&&r.type==='clips_made'){const mm=r.made.map(m=>({...m,key}));fd.made=[...fd.made.filter(m=>!mm.some(x=>x.timeline===m.timeline)),...mm];if(r.learn)lrn.push(r.learn);n+=r.made.length;bad=bad.concat(r.failed);folder=r.folder;(r.warn||[]).forEach(w=>{if(!warns.includes(w))warns.push(w)})}else bad.push(key)}
   $('fdMake').disabled=false;$('fdMkBar').style.width='100%';
-  $('fdMkOut').textContent='Made '+n+' timelines in '+(folder||'FLOW clips / To review')+(bad.length?(' · '+bad.length+' failed: '+bad.join(', ')):'')+'.'+(warns.length?(' '+warns.join(' ')):'');fdRev()};
+  $('fdMkOut').textContent='Made '+n+' timelines in '+(folder||'FLOW clips / To review')+(bad.length?(' · '+bad.length+' failed: '+bad.join(', ')):'')+'.'+(warns.length?(' '+warns.join(' ')):'')+(lrn.length?(' Video type: '+lrn.map(l=>l.type).join(', ')+'. Learned cuts from '+(lrn[0].n||0)+' sentences'+(lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)?(', cut parts in '+lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)+' clips.'):', nothing to cut.')):'');fdRev()};
 // changing Shape / Picture re-shapes every timeline already in the review list, in place
 async function fdReshape(){const names=fd.made.map(m=>m.timeline);if(!names.length)return;
   const shape=$('fdShape').value,fit=$('fdFit').value;$('fdMkOut').textContent='Changing '+names.length+' timelines…';

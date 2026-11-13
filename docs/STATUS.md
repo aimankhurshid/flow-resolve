@@ -43,3 +43,4 @@ Next: word-level model (words own their times; lines are derived), per-word colo
 30. Pace (Relaxed/Normal/Fast), audio fade at cuts, punch-in on alternate pieces in Make timelines. Offline only.
 31. smart.json 'cuts' (boring parts removed inside a clip) + 'What Aiman wants' section in every pack from review reasons. Offline only; existing smart picks have no cuts yet.
 32. Campaign rules read from <campaign>/rules.md (nothing campaign-specific in code); cuts added to 14 Mike picks.
+33. FLOW learns cuts (flow_learn.py): video type + per-sentence boring score, retrained from smart cuts, Keeps and Skip/Fix reasons. Leave-one-out: precision 0.81 / recall 0.24 at thr 0.6. Offline + eval on real transcripts; timelines not checked live.

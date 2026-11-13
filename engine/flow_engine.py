@@ -1949,6 +1949,52 @@ def _set_fit(items, mode):
     return ok
 
 
+MODEL = TOOLS + "/data/model/cut_model.json"
+
+
+def _cut_model():
+    """Retrain FLOW's cut model from everything it has seen so far: the cuts chosen in every smart.json (clips with no
+    cuts count as 'nothing boring here'), cuts on clips marked Keep, and the reasons typed on Skip / Fix. Saved to disk."""
+    import flow_learn as FL
+    samples, seen = [], {"smart": 0, "keep": 0}
+    for ed in sorted(glob.glob(os.path.join(EPI, "*"))):
+        key = os.path.basename(ed)
+        sm = _jload(os.path.join(ed, "smart.json"), {})
+        tr = _jload(os.path.join(CACHE, key, "transcript.json"), None)
+        ep = _jload(os.path.join(ed, "episode.json"), None)
+        if not tr or not ep:
+            continue
+        words = tr["words"]
+        vt = FL.video_type(words, (ep.get("stats") or {}).get("speaker_turns", 0), ep.get("duration"))
+        prot = FL.protect_words(_campaign_rules(ep.get("file"))[1])
+        for c in sm.get("clips", []):
+            try:
+                got = FL.samples_from_clip(words, c, vt, c.get("cuts") or [], prot)
+            except (KeyError, TypeError, ValueError):
+                continue
+            if len(got) >= 3:
+                samples += got
+                seen["smart"] += 1
+        for m in _jload(os.path.join(ed, "made.json"), []):
+            if m.get("status") == "keep" and m.get("auto") and m.get("cuts") is not None:
+                try:
+                    got = FL.samples_from_clip(words, m, vt, m["cuts"], prot)
+                except (KeyError, TypeError, ValueError):
+                    continue
+                samples += got
+                seen["keep"] += 1
+    model = FL.train(samples)
+    model["thr"] = FL.threshold_from_reviews(_read_reviews())
+    model["seen"] = seen
+    model["at"] = int(time.time())
+    try:
+        os.makedirs(os.path.dirname(MODEL), exist_ok=True)
+        json.dump(model, open(MODEL, "w"))
+    except OSError:
+        pass
+    return model
+
+
 PUNCH = 1.10     # zoom on every other piece, so a jump cut reads as a deliberate cut
 FADE_FRAMES = 3  # audio fade on each side of a cut
 
@@ -2014,6 +2060,29 @@ def cmd_clips_make(args):
     shape = args.get("shape")
     fitmode = args.get("fit")
     warn = set()
+    # cuts: ones chosen by hand in smart.json win; otherwise FLOW's learned model suggests them
+    import flow_learn as FL
+    smart_by = {c["id"]: c for c in _smart(key)}
+    learn = {"type": FL.video_type(tr["words"], (ep.get("stats") or {}).get("speaker_turns", 0), ep.get("duration")),
+             "cuts": {}, "n": 0, "thr": None}
+    model = None
+    if args.get("auto_cuts", True):
+        try:
+            model = _cut_model()
+            learn["n"], learn["thr"] = model.get("n", 0), model.get("thr")
+        except Exception as e:
+            log("Learned cuts skipped: %s" % e)
+    prot = FL.protect_words(_campaign_rules(ep.get("file"))[1])
+    auto_ids = set()
+    for c in wanted:
+        hand = c.get("cuts") or (smart_by.get(c["id"]) or {}).get("cuts")
+        if hand:
+            c["cuts"] = hand
+        elif model:
+            c["cuts"] = FL.suggest_cuts(tr["words"], c, model, learn["type"], model.get("thr", 0.6), prot)
+            auto_ids.add(c["id"])
+        if c.get("cuts"):
+            learn["cuts"][c["id"]] = c["cuts"]
     todo = [(c, v) for c in wanted for v in variants]
     mp.SetCurrentFolder(review)
     try:
@@ -2051,7 +2120,8 @@ def cmd_clips_make(args):
                 warn.add("Resolve wouldn't set the audio fades.")
             dur = (nt.GetEndFrame() - nt.GetStartFrame()) / float(fps_of(nt) or 25)
             made.append({"id": c["id"], "variant": v, "timeline": name, "dur": round(dur, 1), "status": "review",
-                         "tags": c.get("tags", []), "why": c.get("why", []), "start": c["start"], "end": c["end"]})
+                         "tags": c.get("tags", []), "why": c.get("why", []), "start": c["start"], "end": c["end"],
+                         "cuts": c.get("cuts") or [], "auto": c["id"] in auto_ids})
     finally:
         try:
             mp.SetCurrentFolder(prev_folder)
@@ -2066,7 +2136,7 @@ def cmd_clips_make(args):
     old = _jload(os.path.join(EPI, key, "made.json"), [])
     names = {m["timeline"] for m in made}
     json.dump([m for m in old if m["timeline"] not in names] + made, open(os.path.join(EPI, key, "made.json"), "w"))
-    emit("clips_made", key=key, made=made, failed=bad, folder=CLIPS_BIN + " / To review", warn=sorted(warn))
+    emit("clips_made", key=key, made=made, failed=bad, folder=CLIPS_BIN + " / To review", warn=sorted(warn), learn=learn)
 
 
 def cmd_clip_review(args):

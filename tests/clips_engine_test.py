@@ -126,6 +126,9 @@ pu = run(fe.cmd_clips_make, {"key": KEY, "clips": clips, "variants": ["reorder"]
 vt = [x for x in P.tls if x.n == pu["made"][0]["timeline"]][0] if pu.get("made") else None
 t("punch-in zooms every other piece only", vt is not None and len(vt.vitems) > 1 and "ZoomX" not in vt.vitems[0].props and vt.vitems[1].props.get("ZoomX") == 1.1)
 t("audio fades: first fades out only, last fades in only", vt is not None and vt.aitems[0].fades == {"FadeIn": 0, "FadeOut": 3} and vt.aitems[-1].fades == {"FadeIn": 3, "FadeOut": 0})
+hc = [dict(clips[0], cuts=[[11.0, 12.0]])]
+hr = run(fe.cmd_clips_make, {"key": KEY, "clips": hc, "variants": ["spoken"], "auto_cuts": True})
+t("hand-chosen cuts are kept and reported", hr["learn"]["cuts"] == {"C01": [[11.0, 12.0]]} and hr["made"][0]["cuts"] == [[11.0, 12.0]] and hr["made"][0]["auto"] is False and "type" in hr["learn"])
 t("existing timelines can be re-shaped in place", sp["done"] == [names[1]] and sp["failed"] == ["nope"] and [x for x in P.tls if x.n == names[1]][0].set["timelineResolutionWidth"] == "1080" and [x for x in P.tls if x.n == names[1]][0].set["timelineResolutionHeight"] == "1080")
 dl = run(fe.cmd_clip_delete, {"items": [{"timeline": names[0]}, {"timeline": "nope"}]})
 t("delete removes the timeline and the made.json entry", dl["deleted"] == [names[0]] and dl["failed"] == ["nope"] and names[0] not in [x.n for x in P.tls] and names[0] not in [m["timeline"] for m in json.load(open(TOOLS + "/episodes/%s/made.json" % KEY))])
