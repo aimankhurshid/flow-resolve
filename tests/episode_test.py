@@ -40,6 +40,8 @@ cs = E.plan_segments("spoken", dict(start=10.0, end=19.5, cuts=[[13.1, 16.0]]), 
 t("cuts take a boring middle out", len(cs) == 2 and cs[0][1] < 15.0 * 25 and cs[1][0] > 13.0 * 25 and cs[1][0] <= 16.2 * 25)
 t("no cuts keeps the middle", len(E.plan_segments("spoken", dict(start=10.0, end=19.5), cw, 25.0, tighten=False)) == 1)
 tn = E.taste_notes([dict(status="skip", reason="boring start", tags=["funny"]), dict(status="fix", reason="cut mid sentence")])
+tc = E.taste_notes([], campaign="Acme", campaign_rules="- Logo in first 3 s\n- Say the code word")
+t("campaign rules come from its rules.md, not from the code", "Logo in first 3 s" in tc and "Acme" in tc and "Mike" not in E.taste_notes([]) and "Rebel" not in E.taste_notes([]))
 t("taste notes carry the rules and his reasons", "Never cut mid-sentence" in tn and "boring start" in tn and "cut mid sentence" in tn)
 un = E.plan_segments("spoken", dict(start=10.0, end=14.0), words, 25.0, tighten=False)
 t("untightened is one piece, with room at both ends", len(un) == 1 and 235 <= un[0][0] < 250 and 350 < un[0][1] <= 375)

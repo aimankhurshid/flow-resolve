@@ -38,16 +38,19 @@ def review_bias(records, min_n=3):
 RULES = [
     "Never cut mid-sentence. Starts and ends land on sentence boundaries, with a little room at the head and tail.",
     "Only keep what is interesting: a hook early, a payoff, no dead stretches. Take boring parts out with \"cuts\" (spans inside the clip), don't pad.",
-    "Campaign clips (Mike Majlak x Rebel Audio): Mike prominent, Rebel Audio mentioned or visible, quality over quantity.",
     "Each clip should work on its own: if it needs a setup line, give a setup.",
-]
+]   # the same for every campaign. Campaign-specific rules live in <campaign folder>/rules.md
 
 
-def taste_notes(records, limit=25):
+def taste_notes(records, limit=25, campaign="", campaign_rules=""):
     """What the review log says Aiman wants, for the top of the pack: his standing rules, per-tag keep rates, and the
     latest reasons he typed on Skip / Fix, so every smart pass starts from them."""
     L = ["== WHAT AIMAN WANTS (learned, follow this) =="]
     L += ["- " + r for r in RULES]
+    cr = [x.strip().lstrip("-* ").strip() for x in str(campaign_rules or "").splitlines() if x.strip()]
+    if cr:
+        L.append("- Rules for this campaign%s (from its rules.md):" % ((" (" + campaign + ")") if campaign else ""))
+        L += ["    " + x for x in cr]
     bias = review_bias(records)
     if bias:
         good = sorted((v, k) for k, v in bias.items() if v > 0)[::-1][:6]

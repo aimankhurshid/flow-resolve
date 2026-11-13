@@ -62,3 +62,6 @@ Make timelines card: **Pace** Relaxed / Normal / Fast (shortest silence that get
 ## Cutting boring parts + learning from reviews (2026-11-14)
 - smart.json clips may carry `"cuts": [[a,b], ...]` (source seconds, sentence-aligned): stretches inside the clip that get taken out. Spoken and With context honour it; pieces under 1 s are dropped. Cuts are picked in the smart pass, not by a rule.
 - Every episode pack now starts with **WHAT AIMAN WANTS**: standing rules (no mid-sentence cuts, only interesting parts, Mike + Rebel Audio, standalone clips), per-tag keep/skip bias, and the latest reasons typed on Skip / Fix. The smart pass reads it first, so typing a reason on every Skip / Fix is the training signal. This is a feedback loop, not model training.
+
+## Rules per campaign (2026-11-14)
+The general rules (sentence cuts, only interesting parts, standalone clips) are the same everywhere. Anything campaign-specific goes in `<Campaigns>/<Name>/rules.md` (one rule per line); the pack picks it up from the video's folder, so a new campaign needs only its own rules.md. Reviews are logged with the campaign name. The Mike Majlak x Rebel Audio rules.md is in its folder. smart.json `cuts` were added to the 14 Mike videos' picks (backups: smart.json.bak).

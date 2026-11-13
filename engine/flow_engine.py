@@ -1698,6 +1698,24 @@ def _jload(path, default):
         return default
 
 
+def _campaign_dir(path):
+    """<...>/Campaigns/<Name>/... -> (<...>/Campaigns/<Name>, Name), else ('', '')."""
+    parts = str(path or "").split(os.sep)
+    if "Campaigns" in parts:
+        i = parts.index("Campaigns")
+        if i + 1 < len(parts) - 1:
+            return os.sep.join(parts[:i + 2]), parts[i + 1]
+    return "", ""
+
+
+def _campaign_rules(path):
+    d, name = _campaign_dir(path)
+    try:
+        return name, open(os.path.join(d, "rules.md"), encoding="utf-8").read() if d else ""
+    except OSError:
+        return name, ""
+
+
 def _read_reviews():
     out = []
     try:
@@ -1818,7 +1836,7 @@ def cmd_episode(args):
         sh = os.path.join(out, "sheets", c["id"] + ".jpg")
         c["sheet"] = sh if (args.get("sheets", True) and _contact_sheet(path, c["start"], c["end"], sh)) else None
     meta = {"file": path, "duration": data["duration"], "info": info}
-    txt = FE.build_text(meta, clips, segs, laughs, pauses, lowconf, scenes, turns, taste=FE.taste_notes(_read_reviews()))
+    txt = FE.build_text(meta, clips, segs, laughs, pauses, lowconf, scenes, turns, taste=FE.taste_notes(_read_reviews(), campaign=_campaign_rules(path)[0], campaign_rules=_campaign_rules(path)[1]))
     open(os.path.join(out, "episode.txt"), "w", encoding="utf-8").write(txt)
     ep = {"key": key, "file": path, "duration": data["duration"], "info": {k: v for k, v in info.items() if k != "heatmap"},
           "pack": os.path.join(out, "episode.txt"), "made_at": time.time(),
@@ -2084,7 +2102,7 @@ def cmd_clip_review(args):
         c = byid.get(it.get("id")) or next((m for m in made if m["timeline"] == it["timeline"]), {})
         with open(REVIEWS, "a", encoding="utf-8") as f:
             f.write(json.dumps({"t": int(time.time()), "key": key, "id": it.get("id"), "timeline": it["timeline"], "status": st,
-                                "reason": it.get("reason", ""), "tags": c.get("tags", []), "why": c.get("why", []),
+                                "reason": it.get("reason", ""), "campaign": _campaign_dir(ep.get("file"))[1], "tags": c.get("tags", []), "why": c.get("why", []),
                                 "start": c.get("start"), "end": c.get("end")}) + "\n")
     json.dump(made, open(os.path.join(EPI, key, "made.json"), "w"))
     save()
