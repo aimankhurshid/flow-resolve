@@ -18,7 +18,7 @@ def silent_intervals(stderr_text, t0, fps):
     return out
 
 
-def plan(words, fps, lo, hi, thr=0.35, pad=0.10, tail=0.30, silent=None, protect=None, protect_s=0.6, minseg=4):
+def plan(words, fps, lo, hi, thr=0.35, pad=0.10, tail=0.30, silent=None, protect=None, protect_s=0.6, minseg=4, head=None, at=None):
     """Return dict(keep=[[a,b],...], cuts=[[a,b],...], removed_frames). Frames are record frames.
     thr: only gaps at least this long are candidates. pad: speech kept on each side of a cut.
     silent: intervals where the audio is really quiet; a cut only happens inside them (keeps laughs, reactions).
@@ -27,11 +27,14 @@ def plan(words, fps, lo, hi, thr=0.35, pad=0.10, tail=0.30, silent=None, protect
     if not ws:
         return None
     thr_f, pad_f, tail_f = int(round(thr * fps)), int(round(pad * fps)), int(round(tail * fps))
+    head_f = pad_f if head is None else int(round(head * fps))
     cuts = []
     for i in range(len(ws) - 1):
         ga, gb = ws[i][2], ws[i + 1][1]
         if gb - ga < thr_f:
             continue
+        if at is not None and ga not in at:
+            continue    # only cut where a sentence ends, never in the middle of one
         c0, c1 = ga + pad_f, gb - pad_f
         if protect is not None and ga <= protect <= gb + 1:
             c1 = min(c1, gb - int(round(protect_s * fps)))
@@ -46,7 +49,7 @@ def plan(words, fps, lo, hi, thr=0.35, pad=0.10, tail=0.30, silent=None, protect
             cuts += parts
         else:
             cuts.append([c0, c1])
-    start = max(lo, ws[0][1] - pad_f)
+    start = max(lo, ws[0][1] - head_f)
     end = min(hi, ws[-1][2] + tail_f)
     keep, cur = [], start
     for a, b in sorted(cuts):

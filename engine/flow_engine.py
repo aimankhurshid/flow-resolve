@@ -1579,6 +1579,8 @@ def source_from_timeline():
 
 def wcpp_words(js):
     """whisper.cpp -ojf tokens -> words [[text, start_s, end_s]] and segments [[text, start_s, end_s]]."""
+    import flow_signals as FS
+    FS.unshift_vad(js)
     words, segs = [], []
     for s in js.get("transcription", []):
         segs.append([s.get("text", "").strip(), s["offsets"]["from"] / 1000, s["offsets"]["to"] / 1000])
@@ -1786,6 +1788,8 @@ def cmd_episode(args):
     laughs = FS.laughs(loud, words) if loud else []
     pauses = FS.pauses(words)
     wj = _jload(os.path.join(d, "wcpp.json"), None)
+    if wj:
+        FS.unshift_vad(wj)
     lowconf = FS.words_conf(wj) if wj else []
     turns = FS.speaker_turns(wj) if wj else []
     log("Looking for scene changes…")
@@ -1900,6 +1904,33 @@ def _clips_bin(mp, sub):
     return f
 
 
+SHAPES = {"9x16": (1080, 1920), "4x5": (1080, 1350), "1x1": (1080, 1080), "16x9": (1920, 1080)}
+
+
+def _set_shape(t, shape):
+    """Give this timeline its own size (9:16, 4:5, 1:1, 16:9). False if Resolve refuses."""
+    w, h = SHAPES[shape]
+    try:
+        t.SetSetting("useCustomSettings", "1")
+        return bool(t.SetSetting("timelineResolutionWidth", str(w)) and t.SetSetting("timelineResolutionHeight", str(h)))
+    except Exception:
+        return False
+
+
+def _set_fit(items, mode):
+    """fill = crop to fill the frame, fit = whole picture with bars. False if Resolve has no such switch."""
+    const = getattr(R(), "SCALE_FILL" if mode == "fill" else "SCALE_FIT", None)
+    if const is None:
+        return False
+    ok = False
+    for it in items:
+        try:
+            ok = bool(it.SetProperty("Scaling", const)) or ok
+        except Exception:
+            pass
+    return ok
+
+
 def cmd_clips_make(args):
     """Find clips, step 3: one timeline per clip (and per variant) in the 'FLOW clips / To review' bin. They only
     reference the footage already in the media pool, so they use its proxies and cost no render."""
@@ -1930,6 +1961,9 @@ def cmd_clips_make(args):
         fail("Couldn't read the video's frame rate.")
     review = _clips_bin(mp, "To review")
     made, bad = [], []
+    shape = args.get("shape")
+    fitmode = args.get("fit")
+    warn = set()
     todo = [(c, v) for c in wanted for v in variants]
     mp.SetCurrentFolder(review)
     try:
@@ -1948,6 +1982,8 @@ def cmd_clips_make(args):
             if not cur or cur.GetName() != name:
                 bad.append(name)
                 continue
+            if shape in SHAPES and not _set_shape(cur, shape):
+                warn.add("Resolve wouldn't change the timeline size. Open Timeline > Settings once and untick 'Use project settings'.")
             infos = [{"mediaPoolItem": item, "startFrame": a, "endFrame": b} for a, b in segs]
             added = mp.AppendToTimeline(infos)
             if not added or len(added) < len(segs):
@@ -1957,6 +1993,8 @@ def cmd_clips_make(args):
                     pass
                 bad.append(name)
                 continue
+            if fitmode in ("fill", "fit") and not _set_fit(added, fitmode):
+                warn.add("Resolve wouldn't set Fill/Fit. Set it in Timeline > Settings > Image Scaling.")
             dur = (nt.GetEndFrame() - nt.GetStartFrame()) / float(fps_of(nt) or 25)
             made.append({"id": c["id"], "variant": v, "timeline": name, "dur": round(dur, 1), "status": "review",
                          "tags": c.get("tags", []), "why": c.get("why", []), "start": c["start"], "end": c["end"]})
@@ -1974,7 +2012,7 @@ def cmd_clips_make(args):
     old = _jload(os.path.join(EPI, key, "made.json"), [])
     names = {m["timeline"] for m in made}
     json.dump([m for m in old if m["timeline"] not in names] + made, open(os.path.join(EPI, key, "made.json"), "w"))
-    emit("clips_made", key=key, made=made, failed=bad, folder=CLIPS_BIN + " / To review")
+    emit("clips_made", key=key, made=made, failed=bad, folder=CLIPS_BIN + " / To review", warn=sorted(warn))
 
 
 def cmd_clip_review(args):

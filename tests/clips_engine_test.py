@@ -7,8 +7,8 @@ import flow_engine as fe
 
 KEY = "m_test"
 FILE = "/x/ep.mp4"
-words = [["so", 10.0, 10.2], ["what", 10.3, 10.6], ["happened", 10.7, 11.2], ["well", 14.0, 14.3], ["it", 14.4, 14.6], ["was", 14.7, 15.0], ["wild", 15.1, 15.6],
-         ["hello", 30.0, 30.4], ["there", 30.5, 31.0], ["friend", 36.0, 36.5], ["bye", 36.6, 37.0]]
+words = [["so", 10.0, 10.2], ["what", 10.3, 10.6], ["happened?", 10.7, 11.2], ["well", 14.0, 14.3], ["it", 14.4, 14.6], ["was", 14.7, 15.0], ["wild.", 15.1, 15.6],
+         ["hello", 30.0, 30.4], ["there.", 30.5, 31.0], ["friend", 36.0, 36.5], ["bye.", 36.6, 37.0]]
 segs = [["So what happened?", 10.0, 11.2], ["Well it was wild.", 14.0, 15.6], ["Hello there", 30.0, 31.0], ["friend bye", 36.0, 37.0]]
 os.makedirs(TOOLS + "/cache/" + KEY); os.makedirs(TOOLS + "/episodes/" + KEY)
 json.dump({"file": FILE, "duration": 60, "words": words, "segments": segs}, open(TOOLS + "/cache/%s/transcript.json" % KEY, "w"))
@@ -33,6 +33,7 @@ class TL:
     def GetStartFrame(s): return 90000
     def GetEndFrame(s): return 90000 + s.items
     def GetSetting(s, k): return "25"
+    def SetSetting(s, k, v): s.set = getattr(s, 'set', {}); s.set[k] = v; return True
 class MP:
     def __init__(s, src): s.root = Folder("Master"); s.root.clips = [src] if src else []; s.cur = s.root; s.appended = []; s.deleted = []; s.moves = []; s.refuse = False; s.p = None
     def GetRootFolder(s): return s.root
@@ -82,10 +83,12 @@ t("the user's own timeline is open again", P.cur.n == "My edit")
 sp = P.mp.appended[0]
 t("dead air is cut in the spoken version", len(sp) == 2 and sp[0]["endFrame"] <= sp[1]["startFrame"])
 t("frames are ints in the clip's own fps", all(isinstance(i["startFrame"], int) and i["endFrame"] > i["startFrame"] for g in P.mp.appended for i in g))
-t("context version starts with the setup", P.mp.appended[1][0]["startFrame"] == 50 and P.mp.appended[1][0]["endFrame"] == 100)
-t("reorder plays the later line first", P.mp.appended[2][0]["startFrame"] == 350)
+t("context version starts with the setup, with room before and after it", 38 <= P.mp.appended[1][0]["startFrame"] <= 50 and P.mp.appended[1][0]["endFrame"] >= 100)
+t("reorder plays the later line first, with room before it", 335 <= P.mp.appended[2][0]["startFrame"] <= 350)
 t("made.json written", len(json.load(open(TOOLS + "/episodes/%s/made.json" % KEY))) == 4)
 r2 = run(fe.cmd_clips_make, {"key": KEY, "clips": clips[1:], "variants": ["spoken"]})
+sh = run(fe.cmd_clips_make, {"key": KEY, "clips": clips[1:], "variants": ["spoken"], "shape": "4x5"})
+t("shape sets the timeline size", any(getattr(x, "set", {}).get("timelineResolutionHeight") == "1350" for x in P.tls) and sh["warn"] == [])
 t("a second run never reuses a name", r2["made"][0]["timeline"] != names[3] and r2["made"][0]["timeline"].startswith(names[3]))
 P.mp.refuse = True
 r3 = run(fe.cmd_clips_make, {"key": KEY, "clips": clips[1:], "variants": ["spoken"]})

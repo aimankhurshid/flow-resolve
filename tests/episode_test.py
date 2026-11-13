@@ -13,15 +13,31 @@ t("adjust is bounded", abs(E.adjust(dict(score=5, tags=["Q&A"] * 1, why=[]), {"Q
 t("heat lifts the score", E.adjust(dict(score=5, tags=[], why=[]), {}, heat=1.0) > 5.5)
 t("heat for window", E.heat_for([dict(start_time=0, end_time=10, value=0.8), dict(start_time=10, end_time=20, value=0.2)], 5, 15) == 0.5)
 t("clip name", E.clip_name("C03", 394, "Hook: you won't $believe*", "context") == "C03 6m34 Hook you won't $believe (B)")
-words = [["a", 10.0, 10.3], ["b", 10.4, 10.8], ["c", 13.0, 13.4], ["d", 13.5, 14.0]]
+words = [["a", 10.0, 10.3], ["b.", 10.4, 10.8], ["c", 13.0, 13.4], ["d.", 13.5, 14.0]]
 seg = E.plan_segments("spoken", dict(start=10.0, end=14.0), words, 25.0)
 t("dead air between b and c is cut", len(seg) == 2 and seg[0][1] < seg[1][0])
-t("segments are source frames", seg[0][0] >= 240 and seg[-1][1] <= 360)
-t("untightened is one piece", E.plan_segments("spoken", dict(start=10.0, end=14.0), words, 25.0, tighten=False) == [(250, 350)])
+t("segments are source frames", seg[0][0] >= 235 and seg[-1][1] <= 375)
+t("room before the first word and after the last", seg[0][0] <= 10.0*25-6 and seg[-1][1] >= 14.0*25+9)
+seg2 = E.plan_segments("spoken", dict(start=10.0, end=14.0), [["x.", 9.6, 9.9]] + words + [["y", 14.1, 14.4]], 25.0)
+t("the neighbouring word never leaks in", seg2[0][0] >= int(9.9*25) and seg2[-1][1] <= int(14.1*25))
+t("a short natural pause is kept", len(E.plan_segments("spoken", dict(start=10.0, end=14.0), [["a.", 10.0, 10.3], ["b.", 10.8, 11.1], ["c.", 11.6, 12.0]], 25.0)) == 1)
+ro = E.plan_segments("reorder", dict(order=[[10.0, 11.0], [11.1, 12.0]]), [["a.", 10.0, 10.9], ["b.", 11.1, 12.0]], 25.0)
+t("pieces that run on do not repeat audio", len(ro) == 1)
+mid = [["so", 10.0, 10.3], ["the", 10.4, 10.7], ["thing", 11.8, 12.1], ["is.", 12.2, 12.5], ["Next", 14.0, 14.3], ["one.", 14.4, 14.8]]
+sm = E.plan_segments("spoken", dict(start=10.0, end=14.8), mid, 25.0)
+t("a long pause in the middle of a sentence is not cut", sm[0][0] <= 250 and any(a <= 11.2*25 and b >= 11.8*25 for a, b in sm))
+t("a pause between sentences is cut", len(sm) == 2)
+sn = E.plan_segments("spoken", dict(start=11.9, end=13.0), mid, 25.0, tighten=False)
+t("a clip that starts and ends mid-sentence is widened to whole sentences", sn[0][0] <= 10.0*25 and sn[0][1] >= 12.5*25)
+np_ = [["a", 10.0, 10.3], ["b", 10.4, 10.8], ["c", 13.0, 13.4], ["d", 13.5, 14.0]]
+t("no punctuation at all: dead air is still cut", len(E.plan_segments("spoken", dict(start=10.0, end=14.0), np_, 25.0)) == 2)
+un = E.plan_segments("spoken", dict(start=10.0, end=14.0), words, 25.0, tighten=False)
+t("untightened is one piece, with room at both ends", len(un) == 1 and 235 <= un[0][0] < 250 and 350 < un[0][1] <= 375)
 ctx = E.plan_segments("context", dict(start=10.0, end=14.0, setup=dict(start=2.0, end=4.0)), words, 25.0)
-t("context puts the setup first", ctx[0] == (50, 100) and ctx[1][0] >= 240)
+t("context puts the setup first", ctx[0][0] <= 50 and ctx[0][1] >= 100 and ctx[1][0] >= 235)
 t("no setup, no context variant", E.plan_segments("context", dict(start=10, end=14), words, 25.0) == [])
-t("reorder follows the given order", E.plan_segments("reorder", dict(start=10, end=14, order=[[12, 14], [10, 11]]), words, 25.0) == [(300, 350), (250, 275)])
+rr = E.plan_segments("reorder", dict(start=10, end=14, order=[[13, 14], [10, 11]]), words, 25.0)
+t("reorder follows the given order", len(rr) == 2 and rr[0][0] > rr[1][0] and rr[0][0] <= 325 and rr[0][1] >= 350 and rr[1][0] <= 250)
 t("no order, no reorder variant", E.plan_segments("reorder", dict(start=10, end=14), words, 25.0) == [])
 txt = E.build_text(dict(file="/x/a.mp4", duration=100, info=dict(title="Ep1")),
     [dict(id="C01", start=10, end=14, dur=4, score=5, tags=["Q&A"], hook="hi", why=["hot take"], context=dict(conf="high", reasons=["r"], setup=dict(start=2, end=4, text="Q?")))],

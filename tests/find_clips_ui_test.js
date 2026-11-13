@@ -44,6 +44,7 @@ await p.click('#fdMake');await p.waitForTimeout(400);
 const a=await p.evaluate(()=>window.__args.clips_make);
 ok(a.variants.join()==='spoken,context,reorder'&&a.clips.length===3&&a.tighten===true,'make sends variants and clips');
 ok(a.clips[1].setup&&a.clips[1].setup.start===590&&a.clips[2].setup===null,'setup only passed when found');
+ok(a.shape==='9x16'&&a.fit==='fill','shape and picture mode are sent (9:16, fill by default)');
 ok(await p.isVisible('#fdRevCard')&&await p.$$eval('.rev',r=>r.length)===4,'review rows appear');
 // review with keys and buttons
 await p.click('.rev:nth-child(1) .k');await p.waitForTimeout(250);

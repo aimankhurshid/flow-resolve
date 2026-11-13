@@ -42,4 +42,15 @@ t("back-reference finds the Lamborghini lines", c and c["setup"] and c["setup"][
 t("self-contained clip has no flag", S.context_flag([["I bought a house in Texas last year.", 50, 54]], 50, 54) is None)
 c = S.context_flag([["Something else.", 10, 12], ["That is insane to me.", 400, 403]], 400, 403)
 t("reference with no setup is unclear, not guessed", c and c["conf"] == "unclear" and c["setup"] is None)
+# whisper --vad: word times drift early, segment times are on the real clock
+import json as _j
+js = {"transcription": [
+ {"offsets": {"from": 1830, "to": 2730}, "text": "a", "tokens": [{"text": " One", "offsets": {"from": 60, "to": 400}}, {"text": " two.", "offsets": {"from": 450, "to": 900}}, {"text": "[_TT_5]", "offsets": {"from": 900, "to": 900}}]},
+ {"offsets": {"from": 7300, "to": 8020}, "text": "b", "tokens": [{"text": " Three", "offsets": {"from": 7250, "to": 7950}}]},
+ {"offsets": {"from": 15820, "to": 17160}, "text": "c", "tokens": [{"text": " Four", "offsets": {"from": 12320, "to": 12780}}]}]}
+S.unshift_vad(js)
+tk = js["transcription"][0]["tokens"]
+t("words move onto the real clock", abs(tk[0]["offsets"]["from"] - 1830) < 5 and abs(tk[1]["offsets"]["to"] - 2730) < 80)
+t("a segment with no drift is left alone", js["transcription"][1]["tokens"][0]["offsets"]["from"] == 7250)
+t("a big drift is corrected", abs(js["transcription"][2]["tokens"][0]["offsets"]["from"] - 15820) < 5)
 print("signals ok" if not fails else "FAIL " + ", ".join(fails)); sys.exit(1 if fails else 0)

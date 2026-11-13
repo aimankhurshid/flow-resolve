@@ -41,3 +41,11 @@ bins created, `GetClipProperty()` keys containing "proxy", scene-cut run time on
 
 ## Several videos (folder of short clips)
 Pick more than one file and press Analyze. FLOW runs one `episode` pass per file (top 6 clips each), then merges them into one list. Clip ids get a file prefix (`F01-C01`, `F02-C01`, ...) and each row shows its file name. Make timelines calls `clips_make` once per video, and review items carry the video key. The proxy banner reads "N of M have proxies". Test: `tests/find_clips_multi_test.js`. Not yet run on real footage.
+
+## Shape, Fill/Fit and cut room (2026-11-14)
+Make timelines card has **Shape** (project default, 9:16, 4:5, 1:1, 16:9) and **Picture** (project default, Fill = crop, Fit = bars). Shape sets the new timeline's own size (`useCustomSettings` + width/height); Fill/Fit sets each clip's `Scaling` (SCALE_FILL / SCALE_FIT). If Resolve refuses, the timeline is still made and the panel shows a note. Not verified on real Resolve.
+Cuts: head 0.30 s, tail 0.45 s of room, never more than half the gap to the neighbouring word (no previous/next sentence leaking in). Only dead air of 0.6 s or more is removed and each side of a cut keeps 0.22 s. Reordered and setup pieces get the same room, and pieces that run on from each other are joined so audio never repeats.
+
+## Cuts land on sentences (2026-11-14)
+- Bug fixed: whisper.cpp with `--vad` gives segment times on the real clock but word (token) times on the silence-removed clock, so words drifted earlier through the video (1-5 s in the 70 s clips). Every word-based cut was misplaced. `flow_signals.unshift_vad` puts tokens back using their segment's times; used by `wcpp_words` and the signals step. Already-cached transcripts are repaired with `scripts/fix_cached_times.py` (no re-transcribing).
+- Clip edges snap to whole sentences (`flow_episode.snap`, reach 4 s) and dead-air trimming only cuts where a sentence ends (`flow_tighten.plan(at=...)`); a pause in the middle of a sentence is kept. No punctuation in a transcript: falls back to cutting any dead air.

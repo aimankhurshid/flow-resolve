@@ -48,31 +48,88 @@ def clip_name(cid, start, title, variant):
     return ("%s %s %s (%s)" % (cid, fmt_t(start).replace(":", "m"), t, VARIANTS.get(variant, "A"))).replace("  ", " ")
 
 
-def plan_segments(variant, clip, words, cfps, thr=0.35, pad=0.10, tail=0.30, tighten=True):
+_END = re.compile(r"[.?!\u2026][\"')\]]*$")
+
+
+def sentence_edges(words):
+    """(starts, ends) in seconds. A sentence ends on a word that finishes with . ? ! and the next word starts one."""
+    ends, starts = [], ([words[0][1]] if words else [])
+    for i, w in enumerate(words):
+        if _END.search(str(w[0]).strip()):
+            ends.append(w[2])
+            if i + 1 < len(words):
+                starts.append(words[i + 1][1])
+    return starts, ends
+
+
+def snap(a, b, starts, ends, reach=4.0):
+    """Move a clip's edges to whole sentences: start at the sentence the clip starts in, end where the sentence it ends
+    in finishes (within `reach` seconds, so a clip never balloons)."""
+    a, b = float(a), float(b)
+    cs = [s for s in starts if s <= a + 0.25 and a - s <= reach]
+    ce = [e for e in ends if e >= b - 0.25 and e - b <= reach]
+    return (max(cs) if cs else a), (min(ce) if ce else b)
+
+
+def pad_bounds(a, b, words, head, tail):
+    """Widen [a, b] seconds so a cut never lands inside a word: keep `head` before the first word and `tail` after the
+    last one, but never more than half the gap to the neighbouring word (so the previous/next sentence doesn't leak in)."""
+    inside = [w for w in words if w[2] >= a - 0.05 and w[1] <= b + 0.05]
+    if not inside:
+        return max(0.0, a - head), b + tail
+    first, last = inside[0], inside[-1]
+    prev = [w for w in words if w[2] < first[1] - 0.001 and w is not first]
+    nxt = [w for w in words if w[1] > last[2] + 0.001 and w is not last]
+    lo = first[1] - head
+    if prev:
+        lo = max(lo, first[1] - (first[1] - prev[-1][2]) * 0.5)
+    hi = last[2] + tail
+    if nxt:
+        hi = min(hi, last[2] + (nxt[0][1] - last[2]) * 0.5)
+    return max(0.0, min(lo, a)), max(hi, b)
+
+
+def plan_segments(variant, clip, words, cfps, thr=0.6, pad=0.22, tail=0.45, head=0.30, tighten=True):
     """Source-frame segments [(start_frame, end_frame_exclusive)] in PLAY order for one clip variant.
-    words = [[text, a_s, b_s]] of the whole video. clip = dict(start, end, setup?, order?)."""
+    words = [[text, a_s, b_s]] of the whole video. clip = dict(start, end, setup?, order?).
+    Every piece gets breathing room at head and tail; only dead air of `thr` seconds or more is cut, and each side of a
+    cut keeps `pad` seconds."""
     fr = lambda s: int(round(float(s) * cfps))
+    starts, ends = sentence_edges(words)
+    # no punctuation in the transcript (rare): fall back to cutting any real dead air
+    at = {fr(e) for e in ends} if len(ends) * 60 >= len(words) else None
+    def padded(a, b):
+        a, b = snap(a, b, starts, ends)
+        a2, b2 = pad_bounds(a, b, words, head, tail)
+        return fr(a2), fr(b2)
     def tight(a, b):
-        lo, hi = fr(a), fr(b)
+        a, b = snap(a, b, starts, ends)
+        lo, hi = padded(a, b)
         if not tighten:
             return [(lo, hi)]
         ws = [[w[0], fr(w[1]), fr(w[2])] for w in words if w[2] >= a - 0.05 and w[1] <= b + 0.05]
-        pl = FT.plan(ws, cfps, lo, hi, thr=thr, pad=pad, tail=tail)
+        pl = FT.plan(ws, cfps, lo, hi, thr=thr, pad=pad, tail=tail, head=head, at=at)
         return [(x, y) for x, y in pl["keep"]] if pl and pl["keep"] else [(lo, hi)]
+    def join(segs):
+        # pieces that run on from each other in the source must not repeat the overlap
+        out = []
+        for s0, s1 in segs:
+            if out and out[-1][0] <= s0 <= out[-1][1]:
+                out[-1] = (out[-1][0], max(out[-1][1], s1))
+            else:
+                out.append((s0, s1))
+        return out
     if variant == "reorder":
         order = clip.get("order") or []
         if not order:
             return []
-        out = []
-        for a, b in order:
-            out += [(fr(a), fr(b))]
-        return out
+        return join([padded(a, b) for a, b in order])
     segs = tight(clip["start"], clip["end"])
     if variant == "context":
         st = clip.get("setup")
         if not st:
             return []
-        return [(fr(st["start"]), fr(st["end"]))] + segs
+        return join([padded(st["start"], st["end"])] + segs)
     return segs
 
 

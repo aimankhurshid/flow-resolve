@@ -57,6 +57,29 @@ def pauses(words, min_gap=0.6):
     return out
 
 
+def unshift_vad(js, min_shift_ms=350):
+    """whisper.cpp with --vad removes silence before it listens, and gives segment times on the real clock but token
+    (word) times on the shortened clock, so words drift earlier and earlier through the video. Put every token back
+    on the real clock using its own segment's times. Fixes js in place and returns it."""
+    for s in js.get("transcription", []):
+        toks = s.get("tokens", [])
+        real = [t for t in toks if t.get("text", "").strip() and not t["text"].startswith("[_") and "SPEAKER_TURN" not in t["text"]]
+        if not real:
+            continue
+        a, b = s["offsets"]["from"], s["offsets"]["to"]
+        ta, tb = real[0]["offsets"]["from"], real[-1]["offsets"]["to"]
+        ds, de = a - ta, b - tb
+        if max(abs(ds), abs(de)) < min_shift_ms:
+            continue
+        span = float(tb - ta)
+        for t in toks:
+            frac = min(1.0, max(0.0, (t["offsets"]["from"] - ta) / span)) if span > 0 else 0.0
+            d = ds + (de - ds) * frac
+            t["offsets"]["from"] = int(round(t["offsets"]["from"] + d))
+            t["offsets"]["to"] = int(round(t["offsets"]["to"] + d))
+    return js
+
+
 def words_conf(js, thr=0.5):
     """whisper.cpp -ojf json -> [[word, start_s, end_s, mean_p]] for words it was unsure about."""
     out, cur = [], None
