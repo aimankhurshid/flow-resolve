@@ -35,6 +35,12 @@ np_ = [["a", 10.0, 10.3], ["b", 10.4, 10.8], ["c", 13.0, 13.4], ["d", 13.5, 14.0
 t("no punctuation at all: dead air is still cut", len(E.plan_segments("spoken", dict(start=10.0, end=14.0), np_, 25.0)) == 2)
 pw = [["a.", 10.0, 10.8], ["b.", 11.3, 12.0], ["c.", 12.5, 13.5]]
 t("pace: normal keeps a 0.5 s breath, fast cuts it", len(E.plan_segments("spoken", dict(start=10.0, end=13.5), pw, 25.0, pace="normal")) == 1 and len(E.plan_segments("spoken", dict(start=10.0, end=13.5), pw, 25.0, pace="fast")) == 3)
+cw = [["a.", 10.0, 11.5], ["b.", 11.6, 13.0], ["boring.", 13.1, 15.0], ["still boring.", 15.1, 16.0], ["good.", 16.2, 18.0], ["end.", 18.1, 19.5]]
+cs = E.plan_segments("spoken", dict(start=10.0, end=19.5, cuts=[[13.1, 16.0]]), cw, 25.0)
+t("cuts take a boring middle out", len(cs) == 2 and cs[0][1] < 15.0 * 25 and cs[1][0] > 13.0 * 25 and cs[1][0] <= 16.2 * 25)
+t("no cuts keeps the middle", len(E.plan_segments("spoken", dict(start=10.0, end=19.5), cw, 25.0, tighten=False)) == 1)
+tn = E.taste_notes([dict(status="skip", reason="boring start", tags=["funny"]), dict(status="fix", reason="cut mid sentence")])
+t("taste notes carry the rules and his reasons", "Never cut mid-sentence" in tn and "boring start" in tn and "cut mid sentence" in tn)
 un = E.plan_segments("spoken", dict(start=10.0, end=14.0), words, 25.0, tighten=False)
 t("untightened is one piece, with room at both ends", len(un) == 1 and 235 <= un[0][0] < 250 and 350 < un[0][1] <= 375)
 ctx = E.plan_segments("context", dict(start=10.0, end=14.0, setup=dict(start=2.0, end=4.0)), words, 25.0)

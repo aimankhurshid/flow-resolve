@@ -35,6 +35,35 @@ def review_bias(records, min_n=3):
     return out
 
 
+RULES = [
+    "Never cut mid-sentence. Starts and ends land on sentence boundaries, with a little room at the head and tail.",
+    "Only keep what is interesting: a hook early, a payoff, no dead stretches. Take boring parts out with \"cuts\" (spans inside the clip), don't pad.",
+    "Campaign clips (Mike Majlak x Rebel Audio): Mike prominent, Rebel Audio mentioned or visible, quality over quantity.",
+    "Each clip should work on its own: if it needs a setup line, give a setup.",
+]
+
+
+def taste_notes(records, limit=25):
+    """What the review log says Aiman wants, for the top of the pack: his standing rules, per-tag keep rates, and the
+    latest reasons he typed on Skip / Fix, so every smart pass starts from them."""
+    L = ["== WHAT AIMAN WANTS (learned, follow this) =="]
+    L += ["- " + r for r in RULES]
+    bias = review_bias(records)
+    if bias:
+        good = sorted((v, k) for k, v in bias.items() if v > 0)[::-1][:6]
+        bad = sorted((v, k) for k, v in bias.items() if v < 0)[:6]
+        if good:
+            L.append("- He keeps clips tagged: " + ", ".join("%s (%+.2f)" % (k, v) for v, k in good))
+        if bad:
+            L.append("- He skips clips tagged: " + ", ".join("%s (%+.2f)" % (k, v) for v, k in bad))
+    notes = [r for r in records if r.get("status") in ("skip", "fix") and str(r.get("reason", "")).strip()][-limit:]
+    if notes:
+        L.append("- His own reasons on clips he rejected or wanted fixed (newest last):")
+        for r in notes:
+            L.append("    %s: %s" % (r["status"], str(r["reason"]).strip()[:140]))
+    return "\n".join(L) + "\n\n"
+
+
 def adjust(clip, bias, heat=None):
     adj = sum(bias.get(c, 0.0) for c in set(clip.get("tags", []) + clip.get("why", [])))
     adj = max(-1.5, min(1.5, adj))
@@ -139,7 +168,18 @@ def plan_segments(variant, clip, words, cfps, thr=0.6, pad=0.22, tail=0.45, head
         if not order:
             return []
         return join([padded(a, b) for a, b in order])
-    segs = tight(clip["start"], clip["end"])
+    def pieces(a, b):
+        # boring stretches inside the clip (clip["cuts"], source seconds) are taken out; slivers under 1 s are dropped
+        cuts = sorted((float(x), float(y)) for x, y in (clip.get("cuts") or []) if float(y) > float(x) and float(x) < b and float(y) > a)
+        out, cur = [], a
+        for x, y in cuts:
+            if x - cur >= 1.0:
+                out.append((cur, x))
+            cur = max(cur, y)
+        if b - cur >= 1.0:
+            out.append((cur, b))
+        return out or [(a, b)]
+    segs = join([x for a, b in pieces(clip["start"], clip["end"]) for x in tight(a, b)])
     if variant == "context":
         st = clip.get("setup")
         if not st:
@@ -148,7 +188,7 @@ def plan_segments(variant, clip, words, cfps, thr=0.6, pad=0.22, tail=0.45, head
     return segs
 
 
-def build_text(meta, clips, segs, laugh_spans, pause_list, lowconf, scenes, turns, min_pause=1.0):
+def build_text(meta, clips, segs, laugh_spans, pause_list, lowconf, scenes, turns, min_pause=1.0, taste=""):
     """The file Claude reads for the smart pass: whole transcript with markers, plus the rule-based shortlist."""
     L = []
     L.append("FLOW EPISODE PACK")
@@ -161,6 +201,9 @@ def build_text(meta, clips, segs, laugh_spans, pause_list, lowconf, scenes, turn
     if info.get("chapters"):
         L.append("chapters: " + " | ".join("%s %s" % (fmt_t(c["start_time"]), c["title"]) for c in info["chapters"]))
     L.append("")
+    if taste:
+        L.append(taste.rstrip("\n"))
+        L.append("")
     L.append("== RULE-BASED SHORTLIST (a starting point, not the answer) ==")
     for c in clips:
         L.append("%s  %s-%s (%ds)  score %.1f  tags: %s" % (c["id"], fmt_t(c["start"]), fmt_t(c["end"]), c["dur"],

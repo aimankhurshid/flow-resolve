@@ -58,3 +58,7 @@ Changing **Shape** or **Picture** now re-shapes every timeline in the review lis
 
 ## Pace, fades, punch-in (2026-11-14)
 Make timelines card: **Pace** Relaxed / Normal / Fast (shortest silence that gets cut: 1.0 / 0.6 / 0.4 s, speech kept each side 0.30 / 0.22 / 0.12 s; still only at sentence ends). **Audio fade at cuts**: 3-frame fade in/out on each piece's audio (first fades out only, last fades in only). **Punch-in**: every 2nd, 4th... piece gets 110% zoom (zoom only, no grade). Offline tests only, not seen on real Resolve yet.
+
+## Cutting boring parts + learning from reviews (2026-11-14)
+- smart.json clips may carry `"cuts": [[a,b], ...]` (source seconds, sentence-aligned): stretches inside the clip that get taken out. Spoken and With context honour it; pieces under 1 s are dropped. Cuts are picked in the smart pass, not by a rule.
+- Every episode pack now starts with **WHAT AIMAN WANTS**: standing rules (no mid-sentence cuts, only interesting parts, Mike + Rebel Audio, standalone clips), per-tag keep/skip bias, and the latest reasons typed on Skip / Fix. The smart pass reads it first, so typing a reason on every Skip / Fix is the training signal. This is a feedback loop, not model training.

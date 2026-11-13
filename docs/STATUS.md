@@ -41,3 +41,4 @@ Next: word-level model (words own their times; lines are derived), per-word colo
 28. Readable timeline names (video, start, title, version) and a Delete button (two presses) on each review row.
 29. Changing Shape/Picture re-shapes all timelines in the review list in place (clips_shape).
 30. Pace (Relaxed/Normal/Fast), audio fade at cuts, punch-in on alternate pieces in Make timelines. Offline only.
+31. smart.json 'cuts' (boring parts removed inside a clip) + 'What Aiman wants' section in every pack from review reasons. Offline only; existing smart picks have no cuts yet.

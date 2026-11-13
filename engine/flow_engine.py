@@ -1753,7 +1753,7 @@ def _smart(key):
                     "score": float(c.get("score", 9)), "adj": float(c.get("score", 9)) + 5, "smart": True,
                     "hook": c.get("title", ""), "last": "", "why": [c["why"]] if c.get("why") else [],
                     "tags": c.get("tags", []), "title": c.get("title", ""),
-                    "context": None, "setup": c.get("setup"), "order": c.get("order"), "note": c.get("note", "")})
+                    "context": None, "setup": c.get("setup"), "order": c.get("order"), "cuts": c.get("cuts"), "note": c.get("note", "")})
     return out
 
 
@@ -1818,7 +1818,7 @@ def cmd_episode(args):
         sh = os.path.join(out, "sheets", c["id"] + ".jpg")
         c["sheet"] = sh if (args.get("sheets", True) and _contact_sheet(path, c["start"], c["end"], sh)) else None
     meta = {"file": path, "duration": data["duration"], "info": info}
-    txt = FE.build_text(meta, clips, segs, laughs, pauses, lowconf, scenes, turns)
+    txt = FE.build_text(meta, clips, segs, laughs, pauses, lowconf, scenes, turns, taste=FE.taste_notes(_read_reviews()))
     open(os.path.join(out, "episode.txt"), "w", encoding="utf-8").write(txt)
     ep = {"key": key, "file": path, "duration": data["duration"], "info": {k: v for k, v in info.items() if k != "heatmap"},
           "pack": os.path.join(out, "episode.txt"), "made_at": time.time(),
