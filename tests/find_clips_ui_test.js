@@ -17,6 +17,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__args={};
   if(c==='clips_make')return{type:'clips_made',key:'m_1',folder:'FLOW clips / To review',failed:[],made:a.clips.flatMap(k=>a.variants.filter(v=>v!=='context'||k.setup).filter(v=>v!=='reorder').map(v=>({id:k.id,variant:v,timeline:k.id+' '+v,dur:20,status:'review',tags:k.tags,why:k.why,start:k.start,end:k.end})))};
   if(c==='clip_review')return{type:'reviewed',moved:a.items.map(i=>i.timeline),failed:[]};
   if(c==='clip_open')return{type:'clip_opened',timeline:a.timeline};
+  if(c==='clips_shape'){window.__shape=a;return{type:'clips_shaped',done:a.items.map(i=>i.timeline),failed:[],warn:[]}}
   if(c==='clip_delete')return{type:'clip_deleted',deleted:a.items.map(i=>i.timeline),failed:[]};
   return{type:'error',msg:'x '+c}},
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>['/v/big.mp4'],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
@@ -56,6 +57,8 @@ await p.click('.rev:nth-child(1) .k');await p.waitForTimeout(250);
 let ra=await p.evaluate(()=>window.__args.clip_review);ok(ra.items[0].status==='keep','Keep sends keep');
 await p.keyboard.press('2');await p.waitForTimeout(250);ra=await p.evaluate(()=>window.__args.clip_review);ok(ra.items[0].status==='skip','key 2 skips the selected one');
 ok((await p.textContent('#fdRevS')).includes('keep')&&await p.$$eval('.rev .k.on',r=>r.length)===1,'status shown');
+await p.selectOption('#fdShape','4x5');await p.waitForTimeout(250);
+ok(await p.evaluate(()=>window.__shape.shape)==='4x5'&&await p.evaluate(()=>window.__shape.items.length)>=3&&(await p.textContent('#fdMkOut')).includes('Changed'),'changing Shape re-shapes every timeline in review');
 const n0=await p.$$eval('.rev',r=>r.length);
 await p.click('.rev:nth-child(4) .d');ok((await p.textContent('.rev:nth-child(4) .d'))==='Sure?'&&await p.$$eval('.rev',r=>r.length)===n0,'first press on Delete only asks');
 await p.click('.rev:nth-child(4) .d');await p.waitForTimeout(250);

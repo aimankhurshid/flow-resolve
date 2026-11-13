@@ -52,3 +52,6 @@ Cuts: head 0.30 s, tail 0.45 s of room, never more than half the gap to the neig
 
 ## Names and Delete (2026-11-14)
 Timelines are named `<video> <start> - <short title> - Spoken | With context | Reordered`, e.g. `Radio heart show 0m24 - What if I told you you could fire - Spoken`. Each review row has a **Delete** button (press twice: Delete, then Sure?) that runs `clip_delete`: deletes the timeline from Resolve (no undo), opens another timeline first if it was the open one (makes an empty `<project> Main` if nothing is left), and drops it from made.json. Not verified on real Resolve.
+
+## Shape/Picture re-shape the review list (2026-11-14)
+Changing **Shape** or **Picture** now re-shapes every timeline in the review list in place (`clips_shape`): same timelines, new size / Fill or Fit. "Project default" puts a timeline back on the project setting. Make timelines (new clips only) uses the same two boxes. Not verified on real Resolve.

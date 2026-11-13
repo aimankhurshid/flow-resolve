@@ -34,6 +34,8 @@ class TL:
     def GetEndFrame(s): return 90000 + s.items
     def GetSetting(s, k): return "25"
     def SetSetting(s, k, v): s.set = getattr(s, 'set', {}); s.set[k] = v; return True
+    def GetTrackCount(s, k): return 1
+    def GetItemListInTrack(s, k, i): return []
 class MP:
     def __init__(s, src): s.root = Folder("Master"); s.root.clips = [src] if src else []; s.cur = s.root; s.appended = []; s.deleted = []; s.moves = []; s.refuse = False; s.p = None
     def GetRootFolder(s): return s.root
@@ -69,6 +71,7 @@ fails = []
 def t(n, c):
     if not c: fails.append(n)
 fe.save = lambda: None
+fe._R = type("R", (), {"SCALE_USE_PROJECT": 0, "SCALE_FIT": 2, "SCALE_FILL": 3})()
 src = Media({"File Path": FILE, "FPS": "25"})
 P = Proj(src); fe.project = lambda: P
 r = run(fe.cmd_clips_make, {"key": KEY, "clips": clips, "variants": ["spoken", "context", "reorder"]})
@@ -114,6 +117,8 @@ json.dump({"clips": [{"start": 30, "end": 37, "title": "Big reveal", "why": "pay
 ep = run(fe.cmd_episode_load, {"key": KEY})
 t("smart picks come first and are marked", ep["clips"][0].get("smart") and ep["clips"][0]["title"] == "Big reveal" and ep["smart"] == 1)
 t("a broken smart entry is skipped", len(ep["clips"]) == 3)
+sp = run(fe.cmd_clips_shape, {"items": [{"timeline": names[1]}, {"timeline": "nope"}], "shape": "1x1"})
+t("existing timelines can be re-shaped in place", sp["done"] == [names[1]] and sp["failed"] == ["nope"] and [x for x in P.tls if x.n == names[1]][0].set["timelineResolutionWidth"] == "1080" and [x for x in P.tls if x.n == names[1]][0].set["timelineResolutionHeight"] == "1080")
 dl = run(fe.cmd_clip_delete, {"items": [{"timeline": names[0]}, {"timeline": "nope"}]})
 t("delete removes the timeline and the made.json entry", dl["deleted"] == [names[0]] and dl["failed"] == ["nope"] and names[0] not in [x.n for x in P.tls] and names[0] not in [m["timeline"] for m in json.load(open(TOOLS + "/episodes/%s/made.json" % KEY))])
 t("deleting never touches the user's own timeline", "My edit" in [x.n for x in P.tls])

@@ -2064,6 +2064,45 @@ def cmd_clip_open(args):
     emit("clip_opened", timeline=t.GetName())
 
 
+def cmd_clips_shape(args):
+    """Change the shape (9:16, 4:5, 1:1, 16:9) and/or Fill/Fit of timelines that already exist, in place: no new timelines.
+    shape/fit empty = back to the project's own setting."""
+    p = project()
+    shape, fit = args.get("shape") or "", args.get("fit") or ""
+    done, bad, warn = [], [], set()
+    for n in [i.get("timeline") if isinstance(i, dict) else i for i in (args.get("items") or [])]:
+        t = timeline_by_name(p, n)
+        if not t:
+            bad.append(n)
+            continue
+        try:
+            if shape in SHAPES:
+                if not _set_shape(t, shape):
+                    warn.add("Resolve wouldn't change a timeline's size. Open Timeline > Settings once and untick 'Use project settings'.")
+                    bad.append(n)
+                    continue
+            else:
+                t.SetSetting("useCustomSettings", "0")
+            its = []
+            for k in range(1, int(t.GetTrackCount("video")) + 1):
+                its += t.GetItemListInTrack("video", k) or []
+            if fit in ("fill", "fit"):
+                if not _set_fit(its, fit):
+                    warn.add("Resolve wouldn't set Fill/Fit.")
+            else:
+                use = getattr(R(), "SCALE_USE_PROJECT", None)
+                for it in its:
+                    try:
+                        it.SetProperty("Scaling", use if use is not None else 0)
+                    except Exception:
+                        pass
+            done.append(n)
+        except Exception as e:
+            bad.append(n)
+            warn.add(str(e)[:80])
+    emit("clips_shaped", done=done, failed=bad, warn=sorted(warn))
+
+
 def cmd_clip_delete(args):
     """Delete timelines FLOW made (the panel asks twice first). Resolve has no undo for this. If one of them is the open
     timeline, another one is opened first, and an empty one is made if nothing else is left."""
@@ -2147,7 +2186,7 @@ def cmd_textscan(args):
     emit("textscan", key=key, **res)
 
 
-COMMANDS = {"episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"

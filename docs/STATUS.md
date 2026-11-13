@@ -39,3 +39,4 @@ Next: word-level model (words own their times; lines are derived), per-word colo
 26. Shape + Fill/Fit options when making timelines, and breathing room at clip heads/tails/cuts (head 0.30 s, tail 0.45 s, cut only dead air >= 0.6 s, 0.22 s kept each side). See docs/FIND_CLIPS.md. Not verified on real Resolve.
 27. Fixed word times drifting early (whisper --vad clock mismatch), clips snap to whole sentences and trimming only cuts between sentences. Run scripts/fix_cached_times.py once for already-cached transcripts. Not verified on real Resolve.
 28. Readable timeline names (video, start, title, version) and a Delete button (two presses) on each review row.
+29. Changing Shape/Picture re-shapes all timelines in the review list in place (clips_shape).

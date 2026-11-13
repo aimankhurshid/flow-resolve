@@ -866,7 +866,7 @@ $('fdSmart').onclick=async()=>{if(!fd.ep){log('Analyze first.');return}const got
 $('fdCopy').onclick=()=>{if(fd.ep){navigator.clipboard&&navigator.clipboard.writeText(fd.ep.pack).catch(()=>{});log('Pack path(s) copied.')}};
 $('fdTop').onclick=()=>{if(!fd.ep)return;fd.sel=new Set(fd.ep.clips.filter(c=>fd.tag==='all'||(c.tags||[]).includes(fd.tag)).slice(0,10).map(c=>c.id));fdList()};
 $('fdNone').onclick=()=>{fd.sel.clear();if(fd.ep)fdList()};
-$('fdMake').onclick=async()=>{if(!fd.ep)return;document.querySelectorAll('#fdList input[data-id]').forEach(i=>{if(i.checked)fd.sel.add(i.dataset.id)});const ids=[...fd.sel].filter(id=>fd.ep.clips.some(c=>c.id===id));if(!ids.length){log('Tick some clips first (or press Tick top 10).');$('fdMkOut').textContent='Nothing ticked. Tick the clips you want (the boxes on the left of each row), then press Make timelines.';return}
+$('fdMake').onclick=async()=>{if(!fd.ep)return;document.querySelectorAll('#fdList input[data-id]').forEach(i=>{if(i.checked)fd.sel.add(i.dataset.id)});const ids=[...fd.sel].filter(id=>fd.ep.clips.some(c=>c.id===id));if(!ids.length){log('Tick some clips first (or press Tick top 10).');$('fdMkOut').textContent='No clip is ticked. Tick clips in the list on the right (the small box at the left of each clip row) to make new timelines. To re-shape the timelines you already made, just change Shape or Picture.';return}
   const variants=[['vSpoken','spoken'],['vContext','context'],['vReorder','reorder']].filter(x=>$(x[0]).checked).map(x=>x[1]);if(!variants.length){log('Pick at least one version.');$('fdMkOut').textContent='Tick at least one version (As spoken, With context or Reordered).';return}
   const picked=fd.ep.clips.filter(c=>fd.sel.has(c.id));const byKey={};picked.forEach(c=>(byKey[c.key]=byKey[c.key]||[]).push(c));
   $('fdMake').disabled=true;$('fdMkBar').style.width='3%';$('fdMkOut').textContent='Making timelines…';let n=0,bad=[],folder='',warns=[];
@@ -876,6 +876,13 @@ $('fdMake').onclick=async()=>{if(!fd.ep)return;document.querySelectorAll('#fdLis
     if(r&&r.type==='clips_made'){const mm=r.made.map(m=>({...m,key}));fd.made=[...fd.made.filter(m=>!mm.some(x=>x.timeline===m.timeline)),...mm];n+=r.made.length;bad=bad.concat(r.failed);folder=r.folder;(r.warn||[]).forEach(w=>{if(!warns.includes(w))warns.push(w)})}else bad.push(key)}
   $('fdMake').disabled=false;$('fdMkBar').style.width='100%';
   $('fdMkOut').textContent='Made '+n+' timelines in '+(folder||'FLOW clips / To review')+(bad.length?(' · '+bad.length+' failed: '+bad.join(', ')):'')+'.'+(warns.length?(' '+warns.join(' ')):'');fdRev()};
+// changing Shape / Picture re-shapes every timeline already in the review list, in place
+async function fdReshape(){const names=fd.made.map(m=>m.timeline);if(!names.length)return;
+  const shape=$('fdShape').value,fit=$('fdFit').value;$('fdMkOut').textContent='Changing '+names.length+' timelines…';
+  const r=await runJob('clips_shape',{items:names.map(n=>({timeline:n})),shape,fit});
+  if(r&&r.type==='clips_shaped'){$('fdMkOut').textContent='Changed '+r.done.length+' timelines in review to '+($('fdShape').selectedOptions[0].text)+', '+($('fdFit').selectedOptions[0].text)+'.'+(r.failed.length?(' '+r.failed.length+' failed.'):'')+(r.warn.length?(' '+r.warn.join(' ')):'')}
+  else $('fdMkOut').textContent='Could not change the shape.'}
+$('fdShape').onchange=fdReshape;$('fdFit').onchange=fdReshape;
 // review queue
 function fdRev(){const all=fd.made;$('fdRevCard').style.display=all.length?'block':'none';
   const box=$('fdRev');box.innerHTML='';all.forEach((m,i)=>{const d=document.createElement('div');d.className='rev'+(i===fd.cur?' sel':'');
