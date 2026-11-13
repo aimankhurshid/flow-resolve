@@ -57,6 +57,7 @@ ok(await p.isVisible('#fdRevCard')&&await p.$$eval('.rev',r=>r.length)===4,'revi
 // review with keys and buttons
 await p.click('.rev:nth-child(1) .k');await p.waitForTimeout(250);
 let ra=await p.evaluate(()=>window.__args.clip_review);ok(ra.items[0].status==='keep','Keep sends keep');
+ok((await p.textContent('#fdMkOut')).includes('Marked keep'),'Keep says what it did');
 await p.keyboard.press('2');await p.waitForTimeout(250);ra=await p.evaluate(()=>window.__args.clip_review);ok(ra.items[0].status==='skip','key 2 skips the selected one');
 ok((await p.textContent('#fdRevS')).includes('keep')&&await p.$$eval('.rev .k.on',r=>r.length)===1,'status shown');
 await p.selectOption('#fdShape','4x5');await p.waitForTimeout(250);

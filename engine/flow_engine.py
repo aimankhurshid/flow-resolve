@@ -1717,16 +1717,21 @@ def _campaign_rules(path):
 
 
 def _read_reviews():
-    out = []
+    """One verdict per timeline: the latest one wins. (Pressing a button twice, or changing your mind, must not count the
+    same clip several times: every Skip with 'boring' moves the cut threshold.)"""
+    latest = {}
     try:
         for line in open(REVIEWS, encoding="utf-8"):
             try:
-                out.append(json.loads(line))
+                r = json.loads(line)
             except ValueError:
-                pass
+                continue
+            k = (r.get("key"), r.get("timeline"))
+            latest.pop(k, None)
+            latest[k] = r
     except OSError:
         pass
-    return out
+    return list(latest.values())
 
 
 def _contact_sheet(path, a, b, out):
@@ -2241,6 +2246,9 @@ def cmd_clip_review(args):
             if m["timeline"] == it["timeline"]:
                 m["status"] = st
         c = byid.get(it.get("id")) or next((m for m in made if m["timeline"] == it["timeline"]), {})
+        prev = next((r for r in _read_reviews() if r.get("key") == key and r.get("timeline") == it["timeline"]), None)
+        if prev and prev.get("status") == st and prev.get("reason", "") == it.get("reason", ""):
+            continue                                        # same verdict again: moved, but not logged twice
         with open(REVIEWS, "a", encoding="utf-8") as f:
             f.write(json.dumps({"t": int(time.time()), "key": key, "id": it.get("id"), "timeline": it["timeline"], "status": st,
                                 "reason": it.get("reason", ""), "campaign": _campaign_dir(ep.get("file"))[1], "tags": c.get("tags", []), "why": c.get("why", []),

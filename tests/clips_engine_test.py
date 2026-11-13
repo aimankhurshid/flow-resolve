@@ -111,6 +111,18 @@ lines = [json.loads(l) for l in open(TOOLS + "/data/reference/notes/clip_reviews
 t("choices are logged with tags", len(lines) == 2 and lines[0]["tags"] == ["Q&A"] and lines[0]["reason"] == "great hook")
 t("made.json status updated", [m["status"] for m in json.load(open(TOOLS + "/episodes/%s/made.json" % KEY)) if m["timeline"] == names[0]] == ["keep"])
 t("log is read back", len(fe._read_reviews()) == 2)
+# the same button pressed again: still moves, but is not counted twice
+for _ in range(3):
+    run(fe.cmd_clip_review, {"key": KEY, "items": [{"timeline": names[0], "id": "C01", "status": "keep", "reason": "great hook"}]})
+t("pressing Keep again does not log it again", len([l for l in open(TOOLS + "/data/reference/notes/clip_reviews.jsonl")]) == 2)
+# changing your mind: the newest verdict is the one that counts, and an old log with repeats is read as one verdict
+run(fe.cmd_clip_review, {"key": KEY, "items": [{"timeline": names[0], "id": "C01", "status": "skip", "reason": "boring"}]})
+dup = {"key": KEY, "timeline": names[3], "status": "skip", "reason": "boring"}
+with open(TOOLS + "/data/reference/notes/clip_reviews.jsonl", "a") as _f:
+    _f.write((json.dumps(dup) + "\n") * 5)
+rr = fe._read_reviews()
+t("newest verdict wins per timeline", [r["status"] for r in rr if r["timeline"] == names[0]] == ["skip"] and len(rr) == 2)
+t("repeated lines count once", len([r for r in rr if r["timeline"] == names[3]]) == 1)
 # proxy
 src.props["Proxy"] = "None"
 t("no proxy reported", run(fe.cmd_proxy_check, {"file": FILE})["ok"] is False)
