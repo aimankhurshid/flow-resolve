@@ -39,6 +39,10 @@ ok((await p.textContent('#fdProxyT')).includes('Generate Proxy Media'),'proxy ba
 // preview
 await p.click('.fclip .pv');await p.waitForTimeout(200);ok(await p.$$eval('.fclip video',v=>v.length)===1,'inline preview');
 // tick + make
+await p.click('#fdNone');await p.click('.fclip:nth-child(1) input');await p.click('.fclip:nth-child(2) input');
+await p.evaluate(()=>{fd.sel.clear()});  // even if the panel's own list lost track, the ticked boxes still count
+await p.click('#fdMake');await p.waitForTimeout(400);
+ok(await p.evaluate(()=>window.__args.clips_make.clips.length)===2,'hand-ticked boxes are used');
 await p.click('#fdTop');ok(await p.$$eval('.fclip input:checked',r=>r.length)===3,'tick top 10');
 await p.click('#fdMake');await p.waitForTimeout(400);
 const a=await p.evaluate(()=>window.__args.clips_make);

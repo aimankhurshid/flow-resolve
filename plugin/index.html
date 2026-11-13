@@ -832,7 +832,7 @@ function fdList(){const box=$('fdList');box.innerHTML='';const L=fd.ep.clips.fil
   $('fdCount').textContent=L.length+' of '+fd.ep.clips.length;
   L.forEach(c=>{const d=document.createElement('div');d.className='fclip';
     const cx=c.context,su=fdSetup(c);
-    d.innerHTML='<input type="checkbox" '+(fd.sel.has(c.id)?'checked':'')+'><div><div class="top"><b>'+esc(c.id)+'</b><span>'+mmss(c.start)+'–'+mmss(c.end)+' · '+Math.round(c.dur)+' s</span>'+(c.smart?'<span class="chip smart">smart pick</span>':'')+(c.tags||[]).map(t=>'<span class="chip tag">'+esc(t)+'</span>').join('')+'<span class="hint">score '+(c.adj!=null?c.adj:c.score)+(c.replay!=null?' · replayed '+c.replay:'')+'</span></div>'
+    d.innerHTML='<input type="checkbox" data-id="'+esc(c.id)+'" '+(fd.sel.has(c.id)?'checked':'')+'><div><div class="top"><b>'+esc(c.id)+'</b><span>'+mmss(c.start)+'–'+mmss(c.end)+' · '+Math.round(c.dur)+' s</span>'+(c.smart?'<span class="chip smart">smart pick</span>':'')+(c.tags||[]).map(t=>'<span class="chip tag">'+esc(t)+'</span>').join('')+'<span class="hint">score '+(c.adj!=null?c.adj:c.score)+(c.replay!=null?' · replayed '+c.replay:'')+'</span></div>'
       +(fd.ep.multi?('<div class="hint">'+esc(c.fname)+'</div>'):'')
       +'<div class="hk">'+esc(c.title||c.hook||'')+'</div><div>'+(c.why||[]).map(w=>'<span class="chip">'+esc(w)+'</span>').join('')+'</div>'
       +(cx?('<div class="cx '+cx.conf+'">Needs context ('+cx.conf+'): '+esc(cx.reasons.join('; '))+(cx.setup?(' → setup '+mmss(cx.setup.start)+'–'+mmss(cx.setup.end)+': "'+esc(cx.setup.text.slice(0,110))+'"'):' → no setup found, check by hand')+'</div>'):'')
@@ -866,7 +866,7 @@ $('fdSmart').onclick=async()=>{if(!fd.ep){log('Analyze first.');return}const got
 $('fdCopy').onclick=()=>{if(fd.ep){navigator.clipboard&&navigator.clipboard.writeText(fd.ep.pack).catch(()=>{});log('Pack path(s) copied.')}};
 $('fdTop').onclick=()=>{if(!fd.ep)return;fd.sel=new Set(fd.ep.clips.filter(c=>fd.tag==='all'||(c.tags||[]).includes(fd.tag)).slice(0,10).map(c=>c.id));fdList()};
 $('fdNone').onclick=()=>{fd.sel.clear();if(fd.ep)fdList()};
-$('fdMake').onclick=async()=>{if(!fd.ep)return;const ids=[...fd.sel];if(!ids.length){log('Tick some clips first (or press Tick top 10).');$('fdMkOut').textContent='Nothing ticked. Tick the clips you want (the boxes on the left of each row), then press Make timelines.';return}
+$('fdMake').onclick=async()=>{if(!fd.ep)return;document.querySelectorAll('#fdList input[data-id]').forEach(i=>{if(i.checked)fd.sel.add(i.dataset.id)});const ids=[...fd.sel].filter(id=>fd.ep.clips.some(c=>c.id===id));if(!ids.length){log('Tick some clips first (or press Tick top 10).');$('fdMkOut').textContent='Nothing ticked. Tick the clips you want (the boxes on the left of each row), then press Make timelines.';return}
   const variants=[['vSpoken','spoken'],['vContext','context'],['vReorder','reorder']].filter(x=>$(x[0]).checked).map(x=>x[1]);if(!variants.length){log('Pick at least one version.');$('fdMkOut').textContent='Tick at least one version (As spoken, With context or Reordered).';return}
   const picked=fd.ep.clips.filter(c=>fd.sel.has(c.id));const byKey={};picked.forEach(c=>(byKey[c.key]=byKey[c.key]||[]).push(c));
   $('fdMake').disabled=true;$('fdMkBar').style.width='3%';$('fdMkOut').textContent='Making timelines…';let n=0,bad=[],folder='',warns=[];
