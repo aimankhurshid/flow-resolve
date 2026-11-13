@@ -208,7 +208,7 @@ body.adv #tbl select.adv{display:inline-block}
 <div class="col" id="fdLeft">
   <div class="card" id="fdProxy"><h3>Proxies <span id="fdProxyS">not checked</span></h3><div class="hint" id="fdProxyT"></div><div class="row"><button id="fdProxyB">Check</button></div></div>
   <div class="card"><h3>1 · Episode <span id="fdInfo"></span></h3>
-    <div class="row"><button id="fdUse" class="on">This timeline's video</button><button id="fdPick">Pick a video…</button></div>
+    <div class="row"><button id="fdUse" class="on">This timeline's video</button><button id="fdPick">Pick video(s)…</button></div>
     <div class="hint" id="fdFile">Uses the video on V1 of the open timeline.</div>
     <div class="row"><input id="fdUrl" style="flex:1" placeholder="YouTube link (optional: title, chapters, Most Replayed)"><button id="fdUrlB">Get info</button></div>
     <div class="row"><input id="fdTitle" style="flex:1" placeholder="Episode title / guests (optional)"></div>
@@ -801,17 +801,27 @@ $('tiDry').onclick=()=>tiRun(true);$('tiGo').onclick=()=>tiRun(false);
 $('tiWin').onclick=()=>{if(!story){log('Run Story first.');return}$('tiFrom').value=((story.win.a-story.start)/story.fps).toFixed(1);$('tiTo').value=((story.win.b-story.start)/story.fps+1).toFixed(1)};
 
 
-// ---------------------------------------------------------------- Find clips
-let fd={file:null,ep:null,sel:new Set(),tag:'all',made:[],cur:-1,busy:''};
+// ---------------------------------------------------------------- Find clips (one video or a whole folder of them)
+let fd={files:[],eps:{},ep:null,sel:new Set(),tag:'all',made:[],cur:-1,busy:''};
 const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
-function fdProg(ev){if(ev.stage==='signals'||(ev.stage==='transcribe'&&fd.busy==='an')){$('fdBar').style.width=(ev.pct||0)+'%';return true}
+const fbn=f=>String(f).split('/').pop();
+function fdProg(ev){if(ev.stage==='signals'||(ev.stage==='transcribe'&&fd.busy==='an')){const n=fd.nFiles||1,i=fd.iFile||0;$('fdBar').style.width=Math.min(100,100*(i+(ev.pct||0)/100)/n)+'%';return true}
   if(ev.stage==='timelines'){$('fdMkBar').style.width=(ev.pct||0)+'%';return true}return false}
-function fdShow(){status();if(fd.ep)fdProxy();else if(prefs.fdKey&&!fd.loading){fd.loading=true;runJob('episode_load',{key:prefs.fdKey}).then(r=>{fd.loading=false;if(r&&r.type==='episode'){fdSet(r)}})}}
-function fdSet(ep){fd.ep=ep;fd.made=ep.made||[];prefs.fdKey=ep.key;savePrefs();
-  $('fdFile').textContent=ep.file;$('fdInfo').textContent=mmss(ep.duration)+' long';
-  const st=ep.stats||{};$('fdStats').textContent=(st.laughs||0)+' laughs/applause · '+(st.pauses||0)+' long pauses · '+(st.unsure_words||0)+' shaky words · '+(st.scene_cuts||0)+' scene cuts'+(st.speaker_turns?(' · '+st.speaker_turns+' speaker turns'):'');
-  $('fdPack').textContent=ep.pack||'';$('fdSmartS').textContent=ep.smart?(ep.smart+' smart picks loaded'):'none yet';
-  $('fdMake').disabled=false;fd.sel=new Set([...fd.sel].filter(id=>ep.clips.some(c=>c.id===id)));
+function fdShow(){status();if(fd.ep)fdProxy();else if((prefs.fdKeys||[]).length&&!fd.loading){fd.loading=true;(async()=>{const got=[];for(const k of prefs.fdKeys){const r=await runJob('episode_load',{key:k});if(r&&r.type==='episode')got.push(r)}fd.loading=false;if(got.length)fdSetAll(got)})()}}
+// merge one or more episode packs into one list. Clip ids get a file prefix so they stay unique across videos.
+function fdSetAll(list){fd.eps={};list.forEach(e=>fd.eps[e.key]=e);const multi=list.length>1;
+  const clips=[],made=[];let dur=0,st={laughs:0,pauses:0,unsure_words:0,scene_cuts:0,speaker_turns:0},smart=0;
+  list.forEach((e,i)=>{dur+=e.duration||0;smart+=e.smart||0;for(const k of Object.keys(st))st[k]+=(e.stats||{})[k]||0;
+    const pre=multi?('F'+String(i+1).padStart(2,'0')+'-'):'';
+    (e.clips||[]).forEach(c=>clips.push({...c,rid:c.id,id:pre+c.id,key:e.key,file:e.file,fname:fbn(e.file)}));
+    (e.made||[]).forEach(m=>made.push({...m,key:e.key}))});
+  clips.sort((a,b)=>(b.adj!=null?b.adj:b.score)-(a.adj!=null?a.adj:a.score));
+  fd.ep={key:list[0].key,keys:list.map(e=>e.key),files:list.map(e=>e.file),duration:dur,stats:st,clips,smart,pack:list.map(e=>e.pack).join('\n'),multi};
+  fd.made=made;prefs.fdKeys=fd.ep.keys;savePrefs();
+  $('fdFile').textContent=multi?(list.length+' videos'):list[0].file;$('fdInfo').textContent=mmss(dur)+' long'+(multi?' in total':'');
+  $('fdStats').textContent=st.laughs+' laughs/applause · '+st.pauses+' long pauses · '+st.unsure_words+' shaky words · '+st.scene_cuts+' scene cuts'+(st.speaker_turns?(' · '+st.speaker_turns+' speaker turns'):'');
+  $('fdPack').textContent=fd.ep.pack;$('fdSmartS').textContent=smart?(smart+' smart picks loaded'):'none yet';
+  $('fdMake').disabled=false;fd.sel=new Set([...fd.sel].filter(id=>clips.some(c=>c.id===id)));
   fdChips();fdList();fdRev();fdProxy()}
 function fdChips(){const tags=['all',...new Set(fd.ep.clips.flatMap(c=>c.tags||[]))];const box=$('fdChips');box.innerHTML='';
   tags.forEach(t=>{const b=document.createElement('button');b.textContent=t==='all'?'All':t;b.className=fd.tag===t?'on':'';b.onclick=()=>{fd.tag=t;fdChips();fdList()};box.appendChild(b)})}
@@ -821,40 +831,49 @@ function fdList(){const box=$('fdList');box.innerHTML='';const L=fd.ep.clips.fil
   L.forEach(c=>{const d=document.createElement('div');d.className='fclip';
     const cx=c.context,su=fdSetup(c);
     d.innerHTML='<input type="checkbox" '+(fd.sel.has(c.id)?'checked':'')+'><div><div class="top"><b>'+esc(c.id)+'</b><span>'+mmss(c.start)+'–'+mmss(c.end)+' · '+Math.round(c.dur)+' s</span>'+(c.smart?'<span class="chip smart">smart pick</span>':'')+(c.tags||[]).map(t=>'<span class="chip tag">'+esc(t)+'</span>').join('')+'<span class="hint">score '+(c.adj!=null?c.adj:c.score)+(c.replay!=null?' · replayed '+c.replay:'')+'</span></div>'
+      +(fd.ep.multi?('<div class="hint">'+esc(c.fname)+'</div>'):'')
       +'<div class="hk">'+esc(c.title||c.hook||'')+'</div><div>'+(c.why||[]).map(w=>'<span class="chip">'+esc(w)+'</span>').join('')+'</div>'
       +(cx?('<div class="cx '+cx.conf+'">Needs context ('+cx.conf+'): '+esc(cx.reasons.join('; '))+(cx.setup?(' → setup '+mmss(cx.setup.start)+'–'+mmss(cx.setup.end)+': "'+esc(cx.setup.text.slice(0,110))+'"'):' → no setup found, check by hand')+'</div>'):'')
       +(c.setup&&c.smart?('<div class="cx high">Setup '+mmss(c.setup.start)+'–'+mmss(c.setup.end)+'</div>'):'')+(c.note?('<div class="hint">'+esc(c.note)+'</div>'):'')
       +'<div class="row" style="margin-top:6px"><button class="pv">Preview</button>'+(su?'<button class="ps">Play setup</button>':'')+'</div><div class="pvbox"></div></div>'
       +'<div>'+(c.sheet?'<img src="file://'+c.sheet+'">':'')+'</div>';
     d.querySelector('input').onchange=e=>{e.target.checked?fd.sel.add(c.id):fd.sel.delete(c.id)};
-    const play=async(a,b,id)=>{const r=await runJob('clip_preview',{key:fd.ep.key,id,start:a,end:b});if(r&&r.type==='clip_preview'){const bx=d.querySelector('.pvbox');bx.innerHTML='<video controls autoplay playsinline></video>';bx.firstChild.src='file://'+r.path}else log('Preview failed.')};
-    d.querySelector('.pv').onclick=()=>play(c.start,c.end,c.id);
-    if(su)d.querySelector('.ps').onclick=()=>play(su.start,su.end,c.id+'s');
+    const play=async(a,b,id)=>{const r=await runJob('clip_preview',{key:c.key,id,start:a,end:b});if(r&&r.type==='clip_preview'){const bx=d.querySelector('.pvbox');bx.innerHTML='<video controls autoplay playsinline></video>';bx.firstChild.src='file://'+r.path}else log('Preview failed.')};
+    d.querySelector('.pv').onclick=()=>play(c.start,c.end,c.rid||c.id);
+    if(su)d.querySelector('.ps').onclick=()=>play(su.start,su.end,(c.rid||c.id)+'s');
     box.appendChild(d)})}
-$('fdUse').onclick=()=>{fd.file=null;$('fdUse').classList.add('on');$('fdFile').textContent='Uses the video on V1 of the open timeline.'};
-$('fdPick').onclick=async()=>{const f=await flow.pick('video');if(f&&f[0]){fd.file=f[0];$('fdUse').classList.remove('on');$('fdFile').textContent=f[0]}};
+function fdFiles(list){fd.files=list;const one=list.length===1;$('fdUse').classList.toggle('on',!list.length);
+  $('fdFile').textContent=list.length?(one?list[0]:(list.length+' videos: '+list.slice(0,3).map(fbn).join(', ')+(list.length>3?'…':''))):'Uses the video on V1 of the open timeline.'}
+$('fdUse').onclick=()=>fdFiles([]);
+$('fdPick').onclick=async()=>{const f=await flow.pick('video');if(f&&f.length)fdFiles(f)};
 $('fdUrlB').onclick=async()=>{const url=$('fdUrl').value.trim();if(!url)return;$('fdUrlB').disabled=true;
   const r=await runJob('episode_info',{url,key:fd.ep&&fd.ep.key});$('fdUrlB').disabled=false;
   if(r&&r.type==='episode_info'){if(r.title&&!$('fdTitle').value)$('fdTitle').value=r.title;log('Got "'+r.title+'"'+(r.chapters&&r.chapters.length?' · '+r.chapters.length+' chapters':'')+(r.heat?' · Most Replayed data':'')+'. Press Analyze to use it.');fd.url=url}else log('Could not read that link.')};
-$('fdGo').onclick=async()=>{$('fdGo').disabled=true;fd.busy='an';$('fdBar').style.width='3%';log('Analyzing the episode…');
+$('fdGo').onclick=async()=>{$('fdGo').disabled=true;fd.busy='an';$('fdBar').style.width='2%';
   const info={title:$('fdTitle').value.trim(),url:fd.url||''};
   const kw=$('fdKw').value.split(',').map(x=>x.trim()).filter(Boolean);
-  let r=await runJob('episode',{file:fd.file||undefined,info,keywords:kw.length?kw:undefined});
-  if(r&&r.type==='episode'&&fd.url){await runJob('episode_info',{url:fd.url,key:r.key});r=await runJob('episode',{file:fd.file||undefined,info,keywords:kw.length?kw:undefined})}
+  const files=fd.files.length?fd.files:[undefined];fd.nFiles=files.length;const got=[];
+  for(let i=0;i<files.length;i++){fd.iFile=i;log('Analyzing '+(files.length>1?('video '+(i+1)+' of '+files.length+': '+fbn(files[i])):'the episode')+'…');
+    let r=await runJob('episode',{file:files[i],info,keywords:kw.length?kw:undefined,top:files.length>1?6:12});
+    if(r&&r.type==='episode'&&fd.url&&files.length===1){await runJob('episode_info',{url:fd.url,key:r.key});r=await runJob('episode',{file:files[i],info,keywords:kw.length?kw:undefined})}
+    if(r&&r.type==='episode')got.push(r);else{log('Skipped '+(files[i]?fbn(files[i]):'the timeline video')+': analysis failed.')}}
   fd.busy='';$('fdGo').disabled=false;$('fdBar').style.width='100%';
-  if(r&&r.type==='episode'){fdSet(r);log('Found '+r.clips.length+' clips. Tell Claude "smart pass" for a deeper read, or tick clips and make timelines.')}else log('Analyze failed.')};
-$('fdSmart').onclick=async()=>{if(!fd.ep){log('Analyze the episode first.');return}const r=await runJob('episode_load',{key:fd.ep.key});if(r&&r.type==='episode'){fdSet(r);log(r.smart?r.smart+' smart picks loaded.':'No smart picks yet. Tell Claude "smart pass".')}};
-$('fdCopy').onclick=()=>{if(fd.ep){navigator.clipboard&&navigator.clipboard.writeText(fd.ep.pack).catch(()=>{});log('Pack path copied: '+fd.ep.pack)}};
+  if(got.length){fdSetAll(got);log('Found '+fd.ep.clips.length+' clips'+(got.length>1?(' across '+got.length+' videos'):'')+'. Tell Claude "smart pass" for a deeper read, or tick clips and make timelines.')}};
+$('fdSmart').onclick=async()=>{if(!fd.ep){log('Analyze first.');return}const got=[];for(const k of fd.ep.keys){const r=await runJob('episode_load',{key:k});if(r&&r.type==='episode')got.push(r)}
+  if(got.length){fdSetAll(got);log(fd.ep.smart?fd.ep.smart+' smart picks loaded.':'No smart picks yet. Tell Claude "smart pass".')}};
+$('fdCopy').onclick=()=>{if(fd.ep){navigator.clipboard&&navigator.clipboard.writeText(fd.ep.pack).catch(()=>{});log('Pack path(s) copied.')}};
 $('fdTop').onclick=()=>{if(!fd.ep)return;fd.sel=new Set(fd.ep.clips.filter(c=>fd.tag==='all'||(c.tags||[]).includes(fd.tag)).slice(0,10).map(c=>c.id));fdList()};
 $('fdNone').onclick=()=>{fd.sel.clear();if(fd.ep)fdList()};
 $('fdMake').onclick=async()=>{if(!fd.ep)return;const ids=[...fd.sel];if(!ids.length){log('Tick some clips first (or press Tick top 10).');return}
   const variants=[['vSpoken','spoken'],['vContext','context'],['vReorder','reorder']].filter(x=>$(x[0]).checked).map(x=>x[1]);if(!variants.length){log('Pick at least one version.');return}
-  const clips=fd.ep.clips.filter(c=>fd.sel.has(c.id)).map(c=>({id:c.id,start:c.start,end:c.end,title:c.title||'',hook:c.hook||'',tags:c.tags||[],why:c.why||[],order:c.order||null,setup:fdSetup(c)||null}));
-  $('fdMake').disabled=true;$('fdMkBar').style.width='3%';$('fdMkOut').textContent='Making timelines…';
-  const r=await runJob('clips_make',{key:fd.ep.key,clips,variants,tighten:$('fdTight').checked});$('fdMake').disabled=false;$('fdMkBar').style.width='100%';
-  if(r&&r.type==='clips_made'){fd.made=[...fd.made.filter(m=>!r.made.some(x=>x.timeline===m.timeline)),...r.made];
-    $('fdMkOut').textContent='Made '+r.made.length+' timelines in '+r.folder+(r.failed.length?(' · '+r.failed.length+' failed: '+r.failed.join(', ')):'')+'.';fdRev()}
-  else $('fdMkOut').textContent='Could not make the timelines.'};
+  const picked=fd.ep.clips.filter(c=>fd.sel.has(c.id));const byKey={};picked.forEach(c=>(byKey[c.key]=byKey[c.key]||[]).push(c));
+  $('fdMake').disabled=true;$('fdMkBar').style.width='3%';$('fdMkOut').textContent='Making timelines…';let n=0,bad=[],folder='';
+  for(const key of Object.keys(byKey)){
+    const clips=byKey[key].map(c=>({id:c.id,start:c.start,end:c.end,title:c.title||'',hook:c.hook||'',tags:c.tags||[],why:c.why||[],order:c.order||null,setup:fdSetup(c)||null}));
+    const r=await runJob('clips_make',{key,clips,variants,tighten:$('fdTight').checked});
+    if(r&&r.type==='clips_made'){const mm=r.made.map(m=>({...m,key}));fd.made=[...fd.made.filter(m=>!mm.some(x=>x.timeline===m.timeline)),...mm];n+=r.made.length;bad=bad.concat(r.failed);folder=r.folder}else bad.push(key)}
+  $('fdMake').disabled=false;$('fdMkBar').style.width='100%';
+  $('fdMkOut').textContent='Made '+n+' timelines in '+(folder||'FLOW clips / To review')+(bad.length?(' · '+bad.length+' failed: '+bad.join(', ')):'')+'.';fdRev()};
 // review queue
 function fdRev(){const all=fd.made;$('fdRevCard').style.display=all.length?'block':'none';
   const box=$('fdRev');box.innerHTML='';all.forEach((m,i)=>{const d=document.createElement('div');d.className='rev'+(i===fd.cur?' sel':'');
@@ -867,20 +886,20 @@ function fdRev(){const all=fd.made;$('fdRevCard').style.display=all.length?'bloc
   const k=all.filter(m=>m.status==='keep').length,sk=all.filter(m=>m.status==='skip').length,fx=all.filter(m=>m.status==='fix').length;
   $('fdRevS').textContent=(all.length-k-sk-fx)+' to review · '+k+' keep · '+sk+' skip · '+fx+' fix   (J/K move, 1 keep, 2 skip, 3 fix)'}
 async function fdReview(i,st){const m=fd.made[i];if(!m||!fd.ep)return;
-  const r=await runJob('clip_review',{key:fd.ep.key,items:[{timeline:m.timeline,id:m.id,status:st,reason:m.reason||''}]});
+  const r=await runJob('clip_review',{key:m.key||fd.ep.key,items:[{timeline:m.timeline,id:m.id,status:st,reason:m.reason||''}]});
   if(r&&r.type==='reviewed'&&r.moved.length){m.status=st;fd.cur=Math.min(fd.made.length-1,i+1);fdRev()}else log('Could not move it: '+((r&&r.failed||[]).join(', ')||'unknown')+' (was it renamed?)')}
 document.addEventListener('keydown',e=>{if($('findView').style.display==='none'||/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||'')))return;const n=fd.made.length;if(!n)return;
   if(e.key==='j'||e.key==='ArrowDown'){fd.cur=Math.min(n-1,fd.cur+1);fdRev();e.preventDefault()}
   else if(e.key==='k'||e.key==='ArrowUp'){fd.cur=Math.max(0,fd.cur-1);fdRev();e.preventDefault()}
   else if(fd.cur>=0&&'123'.includes(e.key)){fdReview(fd.cur,{1:'keep',2:'skip',3:'fix'}[e.key])}});
-// proxy banner
-async function fdProxy(){const f=(fd.ep&&fd.ep.file)||fd.file;const r=await runJob('proxy_check',f?{file:f}:{});
-  if(!r||r.type!=='proxy'){$('fdProxyS').textContent='could not check';return}
-  const el=$('fdProxy');
-  if(r.ok===true){$('fdProxyS').textContent='linked ✓';$('fdProxyT').textContent='This video has proxy media. New timelines will use it when proxy playback is on.'}
-  else if(r.ok===false){$('fdProxyS').textContent='none yet';$('fdProxyT').textContent='In Resolve: right-click the clip in the media pool → Proxy Media → Generate Proxy Media. Timelines still work without it, just heavier on your 8 GB.'}
-  else{$('fdProxyS').textContent='not in the media pool';$('fdProxyT').textContent='FLOW imports the video when you make timelines. Then make its proxy (right-click → Proxy Media → Generate).'}
-  if(r.props&&Object.keys(r.props).length)$('fdProxyT').title=JSON.stringify(r.props)}
+// proxy banner: every video being worked on
+async function fdProxy(){const files=(fd.ep&&fd.ep.files)||fd.files;const list=files&&files.length?files:[undefined];let ok=0,no=0,out=0,props={};
+  for(const f of list){const r=await runJob('proxy_check',f?{file:f}:{});if(!r||r.type!=='proxy')continue;if(r.ok===true)ok++;else if(r.ok===false)no++;else out++;if(r.props&&Object.keys(r.props).length)props=r.props}
+  if(ok+no+out===0){$('fdProxyS').textContent='could not check';return}
+  const n=ok+no+out;$('fdProxyS').textContent=no+out===0?('linked ✓'+(n>1?(' ('+ok+' of '+n+')'):'')):no===n?'none yet':(ok+' of '+n+' have proxies');
+  $('fdProxyT').textContent=no+out===0?'Proxy media is linked. New timelines will use it when proxy playback is on.'
+    :(no?(no+' video'+(no>1?'s have':' has')+' no proxy yet. In Resolve: select them in the media pool → right-click → Proxy Media → Generate Proxy Media. Timelines still work without it, just heavier on your 8 GB.'):'')+(out?(' '+out+' not in the media pool yet: FLOW imports them when you make timelines, then make their proxies.'):'');
+  if(Object.keys(props).length)$('fdProxyT').title=JSON.stringify(props)}
 $('fdProxyB').onclick=fdProxy;
 
 (async()=>{TOOLS=await flow.tools();STY=(await flow.readJSON('previews/styles_index.json'))||[];HK=(await flow.readJSON('previews/hooks_index.json'))||[];

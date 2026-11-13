@@ -38,3 +38,6 @@ rearrangements. Captions come second. The panel opens on **Find clips**.
 `clips_make`, `clip_review`, `proxy_check` (which clip-property key holds the proxy path), `clip_open` are tested only
 against a fake Resolve (`tests/clips_engine_test.py`). Check on the real Resolve: the timeline frame rate vs source,
 bins created, `GetClipProperty()` keys containing "proxy", scene-cut run time on a 4K HEVC file.
+
+## Several videos (folder of short clips)
+Pick more than one file and press Analyze. FLOW runs one `episode` pass per file (top 6 clips each), then merges them into one list. Clip ids get a file prefix (`F01-C01`, `F02-C01`, ...) and each row shows its file name. Make timelines calls `clips_make` once per video, and review items carry the video key. The proxy banner reads "N of M have proxies". Test: `tests/find_clips_multi_test.js`. Not yet run on real footage.
