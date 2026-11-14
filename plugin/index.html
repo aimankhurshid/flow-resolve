@@ -59,8 +59,9 @@ header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{displa
 #lpStage{position:relative;width:100%;max-width:360px;margin:6px auto;aspect-ratio:9/16;background:#000;border-radius:10px;overflow:hidden;container-type:inline-size}
 #lpVid{width:100%;height:100%;object-fit:cover;display:block}
 #lpEmpty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#888;font-size:13px}
-#lpCap,#lpPill{position:absolute;left:4%;right:4%;text-align:center;pointer-events:none;line-height:1.05;white-space:pre-line}
-#lpCap{font-family:Poppins,"Arial Black",sans-serif;font-weight:900;transform:translateY(-50%)}
+#lpCap,#lpPill,#lpHook{position:absolute;left:4%;right:4%;text-align:center;pointer-events:none;line-height:1.05;white-space:pre-line}
+#lpCap,#lpHook{font-family:Poppins,"Arial Black",sans-serif;font-weight:900;transform:translateY(-50%)}
+#lpHook{color:#fff;text-transform:uppercase}
 #lpCap.pop{animation:lpPop .32s ease-out}
 @keyframes lpPop{0%{transform:translateY(-50%) scale(.75)}45%{transform:translateY(-50%) scale(1.12)}100%{transform:translateY(-50%) scale(1)}}
 #lpPill{transform:translateY(-50%)}
@@ -166,7 +167,7 @@ body.adv #tbl select.adv{display:inline-block}
 <div class="col" id="right">
 
   <div class="card" id="lpCard"><h3>Preview <span id="lpInfo">live: every edit shows here at once</span></h3>
-    <div id="lpStage"><video id="lpVid" playsinline preload="auto"></video><div id="lpPill"></div><div id="lpCap"></div><div id="lpSafe" style="display:none"></div><div id="lpBoxes"></div><div id="lpGuide"></div>
+    <div id="lpStage"><video id="lpVid" playsinline preload="auto"></video><div id="lpPill"></div><div id="lpCap"></div><div id="lpHook"></div><div id="lpSafe" style="display:none"></div><div id="lpBoxes"></div><div id="lpGuide"></div>
       <div id="lpEmpty">Press <b>Build captioned timeline</b> (or <b>Load preview</b>) to see the clip here.</div></div>
     <div class="row" id="lpPlace"><span class="lbl">Place</span><div class="pills" id="lpPre"><button data-y="0.62">Upper</button><button data-y="0.45">Middle</button><button data-y="0.28">Lower</button><button data-y="auto">Auto</button></div>
       <label class="hint" style="white-space:nowrap"><input type="checkbox" id="lpSafeOn"> Safe zone</label></div>
@@ -425,6 +426,10 @@ function lpFrame(){if(!plan)return;const v=$('lpVid'),fps=plan.fps,f=(pvInfo?pvI
     box.textContent=fit.text;applyLook(box,x.style,fit.px);box.style.top=(100*(1-placeY(x.style,plan.y)))+'%';
     if(!same){box.dataset.i=c;box.dataset.t=x.text;box.dataset.s=x.style;box.dataset.m=String(x.mul||1);box.classList.remove('pop');void box.offsetWidth;box.classList.add('pop')}}
   else{box.textContent='';box.dataset.i='';box.dataset.t=''}
+  // picked hook: show its words as they are spoken (a plain stand-in; the animated version appears after Build)
+  const hb=$('lpHook'),hk=plan.hook;let ht='';
+  if(hk&&hk.words&&hk.words.length&&f>=hk.range[0]&&f<hk.range[1]+Math.round(fps)){ht=hk.words.filter(w=>w[1]<=f).map(w=>w[0]).join(' ')}
+  if(ht){const fit=fitFont(ht,'FLOW Hook Big',stage.clientWidth,1);hb.textContent=fit.text;applyLook(hb,'FLOW Hook Big',fit.px);hb.style.top=(100*(1-placeY('FLOW Hook Big',plan.y)))+'%'}else hb.textContent='';
   const pt=plan.pill&&(plan.pill.text||'');
   if(pt&&/\S/.test(pt)){pill.style.top='13.5%';pill.style.fontSize=(stage.clientWidth*.046)+'px';if(pill.textContent!==pt){pill.innerHTML='<span></span>';pill.firstChild.textContent=pt}}else pill.innerHTML='';
   const d=Math.max(1,v.duration||1);$('lpSeek').value=Math.round(1000*v.currentTime/d);$('lpTime').textContent=v.currentTime.toFixed(1)+' s';
