@@ -1,0 +1,46 @@
+"""Pack names alone never establish ownership; partial phrases keep outside words."""
+import json
+import os
+import sys
+import tempfile
+from unittest.mock import patch
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "engine"))
+import flow_engine as fe
+
+
+class Item:
+    def __init__(self, name, start, end, text):
+        self.name, self.start, self.end, self.text = name, start, end, text
+    def GetName(self): return self.name
+    def GetStart(self): return self.start
+    def GetEnd(self): return self.end
+    def GetMarkers(self): return {}
+    def GetInput(self, key): return self.text
+
+
+class Timeline:
+    def GetTrackCount(self, kind): return 3
+    def GetItemListInTrack(self, kind, track):
+        return {2: [partial, full], 3: [unrelated]}.get(track, [])
+
+
+partial = Item("Glow Pop Up", 10, 30, "Hey, thank you")
+full = Item("Glow Pop Up", 30, 50, "first president")
+unrelated = Item("Glow Pop Up", 30, 50, "first president")
+with tempfile.TemporaryDirectory() as root:
+    os.mkdir(os.path.join(root, "key"))
+    with open(os.path.join(root, "key", "plan.json"), "w") as f:
+        json.dump({"captions": [
+            {"start": 10, "end": 30, "style": partial.name, "text": partial.text,
+             "words": [["Hey,", 10, 15], ["thank", 15, 22], ["you", 22, 30]]},
+            {"start": 30, "end": 50, "style": full.name, "text": full.text}]}, f)
+    base = type("Base", (), {"GetTrackCount": lambda self, kind: 1})()
+    with patch.object(fe, "CACHE", root), patch.object(fe, "flow_base", return_value=base), \
+         patch.object(fe, "tl_key", return_value="key"), patch.object(fe, "text_tool", side_effect=lambda it: it):
+        gone, edits = fe.hook_captions(None, Timeline(), 15, 50)
+        assert gone == [full]
+        assert edits == [(partial, "Hey,")]
+        full.text = "User changed this"
+        assert fe.hook_captions(None, Timeline(), 15, 50)[0] == []
+print("hook caption ownership and partial words ok")

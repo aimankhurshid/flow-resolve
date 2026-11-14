@@ -987,6 +987,7 @@ def _build(p, src, plan, temps):
             L = max(width_units(s) for s in txt.split("\n"))
         cap = CAP_FLOW if caps_style(st) else CAP
         size = round(min(base_size[st] * mul * plan_scale * clamp_mul(c.get("mul")), cap / max(L, 1)), 4)
+        it.AddMarker(0, "Blue", "FLOW caption", "", 1, "flow:caption")
         x.SetInput("StyledText", txt)
         x.SetInput("Size", size)
         if st in FLOW_Y:
@@ -2734,6 +2735,51 @@ def hook_library(p, meta):
     return t
 
 
+def hook_captions(p, t, a, b):
+    """Identify owned captions, retaining words outside the hook selection."""
+    base = flow_base(p, t)
+    legacy = {}
+    track = None
+    if base:
+        path = os.path.join(CACHE, tl_key(p, base), "plan.json")
+        if os.path.exists(path):
+            with open(path) as f:
+                legacy = {c["start"]: c for c in json.load(f).get("captions", [])}
+    if legacy:
+        for n in range(2, t.GetTrackCount("video") + 1):
+            items = t.GetItemListInTrack("video", n) or []
+            if len(items) != len(legacy):
+                continue
+            if all(it.GetStart() in legacy
+                   and it.GetEnd() == legacy[it.GetStart()]["end"]
+                   and it.GetName() == legacy[it.GetStart()]["style"]
+                   for it in items):
+                track = n
+                break
+    found, edits = [], []
+    for n in range(2, t.GetTrackCount("video") + 1):
+        for it in t.GetItemListInTrack("video", n) or []:
+            if it.GetStart() >= b or it.GetEnd() <= a:
+                continue
+            marked = any(m.get("customData") == "flow:caption"
+                         for m in (it.GetMarkers() or {}).values())
+            c = legacy.get(it.GetStart()) if n == track else None
+            x = text_tool(it) if c else None
+            matches = (c and x and it.GetEnd() == c["end"]
+                       and it.GetName() == c["style"]
+                       and (x.GetInput("StyledText") or "").replace("\n", " ") == c["text"])
+            if it.GetStart() >= a and it.GetEnd() <= b:
+                if marked or matches:
+                    found.append(it)
+            elif matches and c.get("words"):
+                keep = [w[0] for w in c["words"] if w[2] <= a or w[1] >= b]
+                if keep:
+                    edits.append((x, " ".join(keep)))
+                else:
+                    found.append(it)
+    return found, edits
+
+
 def cmd_hook_apply(args):
     """Put an animated hook straight onto the open (captioned) timeline: each line at the moment its words are said,
     on its own top track, with the selected words written in, and the captions under it removed. Nothing is rebuilt.
@@ -2783,12 +2829,10 @@ def cmd_hook_apply(args):
             sz *= min(1.0, max(1, len((l[4] or "").strip())) / max(1, len(texts[k])) * 1.15)
             x.SetInput("StyledText", texts[k])
             x.SetInput("Size", round(sz, 4))
-        gone = []
-        for i in range(1, t.GetTrackCount("video") + 1):
-            for it in t.GetItemListInTrack("video", i) or []:
-                nm = it.GetName() or ""
-                if (nm.startswith("FLOW ") or nm == "Fusion Title") and it.GetStart() < hend and it.GetEnd() > a:
-                    gone.append(it)
+        gone, edits = hook_captions(p, t, a, hend)
+        for tool, text in edits:
+            if not tool.SetInput("StyledText", text):
+                fail("Resolve couldn't preserve the caption words outside the hook.")
         if gone and not t.DeleteClips(gone):
             fail("Resolve couldn't remove the captions under the hook. Nothing was placed.")
         ratio = (fps_of(lib) or 30.0) / (fps_of(t) or 30.0)   # the library runs at its own frame rate
