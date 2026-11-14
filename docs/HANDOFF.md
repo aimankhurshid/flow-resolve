@@ -101,9 +101,9 @@ pick one → `hook_apply` puts it **straight onto the open/built timeline, no re
   Aiman does that step by hand. Resume: open FLOW panel → Captions → Analyze (saved) → drag words → Hook ↑ → top style → verify.
 - Resolve quit by itself ~4 min after that Build while idle (no FLOW job running, no macOS crash report). Left a stale
   `fuscript -s`; killed it, reopened, project fine. Cause unknown — watch if it repeats.
-- Found, not fixed: (a) "Load preview" before a Build only logs "Build the captions first." — show it on screen;
-  (b) timeline "Radio heart show 0m24 … Spoken FLOW v1" holds Bonnie blue.mp4 (wrong name from an earlier make/build);
-  (c) UI mock tests skip on this Mac (Playwright not installed).
+- Fixed: "Load preview" before a Build now says so on screen + toast (offline-tested). Playwright installed (npm, not saved
+  in repo): check.sh runs all 9 UI mock tests again, all pass; make_clip_test prints a harmless ERR_FILE_NOT_FOUND (mock video).
+- Found, not fixed: (b) timeline "Radio heart show 0m24 … Spoken FLOW v1" holds Bonnie blue.mp4 (wrong name from an earlier make/build).
 
 ## Next tasks (in order)
 1. Finish the Hook ↑ live test on `George … Spoken FLOW v1` (see above). Find best clips button still not live-tested.
