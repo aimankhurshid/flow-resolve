@@ -28,6 +28,18 @@ Check the model picker; names change. `codex` config: `model_reasoning_effort = 
 - For a switch on the same task, use the same local checkout with one active writer. For two independent tasks running at once, use a separate Git worktree and branch per task. Record each task and worktree in the handoff before splitting. Coordinate one owner for the shared plugin install and live Resolve session.
 - If the previous agent is still working or scheduled to auto-continue, confirm it has yielded before taking over its files or its live Resolve job.
 
+### Handoff contents
+When asked to hand off, update the existing **Resume here** checkpoint with:
+- Current goal, latest user decisions, and any unresolved question.
+- Changed files and functions, why they changed, relevant commit IDs, and the exact diff to inspect.
+- Tests actually run and their outcomes. State live verification separately from offline checks, including any failed or incomplete attempt.
+- Current branch/worktree, staged/unstaged/untracked work relevant to the task, and whether commits were pushed.
+- Installed version and whether the open panel has loaded it. Distinguish installed files from the running process.
+- Last observed Resolve project/timeline, test copies and edits already made, and any job that may still be running. Give an observation time when known; recheck on takeover.
+- The next concrete action, expected result, known blocker, and recovery or rollback details for the current change.
+
+Keep the checkpoint concise and link existing details instead of copying the entire history. Record unknowns explicitly. On takeover, verify the relevant actual state before retrying a mutation. A handoff is a saved checkpoint; unrecorded conversation details require reading the source chat.
+
 ## First tasks
 Resume from the checkpoint first. For the backlog see `docs/HANDOFF.md` 'Next tasks' (updated 2026-11-15).
 
