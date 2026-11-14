@@ -407,6 +407,7 @@ def group_words(W, cuts, MIN=16, LEAD=2, MAXW=3, MAXC=18, fps=30.0, lo=None, hi=
 
 
 PACE = {"smooth": (16, 3, 18), "balanced": (12, 3, 18), "snappy": (8, 2, 12)}
+HOOK_MAX_WORDS = 7      # an adapted hook is the opening line, kept short enough to read at a glance
 
 
 # FLOW's own look, made from the viral Shorts in data/reference/viral_examples (installed by scripts/install.sh)
@@ -489,12 +490,18 @@ def cmd_plan(params):
         c["style"] = rb.get(role, rb.get("Punch" if role == "Number" else "Normal", rb.get("Normal", "Minimal Word Slide Up")))
     hook = params.get("hook")
     if hook and hook.get("preset"):
-        # hook covers the first sentence unless a range is given
+        # "Neo original" with no lines typed would paste the preset's own sample words ("Stop wasting Hours") over every
+        # clip. A hook has to say what the clip says, so with nothing typed it adapts to the speech instead.
+        if hook.get("mode", "neo") == "neo" and not any(str(x or "").strip() for x in (hook.get("lines") or [])):
+            hook["mode"] = "adapt"
+            hook["auto_adapt"] = True
+        # hook covers the first sentence (an adapted hook: the opening few words) unless a range is given
         if not hook.get("range"):
-            end_i = 0
+            end_i, nw = 0, 0
             for i, c in enumerate(caps):
                 end_i = i
-                if c["text"][-1] in ".?!":
+                nw += len(c.get("words") or [1])
+                if c["text"][-1] in ".?!" or (hook["mode"] != "neo" and nw >= HOOK_MAX_WORDS):
                     break
             hook["range"] = [caps[0]["start"], caps[end_i]["end"]]
             hook["text"] = " ".join(c["text"] for c in caps[:end_i + 1])
@@ -573,6 +580,30 @@ def clamp_scale(v):
         return round(min(1.6, max(0.5, float(v))), 3) if v not in (None, "") else 1.0
     except (TypeError, ValueError):
         return 1.0
+
+
+def clamp_mul(v):
+    """Per-caption size multiplier from the word editor (A- / A+): 0.5 to 2."""
+    try:
+        return round(min(2.0, max(0.5, float(v))), 3) if v not in (None, "") else 1.0
+    except (TypeError, ValueError):
+        return 1.0
+
+
+def fix_caption_times(caps):
+    """Captions go on ONE track and are found again by their start frame, so they must be in order, at least a frame
+    long, never overlap and never share a start. The word editor splits captions by word times; this is the safety net
+    for any plan (edited, split, old) before it reaches Resolve. Returns a new list, empty text dropped."""
+    out, prev = [], None
+    for c in sorted((x for x in caps if str(x.get("text", "")).strip()), key=lambda x: (x["start"], x["end"])):
+        c = dict(c)
+        if prev is not None and c["start"] < prev:
+            c["start"] = prev
+        if c["end"] <= c["start"]:
+            c["end"] = c["start"] + 1
+        prev = c["end"]
+        out.append(c)
+    return out
 
 
 # Poppins Black caps are not monospace: W and M are wide, I and J narrow. Widths relative to an average capital,
@@ -666,7 +697,7 @@ def cmd_build(plan):
 
 
 def _build(p, src, plan, temps):
-    caps, hook = plan["captions"], plan.get("hook")
+    caps, hook = fix_caption_times(plan["captions"]), plan.get("hook")
     if not caps:
         fail("The plan has no captions.")
     fps = plan["fps"]
@@ -834,7 +865,7 @@ def _build(p, src, plan, temps):
         if caps_style(st):
             L = max(width_units(s) for s in txt.split("\n"))
         cap = CAP_FLOW if caps_style(st) else CAP
-        size = round(min(base_size[st] * mul * plan_scale, cap / max(L, 1)), 4)
+        size = round(min(base_size[st] * mul * plan_scale * clamp_mul(c.get("mul")), cap / max(L, 1)), 4)
         x.SetInput("StyledText", txt)
         x.SetInput("Size", size)
         if st in FLOW_Y:

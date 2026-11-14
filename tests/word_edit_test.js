@@ -1,0 +1,74 @@
+// Word editor under the preview: select words (drag / shift-click), a bar styles them, the plan gets non-overlapping pieces.
+const { chromium } = require('playwright');
+(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1180,height:1500}});
+const errs=[];p.on('pageerror',e=>errs.push('PAGEERR '+e.message));
+await p.addInitScript(()=>{window.__calls=[];
+ window.flow={run:async(c,a)=>{window.__calls.push(c);
+   if(c==='status')return{type:'status',resolve:true,project:'P',timeline:'T1',key:'k1',cached:true,env:true};
+   if(c==='analyze')return{type:'analyzed',key:'k1',timeline:'T1',cached:true,fps:25,start:90000,end:91000,cuts:[],words:[['hi',90000,90010]],proxy:null};
+   if(c==='plan'){return{type:'planned',key:a.key,fps:25,start:90000,look:a.look,pill:null,hook:null,size:'medium',
+     captions:[{text:'HEY MIKE HOW ARE YOU',start:90000,end:90060,role:'Normal',style:'FLOW Viral White',words:[['HEY',90002,90010],['MIKE',90012,90022],['HOW',90024,90032],['ARE',90034,90042],['YOU',90044,90058]]},
+               {text:'100K DOLLARS',start:90070,end:90100,role:'Number',style:'FLOW Viral Red',words:[['100K',90072,90084],['DOLLARS',90086,90098]]}]}}
+   if(c==='pvsource')return{type:'pvsource',key:'k1',path:'/x/pv.mp4',cached:true,fps:25,start:90000,end:91000};
+   if(c==='textscan')return{type:'textscan',key:'k1',text:[],y:null,moved:false,busy:false};
+   if(c==='build'){window.__built=a;return{type:'built',timeline:'T1 FLOW v1',captions:a.captions.length,verified:a.captions.length,hook_layers:0,problems:[]}}
+   return{type:'error',msg:'x'}},
+  readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
+await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(700);await p.click('#tabClip');await p.waitForTimeout(100);
+const ok=(c,m)=>{if(!c){console.log('FAIL: '+m);process.exit(1)}};
+await p.click('#plan');await p.waitForTimeout(600);
+const W=()=>p.$$eval('#wsStrip .w',s=>s.map(x=>x.textContent));
+ok((await W()).join(' ')==='HEY MIKE HOW ARE YOU 100K DOLLARS','the strip shows every caption word: '+await W());
+ok(await p.$eval('#wsBar',e=>!e.classList.contains('on')),'no bar before a selection');
+const center=async i=>{const r=await p.$eval('#wsStrip .w[data-i="'+i+'"]',e=>{const r=e.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}});return r};
+// drag across MIKE..HOW
+let a=await center(1),c=await center(2);
+await p.mouse.move(a.x,a.y);await p.mouse.down();await p.mouse.move(c.x,c.y,{steps:4});await p.mouse.up();
+ok(await p.$$eval('#wsStrip .w.sel',s=>s.map(x=>x.textContent).join(' '))==='MIKE HOW','dragging selects the words');
+ok(await p.$eval('#wsBar',e=>e.classList.contains('on')),'the bar pops up');
+// colour red: the selection becomes its own caption, nothing overlaps
+await p.click('#wsBar .cd[data-c="red"]');await p.waitForTimeout(100);
+ok(/changed/.test(await p.textContent('#chgInfo')),'the change counter shows the split pieces');
+await p.click('#build');await p.waitForTimeout(300);
+let caps=await p.evaluate(()=>window.__built.captions);
+ok(caps.map(x=>x.text).join('|')==='HEY|MIKE HOW|ARE YOU|100K DOLLARS','split into pieces: '+caps.map(x=>x.text));
+ok(caps[1].style==='FLOW Viral Red'&&caps[0].style==='FLOW Viral White'&&caps[2].style==='FLOW Viral White','only the selected words change colour');
+ok(caps.every((x,i)=>x.end>x.start&&(i===0||x.start>=caps[i-1].end)),'pieces never overlap');
+ok(await p.$$eval('#tbl tr',r=>r.length)===4,'the table lists the 4 pieces');
+// size, glow rules, hook
+await p.click('#wsBg');
+await p.click('#build');await p.waitForTimeout(300);
+caps=await p.evaluate(()=>window.__built.captions);
+ok(Math.abs(caps[1].mul-1.25)<1e-9,'A+ makes it 1.25x bigger, got '+caps[1].mul);
+await p.click('#wsBar .cd[data-c="yellow"]');await p.click('#wsGlow');
+ok((await p.textContent('#wsHint')).includes('Glow only exists'),'glow on yellow is refused with a reason');
+await p.click('#wsBar .cd[data-c="white"]');await p.click('#wsGlow');
+await p.click('#build');await p.waitForTimeout(300);
+caps=await p.evaluate(()=>window.__built.captions);
+ok(caps[1].style==='FLOW Viral Glow','white + glow = FLOW Viral Glow, got '+caps[1].style);
+await p.click('#wsHk');await p.click('#build');await p.waitForTimeout(300);
+caps=await p.evaluate(()=>window.__built.captions);
+ok(caps[1].style==='FLOW Hook Glow'&&caps[1].role==='Hook','Hook turns the words into a top hook (glow kept), got '+caps[1].style);
+await p.click('#wsBar .cd[data-c="yellow"]');await p.click('#build');await p.waitForTimeout(300);
+ok((await p.evaluate(()=>window.__built.captions))[1].style==='FLOW Viral Yellow','a colour turns a hook back into a normal caption');
+// hide, undo
+await p.click('#wsHide');await p.waitForTimeout(100);
+ok((await W()).join(' ')==='HEY ARE YOU 100K DOLLARS'&&await p.$eval('#wsBar',e=>!e.classList.contains('on')),'Hide takes the words out and clears the selection');
+ok(/changed/.test(await p.textContent('#chgInfo')),'hiding counts as a change');
+await p.click('#build');await p.waitForTimeout(300);
+caps=await p.evaluate(()=>window.__built.captions);
+ok(caps.map(x=>x.text).join('|')==='HEY|ARE YOU|100K DOLLARS','the hidden words are gone from the build');
+await p.click('#wsUndo');await p.waitForTimeout(100);
+ok((await W()).join(' ')==='HEY MIKE HOW ARE YOU 100K DOLLARS','Undo brings the words back');
+// click + shift-click selects a range across captions; Escape clears
+a=await center(3);c=await center(6);
+await p.mouse.click(a.x,a.y);await p.keyboard.down('Shift');await p.mouse.click(c.x,c.y);await p.keyboard.up('Shift');
+ok(await p.$$eval('#wsStrip .w.sel',s=>s.map(x=>x.textContent).join(' '))==='ARE YOU 100K DOLLARS','shift-click extends across captions');
+await p.click('#wsBar .cd[data-c="green"]');await p.click('#build');await p.waitForTimeout(300);
+caps=await p.evaluate(()=>window.__built.captions);
+ok(caps.filter(x=>x.style==='FLOW Viral Green').map(x=>x.text).join('|')==='ARE YOU|100K DOLLARS','a selection over two captions makes one piece in each');
+ok(caps.every((x,i)=>x.end>x.start&&(i===0||x.start>=caps[i-1].end)),'still no overlaps');
+await p.keyboard.press('Escape');
+ok(await p.$eval('#wsBar',e=>!e.classList.contains('on')),'Escape clears the selection');
+ok(!errs.length,errs.join('|'));
+console.log('word editor ok');await b.close()})();

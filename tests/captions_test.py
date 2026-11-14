@@ -102,3 +102,22 @@ r2 = run(E.cmd_plan, {"key": "viral", "rulebook": {"Normal": "Minimal Word Slide
 assert all(c["style"] == "Minimal Word Slide Up" for c in r2["captions"][1:]) and r2["pill"] is None
 assert any(c["text"] != c["text"].upper() for c in r2["captions"]), "pack look keeps the original case"
 print("viral look ok")
+
+# hooks say what the clip says: "Neo original" with no lines typed must NOT paste the preset's sample words
+put("hk", [["If", T0 + 10, T0 + 18], ["you", T0 + 19, T0 + 26], ["were", T0 + 27, T0 + 34], ["going", T0 + 35, T0 + 44], ["to", T0 + 45, T0 + 50],
+           ["start", T0 + 51, T0 + 60], ["a", T0 + 61, T0 + 64], ["podcast,", T0 + 65, T0 + 80], ["right,", T0 + 81, T0 + 92], ["what", T0 + 93, T0 + 100],
+           ["would", T0 + 101, T0 + 108], ["it", T0 + 109, T0 + 114], ["be", T0 + 115, T0 + 120], ["on?", T0 + 121, T0 + 135],
+           ["Bird", T0 + 200, T0 + 215], ["podcast.", T0 + 216, T0 + 240]])
+r = run(E.cmd_plan, {"key": "hk", "look": "viral", "hook": {"preset": 13, "mode": "neo", "timing": "neo", "lines": []}})
+h = r["hook"]
+assert h["mode"] == "adapt" and h.get("auto_adapt"), h
+assert h["text"] and "STOP" not in h["text"].upper() and h["text"].lower().startswith("if you were"), h
+assert 3 <= len(h["words"]) <= E.HOOK_MAX_WORDS + 2, len(h["words"])             # the opening few words, not the whole 14-word sentence
+assert all(c["start"] >= h["range"][1] or c["end"] <= h["range"][0] for c in r["captions"]), "captions leave the hook's span alone"
+r = run(E.cmd_plan, {"key": "hk", "look": "viral", "hook": {"preset": 13, "mode": "neo", "timing": "neo", "lines": ["Bird", "podcast", "time"]}})
+assert r["hook"]["mode"] == "neo" and r["hook"]["lines"] == ["Bird", "podcast", "time"] and not r["hook"].get("auto_adapt"), r["hook"]
+r = run(E.cmd_plan, {"key": "hk", "look": "viral", "hook": {"preset": 13, "mode": "neo", "timing": "neo", "lines": ["", "  ", ""]}})
+assert r["hook"]["mode"] == "adapt", "blank lines count as no lines"
+r = run(E.cmd_plan, {"key": "hk", "look": "viral", "hook": {"preset": 13, "mode": "adapt", "timing": "speech"}})
+assert r["hook"]["mode"] == "adapt" and not r["hook"].get("auto_adapt")
+print("hook adapts to the speech ok")

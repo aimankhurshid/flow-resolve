@@ -40,6 +40,13 @@ t("busy frame reports busy", r["busy"] and r["y"] is None)
 # engine side
 t("y clamped", E.clamp_y(5) == 0.78 and E.clamp_y(-1) == 0.14 and E.clamp_y(None) is None and E.clamp_y("x") is None)
 t("scale clamped", E.clamp_scale(9) == 1.6 and E.clamp_scale(None) == 1.0)
+t("per-caption size clamped", E.clamp_mul(9) == 2.0 and E.clamp_mul(0.1) == 0.5 and E.clamp_mul(None) == 1.0 and E.clamp_mul("x") == 1.0 and E.clamp_mul(1.25) == 1.25)
+_c = [{"text": "B", "start": 30, "end": 30}, {"text": "A", "start": 10, "end": 40}, {"text": " ", "start": 50, "end": 60}, {"text": "C", "start": 30, "end": 35}]
+_f = E.fix_caption_times(_c)
+t("captions are put in order, empty ones dropped", [x["text"] for x in _f] == ["A", "B", "C"])
+t("captions never overlap and are at least a frame long", all(x["end"] > x["start"] and (i == 0 or x["start"] >= _f[i - 1]["end"]) for i, x in enumerate(_f)))
+t("no two captions share a start frame", len({x["start"] for x in _f}) == len(_f))
+t("the input list is not changed", _c[0]["start"] == 30 and len(_c) == 4)
 t("default y unchanged", E.place_y("FLOW Viral White", None) == 0.32 and E.place_y("FLOW Viral Glow", None) == 0.36)
 t("glow keeps its offset", abs(E.place_y("FLOW Viral Glow", 0.5) - E.place_y("FLOW Viral White", 0.5) - 0.04) < 1e-6)
 t("hook flips when captions go up", E.place_y("FLOW Hook Big", 0.6) == 0.30 and E.place_y("FLOW Hook Big", 0.4) == 0.70)
