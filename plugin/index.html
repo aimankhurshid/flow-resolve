@@ -237,7 +237,8 @@ body.adv #tbl select.adv{display:inline-block}
     <div class="bar"><i id="fdBar"></i></div><div class="hint" id="fdStats"></div>
   </div>
   <div class="card"><h3>2 · Smart pass <span id="fdSmartS"></span></h3>
-    <div class="hint">After Analyze, tell Claude "smart pass". It reads the whole episode and writes better picks, setups and cuts. Then load them here.</div>
+    <div class="hint">After Analyze: Claude reads the whole video and picks the best clips, with setups and cuts (uses Claude Code on this Mac).</div>
+    <div class="row"><button class="pri" id="fdSmartGo" style="flex:1">Smart pass</button></div>
     <div class="row"><button id="fdSmart">Load smart picks</button><button id="fdCopy">Copy pack path</button></div>
     <div class="hint" id="fdPack"></div></div>
   <div class="card"><h3>3 · Make timelines <span id="fdMkS"></span></h3>
@@ -998,9 +999,13 @@ $('fdGo').onclick=async()=>{$('fdGo').disabled=true;fd.busy='an';$('fdBar').styl
     if(r&&r.type==='episode'&&fd.url&&files.length===1){await runJob('episode_info',{url:fd.url,key:r.key});r=await runJob('episode',{file:files[i],info,keywords:kw.length?kw:undefined})}
     if(r&&r.type==='episode')got.push(r);else{log('Skipped '+(files[i]?fbn(files[i]):'the timeline video')+': analysis failed.')}}
   fd.busy='';$('fdGo').disabled=false;$('fdBar').style.width='100%';
-  if(got.length){fdSetAll(got);log('Found '+fd.ep.clips.length+' clips'+(got.length>1?(' across '+got.length+' videos'):'')+'. Tell Claude "smart pass" for a deeper read, or tick clips and make timelines.')}};
+  if(got.length){fdSetAll(got);log('Found '+fd.ep.clips.length+' clips'+(got.length>1?(' across '+got.length+' videos'):'')+'. Press Smart pass for the best picks, or tick clips and make timelines.')}};
 $('fdSmart').onclick=async()=>{if(!fd.ep){log('Analyze first.');return}const got=[];for(const k of fd.ep.keys){const r=await runJob('episode_load',{key:k});if(r&&r.type==='episode')got.push(r)}
   if(got.length){fdSetAll(got);log(fd.ep.smart?fd.ep.smart+' smart picks loaded.':'No smart picks yet. Tell Claude "smart pass".')}};
+$('fdSmartGo').onclick=async()=>{if(!fd.ep){log('Analyze first.');return}$('fdSmartGo').disabled=true;let n=0,bad=0;
+  try{for(const k of fd.ep.keys){const r=await runJob('smart_pass',{key:k});if(r&&r.type==='smart_done')n+=r.n;else bad++}}finally{$('fdSmartGo').disabled=false}
+  const got=[];for(const k of fd.ep.keys){const r=await runJob('episode_load',{key:k});if(r&&r.type==='episode')got.push(r)}
+  if(got.length)fdSetAll(got);log(n?('Smart pass: '+n+' picks from Claude, listed first.'+(bad?' '+bad+' video(s) failed.':'')):'Smart pass failed. See the message above.')};
 $('fdCopy').onclick=()=>{if(fd.ep){navigator.clipboard&&navigator.clipboard.writeText(fd.ep.pack).catch(()=>{});log('Pack path(s) copied.')}};
 $('fdTop').onclick=()=>{if(!fd.ep)return;fd.sel=new Set(fd.ep.clips.filter(c=>fd.tag==='all'||(c.tags||[]).includes(fd.tag)).slice(0,10).map(c=>c.id));fdList()};
 $('fdNone').onclick=()=>{fd.sel.clear();if(fd.ep)fdList()};
