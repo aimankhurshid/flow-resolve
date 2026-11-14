@@ -32,6 +32,7 @@ Check the model picker; names change. `codex` config: `model_reasoning_effort = 
 When asked to hand off, update the existing **Resume here** checkpoint with:
 - Current goal, latest user decisions, and any unresolved question.
 - Changed files and functions, why they changed, relevant commit IDs, and the exact diff to inspect.
+- Techniques and implementation decisions that matter for continuation, why they were chosen, alternatives already tried and their results, and invariants or edge cases the next agent must preserve. Link the owning code or evidence.
 - Tests actually run and their outcomes. State live verification separately from offline checks, including any failed or incomplete attempt.
 - Current branch/worktree, staged/unstaged/untracked work relevant to the task, and whether commits were pushed.
 - Installed version and whether the open panel has loaded it. Distinguish installed files from the running process.
