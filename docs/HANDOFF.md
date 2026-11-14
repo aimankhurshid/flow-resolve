@@ -2,9 +2,8 @@
 
 ## Resume here — 2026-11-15 Claude → Codex
 
-- Aiman's last project update was **“Done, reopened”** after closing the FLOW panel and reopening it. Resume the reload-message check here.
-- Aiman reported the first three manual checks worked. Auto-reload itself was also observed live. The old panel process showed “Transcript ready.” over the update message.
-- Commit `a6b632e` changed update-message timing and install behavior. The remaining live check is to trigger one panel reload with the reopened process, wait about four seconds after load, and inspect the bottom bar for **“FLOW updated…”**. Record the actual result here. After that, return to the George Hook ↑ test below.
+- **Live reload-message check passed on the reopened panel.** It initially showed “Transcript ready.” Verified the installed main.js and index.html matched the repo, touched the installed index.html to trigger the watcher, and read “FLOW updated: the panel reloaded the new version.” in the live panel after seven seconds. Aiman previously confirmed the first three manual checks.
+- **Next: George Hook ↑ live panel test.** The panel showed the clean George **Spoken** timeline during the reload check. Switch to its existing **Spoken FLOW v1** captioned timeline before applying a hook. Select “thank … president,” choose a suggested style and verify the placed hook. This panel path is still pending.
 - At future switches, update this section at each completed milestone with the last user decision, what was verified, and the next action. On takeover, compare the latest conversation turn with this checkpoint, then inspect Git and any ongoing Resolve job before retrying.
 
 Owner: **Aiman** (Culture Clipped, YouTube Shorts + paid clipping campaigns). 8 GB M2 MacBook Air, DaVinci Resolve Studio 21.1,
