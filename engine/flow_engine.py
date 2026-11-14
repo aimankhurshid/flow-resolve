@@ -179,8 +179,9 @@ def cmd_status(_):
         t = p.GetCurrentTimeline()
         ok.update(resolve=True, project=p.GetName(), timeline=t.GetName() if t else None)
         if t:
-            k = tl_key(p, t)
-            ok.update(key=k, cached=os.path.exists(os.path.join(CACHE, k, "words.json")))
+            b = flow_base(p, t) or t        # on a FLOW build, everything works from the clean timeline it came from
+            k = tl_key(p, b)
+            ok.update(key=k, cached=os.path.exists(os.path.join(CACHE, k, "words.json")), base=b.GetName())
     except (SystemExit, Exception):
         ok["resolve"] = False
     emit("status", **ok)
@@ -300,6 +301,13 @@ def cmd_analyze(args):
     t = p.GetCurrentTimeline()
     if not t:
         fail("Open a timeline first.")
+    b = flow_base(p, t)
+    if b:
+        log("%s is a FLOW build, so I'm working from the clean timeline it was made from: %s." % (t.GetName(), b.GetName()))
+        p.SetCurrentTimeline(b)
+        t = b
+    elif FLOW_SUFFIX.search(t.GetName()):
+        log("The clean timeline for %s isn't in the project, so FLOW's old captions on it will be switched off." % t.GetName())
     key = tl_key(p, t)
     d = os.path.join(CACHE, key)
     os.makedirs(d, exist_ok=True)
@@ -638,6 +646,39 @@ def next_name(p, base):
     return versioned(p, base, "FLOW")
 
 
+FLOW_SUFFIX = re.compile(r"\s+FLOW v\d+$")
+OLD_BIN = "Old (delete me)"
+
+
+def flow_base(p, t):
+    """A FLOW build ('X FLOW v2') is never what to analyse, preview or build from: it already carries FLOW's own captions
+    and hook, which would be read back as 'text already in the footage' and stacked under the new ones. Returns the clean
+    timeline it was made from ('X'), or None if t isn't a FLOW build or the clean one is gone."""
+    if not t or not FLOW_SUFFIX.search(t.GetName()):
+        return None
+    return timeline_by_name(p, FLOW_SUFFIX.sub("", t.GetName()))
+
+
+def archive_old_builds(p, new_name):
+    """Rebuilding replaces: older 'X FLOW v<k>' builds of the same base go to 'FLOW clips / Old (delete me)'. Moved, never
+    deleted. Returns the names moved."""
+    pat = re.compile(r"^%s FLOW v\d+$" % re.escape(FLOW_SUFFIX.sub("", new_name)))
+    old = []
+    for k in range(1, p.GetTimelineCount() + 1):
+        t = p.GetTimelineByIndex(k)
+        if t.GetName() != new_name and pat.match(t.GetName()):
+            old.append(t)
+    items = [t.GetMediaPoolItem() for t in old]
+    items = [i for i in items if i]
+    if not items:
+        return []
+    mp = p.GetMediaPool()
+    if not mp.MoveClips(items, _clips_bin(mp, OLD_BIN)):
+        log("Couldn't move the older FLOW versions to '%s'; they stay where they are." % OLD_BIN)
+        return []
+    return [t.GetName() for t in old]
+
+
 def split_for_layers(words, layer_texts):
     """Split hook words into len(layer_texts) chunks, proportional to the preset's original text lengths."""
     n = len(layer_texts)
@@ -684,6 +725,10 @@ def cmd_build(plan):
     if not src:
         fail("The timeline changed since this caption plan was made (edited, renamed or deleted). "
              "Open the timeline you want and press Make caption plan again.")
+    b = flow_base(p, src)
+    if b:   # a plan made on a FLOW build (an old plan): same cuts and frames, so build from the clean timeline instead
+        log("%s is a FLOW build, so building from the clean timeline %s instead." % (src.GetName(), b.GetName()))
+        src = b
     cur = p.GetCurrentTimeline()
     if not same_timeline(cur, src):
         log("Building from %s (the timeline this plan was made for), not the one that is open." % src.GetName())
@@ -912,9 +957,17 @@ def _build(p, src, plan, temps):
             shutil.copy(os.path.join(CACHE, plan["key"], "words.json"), os.path.join(CACHE, nk, "words.json"))
     except Exception:
         pass
+    archived = []
+    if not bad:   # a good rebuild replaces the older FLOW versions of this timeline (moved to the Old bin, not deleted)
+        try:
+            archived = archive_old_builds(p, name)
+        except Exception as e:
+            log("Couldn't tidy the older FLOW versions: %s" % e)
+        if archived:
+            log("Moved %d older FLOW version(s) to '%s / %s'." % (len(archived), CLIPS_BIN, OLD_BIN))
     save()
     emit("built", timeline=name, captions=len(caps), verified=ok, hook_layers=len(hook_items), problems=bad,
-         caption_track=cap_track, hook_tracks=hook_tracks, pill=pill_ok)
+         caption_track=cap_track, hook_tracks=hook_tracks, pill=pill_ok, archived=archived)
 
 
 # ---------------------------------------------------------------- live preview source

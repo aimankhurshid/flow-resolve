@@ -169,4 +169,15 @@ t("existing timelines can be re-shaped in place", sp["done"] == [names[1]] and s
 dl = run(fe.cmd_clip_delete, {"items": [{"timeline": names[0]}, {"timeline": "nope"}]})
 t("delete removes the timeline and the made.json entry", dl["deleted"] == [names[0]] and dl["failed"] == ["nope"] and names[0] not in [x.n for x in P.tls] and names[0] not in [m["timeline"] for m in json.load(open(TOOLS + "/episodes/%s/made.json" % KEY))])
 t("deleting never touches the user's own timeline", "My edit" in [x.n for x in P.tls])
+# a FLOW build is never analysed or built from (it carries FLOW's own captions); a rebuild moves the older builds to the Old bin
+P2 = Proj(None)
+P2.tls = [TL("Clip A"), TL("Clip A FLOW v1"), TL("Clip A FLOW v2"), TL("Clip B FLOW v1"), TL("Clip A FLOW v10x"), TL("Orphan FLOW v1")]
+byn = {x.n: x for x in P2.tls}
+t("a FLOW build points back to its clean timeline", fe.flow_base(P2, byn["Clip A FLOW v2"]) is byn["Clip A"])
+t("a clean timeline is not a build", fe.flow_base(P2, byn["Clip A"]) is None)
+t("a build whose clean timeline is gone has no base", fe.flow_base(P2, byn["Orphan FLOW v1"]) is None)
+mv = fe.archive_old_builds(P2, "Clip A FLOW v3")
+t("rebuilding moves the older builds of the same timeline", mv == ["Clip A FLOW v1", "Clip A FLOW v2"], )
+t("they go to Old (delete me), moved not deleted", P2.mp.moves[-1] == (["Clip A FLOW v1", "Clip A FLOW v2"], "Old (delete me)") and not P2.mp.deleted)
+t("other timelines are left alone", len(P2.tls) == 6 and fe.archive_old_builds(P2, "Clip B FLOW v1") == [])
 print("clips engine ok" if not fails else "FAIL " + ", ".join(fails)); sys.exit(1 if fails else 0)
