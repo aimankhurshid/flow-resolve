@@ -481,7 +481,7 @@ $('lpVid').addEventListener('seeked',lpFrame);$('lpVid').addEventListener('loade
 $('lpPlay').onclick=()=>{const v=$('lpVid');if(!v.src)return lpLoad();v.paused?v.play().catch(()=>{}):v.pause()};
 $('lpSeek').oninput=()=>{const v=$('lpVid');if(v.duration)v.currentTime=v.duration*$('lpSeek').value/1000};
 function lpSeekTo(f){const v=$('lpVid');if(!v.src)return;v.currentTime=Math.max(0,(f-(pvInfo?pvInfo.start:plan.start))/plan.fps);lpFrame()}
-async function lpLoad(){if(!plan){log('Build the captions first.');return}
+async function lpLoad(){if(!plan){const m='Press Build captioned timeline first: the preview needs the captions.';log(m);$('lpEmpty').textContent=m;toast(m);return}
   if(pvInfo&&pvInfo.key===plan.key&&$('lpVid').src)return;
   $('lpLoad').disabled=true;$('lpEmpty').textContent='Making the live preview video (once per clip)…';
   const r=await runJob('pvsource',{key:plan.key});$('lpLoad').disabled=false;
