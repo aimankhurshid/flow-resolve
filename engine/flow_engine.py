@@ -1056,12 +1056,22 @@ def cmd_pvsource(args):
     t = plan_timeline(p, key) if key else p.GetCurrentTimeline()
     if not t:
         fail("Can't find the timeline for the live preview. Press Analyze on it first.")
+    b = flow_base(p, t)
+    if b:   # a FLOW build shares the clip's key but has captions burned in: the preview must come from the clean timeline
+        t = b
     key = key or tl_key(p, t)
     d = os.path.join(CACHE, key)
     os.makedirs(d, exist_ok=True)
     out = os.path.join(d, "pv_src.mp4")
+    side = os.path.join(d, "pv_src.json")   # which timeline the cached video was made from
+    try:
+        made_from = json.load(open(side)).get("timeline")
+    except Exception:
+        made_from = None
     fps = fps_of(t)
     lo, hi = t.GetStartFrame(), t.GetEndFrame()
+    if made_from != t.GetName():
+        args = dict(args, force=True)       # old cache (maybe made from a captioned build): make it again, once
     if os.path.exists(out) and os.path.getsize(out) > 1000 and not args.get("force"):
         emit("pvsource", key=key, path=out, cached=True, fps=fps, start=lo, end=hi)
         return
@@ -1071,6 +1081,7 @@ def cmd_pvsource(args):
     path = render_range(p, t, d, "pv_src", w=360, h=640, audio=True, video=True, limit=600)
     if path != out and os.path.exists(path):
         shutil.move(path, out)
+    json.dump({"timeline": t.GetName()}, open(side, "w"))
     emit("pvsource", key=key, path=out, cached=False, fps=fps, start=lo, end=hi)
 
 
