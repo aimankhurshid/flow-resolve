@@ -307,8 +307,7 @@ def cmd_analyze(args):
         p.SetCurrentTimeline(b)
         t = b
     elif FLOW_SUFFIX.search(t.GetName()):
-        log("The clean timeline for %s is gone. Its own captions will be switched off in new builds, but the live preview "
-            "needs a clean copy: open one (FLOW clips > To review) and press Analyze." % t.GetName())
+        log("The clean timeline for %s isn't in the project, so FLOW's old captions on it will be switched off." % t.GetName())
     key = tl_key(p, t)
     d = os.path.join(CACHE, key)
     os.makedirs(d, exist_ok=True)
@@ -517,7 +516,9 @@ def cmd_plan(params):
             hook["words"] = [w for c in caps[:end_i + 1] for w in c["words"]]
         a, b = hook["range"]
         caps = [c for c in caps if c["end"] <= a or c["start"] >= b]
-    # no automatic big-text hook on the first caption: hooks are the animated NeoEdit styles, put on with Hook ↑
+    elif caps and rb.get("Hook"):
+        caps[0]["role"] = "Hook"
+        caps[0]["style"] = rb["Hook"]
     for c in caps:
         if caps_style(c["style"]):
             c["text"] = c["text"].upper()
@@ -1055,25 +1056,12 @@ def cmd_pvsource(args):
     t = plan_timeline(p, key) if key else p.GetCurrentTimeline()
     if not t:
         fail("Can't find the timeline for the live preview. Press Analyze on it first.")
-    b = flow_base(p, t)
-    if b:   # a FLOW build shares the clip's key but has captions burned in: the preview must come from the clean timeline
-        t = b
-    elif FLOW_SUFFIX.search(t.GetName()):
-        fail("%s already has captions, and the clean timeline it was made from is gone, so the preview would show them twice. "
-             "Open a clean copy of this clip (FLOW clips > To review) and press Analyze." % t.GetName())
     key = key or tl_key(p, t)
     d = os.path.join(CACHE, key)
     os.makedirs(d, exist_ok=True)
     out = os.path.join(d, "pv_src.mp4")
-    side = os.path.join(d, "pv_src.json")   # which timeline the cached video was made from
-    try:
-        made_from = json.load(open(side)).get("timeline")
-    except Exception:
-        made_from = None
     fps = fps_of(t)
     lo, hi = t.GetStartFrame(), t.GetEndFrame()
-    if made_from != t.GetName():
-        args = dict(args, force=True)       # old cache (maybe made from a captioned build): make it again, once
     if os.path.exists(out) and os.path.getsize(out) > 1000 and not args.get("force"):
         emit("pvsource", key=key, path=out, cached=True, fps=fps, start=lo, end=hi)
         return
@@ -1083,7 +1071,6 @@ def cmd_pvsource(args):
     path = render_range(p, t, d, "pv_src", w=360, h=640, audio=True, video=True, limit=600)
     if path != out and os.path.exists(path):
         shutil.move(path, out)
-    json.dump({"timeline": t.GetName()}, open(side, "w"))
     emit("pvsource", key=key, path=out, cached=False, fps=fps, start=lo, end=hi)
 
 
@@ -2748,10 +2735,6 @@ def cmd_hook_apply(args):
         t = tt
     if not t:
         fail("Open the captioned timeline first.")
-    if args.get("key") and not args.get("timeline"):    # the word times belong to the analysed clip: refuse a different one
-        b = flow_base(p, t) or t
-        if tl_key(p, b) != args["key"] and tl_key(p, t) != args["key"]:
-            fail("The timeline open in Resolve (%s) isn't the clip these words come from. Open that clip, then try again." % t.GetName())
     words = [w for w in (args.get("words") or []) if str(w[0]).strip()]
     meta = hook_meta_of(args.get("preset") or 0)
     layers = sorted(meta["layers"], key=lambda l: l[0])
@@ -2810,129 +2793,7 @@ def cmd_hook_apply(args):
     emit("hook_applied", timeline=t.GetName(), preset=meta["id"], copy=name, removed=len(gone), lines=placed, range=[a, hend])
 
 
-# ---------------------------------------------------------------- smart pass in one click (Claude Code on this Mac)
-CLAUDE_BIN = os.environ.get("FLOW_CLAUDE") or next((c for c in (os.path.expanduser("~/.local/bin/claude"), "/opt/homebrew/bin/claude",
-                                                                   "/usr/local/bin/claude") if os.path.exists(c)), "claude")
-SMART_PROMPT = """You are the editor for short-form vertical clips (Shorts / Reels / TikTok, 20-60 s).
-Below is FLOW's pack for ONE video: the whole transcript with time markers (seconds in the source video), signals
-(laughs, pauses, scene cuts, Most Replayed if known), FLOW's own rule-based shortlist, and WHAT AIMAN WANTS
-(his standing rules, campaign rules and his past Keep/Skip/Fix reasons). Read it all, then pick the best clips.
-
-A good clip: hooks in the first 2 seconds, makes sense on its own, has a payoff (laugh, twist, strong line), keeps
-people watching to the end, and follows WHAT AIMAN WANTS. Start and end on whole sentences. Prefer fewer, better clips
-(1-6). Mark boring stretches inside a clip as cuts (whole sentences only). Add a setup range only if the clip needs
-earlier context to make sense. Add an order only if moving the payoff line to the front makes a stronger hook.
-
-Reply with ONLY this JSON, nothing before or after it:
-{"clips": [{"id": "S01", "start": 0.0, "end": 0.0, "title": "short hook line for the clip", "why": "setup -> twist -> payoff",
- "tags": ["funny"], "score": 9, "setup": {"start": 0.0, "end": 0.0} or null, "order": [[a, b], [c, d]] or null,
- "cuts": [[a, b]] or null, "note": "one line for Aiman, e.g. what to check"}]}
-Tags to use when they fit: funny, story, hot take, reaction, Q&A, number, moment, debate, podcast insight, rebel audio.
-Do not use any tools. Do not ask questions.
-
-PACK:
-"""
-
-
-def _json_from(text):
-    t = (text or "").strip()
-    m = re.search(r"```(?:json)?\s*(.*?)```", t, re.S)
-    if m:
-        t = m.group(1)
-    a, b = t.find("{"), t.rfind("}")
-    if a < 0 or b <= a:
-        return None
-    try:
-        return json.loads(t[a:b + 1])
-    except ValueError:
-        return None
-
-
-def clean_smart(sm, duration):
-    """Keep only picks that make sense: start < end inside the video, 5-180 s long. Setup/order/cuts dropped if bad."""
-    out = []
-    for i, c in enumerate((sm or {}).get("clips") or [], 1):
-        try:
-            a, b = float(c["start"]), float(c["end"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        if not (0 <= a < b <= (duration or 1e9) + 1 and 5 <= b - a <= 180):
-            continue
-        k = {"id": "S%02d" % (len(out) + 1), "start": round(a, 2), "end": round(b, 2), "title": str(c.get("title") or "")[:120],
-             "why": str(c.get("why") or "")[:200], "tags": [str(x) for x in (c.get("tags") or [])][:6],
-             "score": float(c.get("score") or 9), "note": str(c.get("note") or "")[:200]}
-        su = c.get("setup")
-        if isinstance(su, dict):
-            try:
-                sa, sb = float(su["start"]), float(su["end"])
-                if 0 <= sa < sb <= a + 0.5:
-                    k["setup"] = {"start": round(sa, 2), "end": round(sb, 2)}
-            except (KeyError, TypeError, ValueError):
-                pass
-        for f in ("order", "cuts"):
-            v = c.get(f)
-            if isinstance(v, list):
-                try:
-                    pr = [[round(float(x), 2), round(float(y), 2)] for x, y in v if float(x) < float(y)]
-                    if pr:
-                        k[f] = pr
-                except (TypeError, ValueError):
-                    pass
-        out.append(k)
-    return {"clips": out}
-
-
-def cmd_smart_pass(args):
-    """One click: send this video's pack to Claude (Claude Code on this Mac, using Aiman's own Claude login), get the
-    picks back as smart.json. The old smart.json is kept as smart.json.bak."""
-    key = args.get("key")
-    d = os.path.join(EPI, key or "")
-    pack = os.path.join(d, "episode.txt")
-    if not key or not os.path.exists(pack):
-        fail("No episode pack for this video yet. Press Analyze episode first.")
-    ep = _jload(os.path.join(d, "episode.json"), {}) or {}
-    if not (os.path.exists(CLAUDE_BIN) or shutil.which(CLAUDE_BIN)):
-        fail("Claude Code isn't installed on this Mac (the 'claude' command). Install it once, sign in, then try again.")
-    log("Claude is reading the whole video (about 1-3 minutes)…")
-    prompt = SMART_PROMPT + open(pack, encoding="utf-8").read()
-    try:
-        r = subprocess.run([CLAUDE_BIN, "-p", "--output-format", "text"], input=prompt, capture_output=True, text=True,
-                           timeout=float(args.get("timeout", 420)), cwd=d)
-    except subprocess.TimeoutExpired:
-        fail("Claude took too long. Try Smart pass again.")
-    if r.returncode != 0:
-        fail("Claude couldn't do the smart pass: %s" % ((r.stderr or r.stdout or "no answer").strip()[-300:]))
-    sm = clean_smart(_json_from(r.stdout), ep.get("duration"))
-    if not sm["clips"]:
-        open(os.path.join(d, "smart_raw.txt"), "w", encoding="utf-8").write(r.stdout or "")
-        fail("Claude's answer had no usable clips (saved as smart_raw.txt). Try Smart pass again.")
-    f = os.path.join(d, "smart.json")
-    if os.path.exists(f):
-        shutil.copy(f, f + ".bak")
-    json.dump(sm, open(f, "w"), indent=1)
-    emit("smart_done", key=key, n=len(sm["clips"]))
-
-
-def cmd_tl_video(args):
-    """Which video is on V1 of the open timeline, and has FLOW already analysed it? (cheap: no transcription)"""
-    p = project()
-    t = p.GetCurrentTimeline()
-    f = None
-    for it in (t.GetItemListInTrack("video", 1) or []) if t else []:
-        mpi = it.GetMediaPoolItem()
-        x = mpi and mpi.GetClipProperty("File Path")
-        if x and os.path.exists(x):
-            f = x
-            break
-    if not f:
-        emit("tl_video", timeline=t.GetName() if t else None, file=None)
-        return
-    key = file_key(f)
-    emit("tl_video", timeline=t.GetName(), file=f, key=key, analysed=os.path.exists(os.path.join(EPI, key, "episode.json")),
-         smart=os.path.exists(os.path.join(EPI, key, "smart.json")))
-
-
-COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
