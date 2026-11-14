@@ -9,6 +9,7 @@ await p.addInitScript(()=>{window.__calls=[];
    if(c==='plan'){return{type:'planned',key:a.key,fps:25,start:90000,look:a.look,pill:null,hook:null,size:'medium',
      captions:[{text:'HEY MIKE HOW ARE YOU',start:90000,end:90060,role:'Normal',style:'FLOW Viral White',words:[['HEY',90002,90010],['MIKE',90012,90022],['HOW',90024,90032],['ARE',90034,90042],['YOU',90044,90058]]},
                {text:'100K DOLLARS',start:90070,end:90100,role:'Number',style:'FLOW Viral Red',words:[['100K',90072,90084],['DOLLARS',90086,90098]]}]}}
+   if(c==='hook_apply'){window.__ha=a;return{type:'hook_applied',timeline:a.timeline,preset:a.preset,removed:2,lines:[{},{},{}],range:[90002,90055]}}
    if(c==='hook_suggest')return{type:'hook_suggest',n:a.words.length,options:[{id:13,family:'Inverted',layers:3,texts:['HEY','MIKE','HOW'],plen:53,secs:1.8,hidden:0.7,fit:90,score:.8},{id:15,family:'Inverted',layers:2,texts:['HEY MIKE','HOW'],plen:71,secs:2.4,hidden:1.6,fit:70,score:.5}]};
    if(c==='pvsource')return{type:'pvsource',key:'k1',path:'/x/pv.mp4',cached:true,fps:25,start:90000,end:91000};
    if(c==='textscan')return{type:'textscan',key:'k1',text:[],y:null,moved:false,busy:false};
@@ -81,7 +82,10 @@ await p.click('#wsHk');await p.waitForSelector('#wsHooks .hkc');
 ok(await p.$eval('#wsHooks',e=>getComputedStyle(e).display!=='none'),'the hook suggestions show');
 ok((await p.$$eval('#wsHooks .hkc',b=>b.map(x=>x.dataset.i))).join(',')==='0,1,-1','two suggested styles plus Plain big text');
 ok((await p.textContent('#wsHooks .hkc[data-i="0"]')).includes('#13')&&(await p.textContent('#wsHooks .hkc[data-i="0"]')).includes('HEY / MIKE / HOW'),'a suggestion shows the style and how the words split across its lines');
-await p.click('#wsHooks .hkc[data-i="0"]');await p.waitForTimeout(100);
+await p.click('#wsHooks .hkc[data-i="0"]');await p.waitForTimeout(200);
+const ha=await p.evaluate(()=>window.__ha);
+ok(ha&&ha.timeline==='T1 FLOW v1'&&ha.preset===13&&ha.words.length===3,'picking a hook puts it straight onto the built timeline: '+JSON.stringify(ha));
+ok((await p.textContent('#wsHint')).includes('Cmd+Z'),'the hint says it is placed and how to undo');
 ok((await p.textContent('#hookSummary')).includes('Hook #13'),'the plan shows the picked hook');
 ok((await W()).join(' ')==='100K DOLLARS','the words under the hook are gone from the captions (also the ones its animation runs over): '+await W());
 ok(await p.$eval('#wsHooks',e=>getComputedStyle(e).display==='none'),'the picker closes');

@@ -572,7 +572,7 @@ async function wsHookOpen(){const r=wsRange();if(!r||!plan)return;
   wsHooksShow('<span class="hint">Pick a hook style. It animates the words as they are said and replaces the captions under it.</span>'+o.options.map((x,k)=>'<button class="hkc" data-i="'+k+'"><b>#'+x.id+' '+esc(x.family)+'</b><span>'+esc(x.texts.join(' / '))+'</span><i>'+x.secs+' s · fits '+x.fit+'%'+(x.hidden>0.2?' · covers '+x.hidden+' s of the next captions':'')+'</i></button>').join('')+plain);
   bindHk(W,o.options)}
 function bindHk(W,opts){document.querySelectorAll('#wsHooks .hkc').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(i<0){wsHooksClose();wsApply('hook')}else wsApplyHook(opts[i],W)})}
-function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
+async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
   const a=W[0][1],b=Math.max(...W.map(w=>w[2])),hend=Math.max(b,a+opt.plen);
   const o=wsOp(plan.captions,ws.tok,r,'hide',null,plan.fps,ws.nid);
   if(o.err){$('wsHint').textContent=o.err;return}
@@ -582,7 +582,13 @@ function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
   plan.captions=keep;ws.nid=o.nid;
   plan.hook={preset:opt.id,mode:'adapt',timing:'speech',range:[a,hend],words:W.map(w=>[w[0],w[1],w[2]]),text:W.map(w=>w[0]).join(' '),lines:null,picked:true};
   ws.a=ws.b=-1;wsHooksClose();renderPlan(true);chgCount();lpFrame();
-  $('wsHint').textContent='Hook #'+opt.id+' is set on those words. Build to see it animate in Resolve. Undo takes it back.'}
+  if(!built||!built.timeline){$('wsHint').textContent='Hook #'+opt.id+' is set on those words. Build once, then Hook ↑ puts hooks straight onto the built timeline.';return}
+  // a built timeline exists: put the hook straight onto it (no rebuild): each line when its words are said, captions under it removed
+  $('wsHint').textContent='Putting hook #'+opt.id+' onto '+built.timeline+'…';
+  const r2=await runJob('hook_apply',{timeline:built.timeline,preset:opt.id,words:W.map(w=>[w[0],w[1],w[2]])});
+  if(r2&&r2.type==='hook_applied'){plan.hook.placed=true;
+    $('wsHint').textContent='Hook #'+opt.id+' is on '+r2.timeline+' ('+r2.lines.length+' lines, '+r2.removed+' caption'+(r2.removed===1?'':'s')+' removed). Cmd+Z in Resolve undoes it.';log($('wsHint').textContent)}
+  else $('wsHint').textContent='The hook was not placed'+(r2&&r2.msg?': '+r2.msg:'.')+' It is still set for the next Build.'}
 (()=>{const S=$('wsStrip'),idx=e=>{const t=e.target.closest&&e.target.closest('.w');return t?+t.dataset.i:-1};
   S.addEventListener('pointerdown',e=>{const i=idx(e);if(i<0)return;e.preventDefault();
     if(e.shiftKey&&ws.a>=0)ws.b=i;else ws.a=ws.b=i;ws.drag=true;wsPaint();if(ws.tok[i])lpSeekTo(ws.tok[i].s+1)});

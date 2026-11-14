@@ -2645,7 +2645,155 @@ def cmd_hook_suggest(args):
     emit("hook_suggest", options=suggest_hooks(words, args.get("fps"), cat), n=len(words))
 
 
-COMMANDS = {"hook_suggest": cmd_hook_suggest, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+# ---------------------------------------------------------------- hooks placed straight onto a timeline
+HOOK_BIN = "FLOW hooks"
+HOOK_SLOT = 900      # frames between the layers stored in a hook library timeline
+HOOK_HOLD = 450      # each stored layer runs this much longer than drawn, so a line can stay up until the hook ends
+
+
+def _hook_bin(mp, sub=None):
+    root = mp.GetRootFolder()
+    top = find_folder(root, HOOK_BIN) or mp.AddSubFolder(root, HOOK_BIN)
+    if not top:
+        fail("Couldn't make the '%s' bin in the media pool." % HOOK_BIN)
+    if not sub:
+        return top
+    f = find_folder(top, sub) or mp.AddSubFolder(top, sub)
+    if not f:
+        fail("Couldn't make the '%s' bin." % sub)
+    return f
+
+
+def hook_meta_of(pid):
+    if not os.path.exists(HOOKS_CAT):
+        fail("The hook library file is missing (%s)." % HOOKS_CAT)
+    found = [h for h in json.load(open(HOOKS_CAT)) if h["id"] == int(pid)]
+    if not found:
+        fail("Hook style #%s isn't in the hook library." % pid)
+    return found[0]
+
+
+def hook_lib_drt(meta, out):
+    """A small timeline file holding one hook style's layers, each alone in its own slot on V1, so any one layer can
+    later be dropped into a timeline as a nested clip at its own time."""
+    z, seq, x = drt_seq(HOOKS_DRT)
+    vt = [t for t in re.findall(r"<Sm2TiTrack DbId=.*?</Sm2TiTrack>", x, re.S) if "<Type>0</Type>" in t]
+    picks = []
+    for l in sorted(meta["layers"], key=lambda l: l[0]):
+        tr = vt[l[2] - 1] if 0 < l[2] <= len(vt) else ""
+        e = el_at(clip_elements(tr), 108000 + l[0]) or el_at(clip_elements(x), 108000 + l[0])
+        if not e:
+            fail("Hook style #%s is missing a layer in the hook library file." % meta["id"])
+        picks.append((l, e))
+    for e in clip_elements(x):
+        x = x.replace(e, "", 1)
+    vt = [t for t in re.findall(r"<Sm2TiTrack DbId=.*?</Sm2TiTrack>", x, re.S) if "<Type>0</Type>" in t]
+    inner = "".join(clone(e, 108000 + l[0], 108000 + k * HOOK_SLOT, (l[1] - l[0]) + HOOK_HOLD) for k, (l, e) in enumerate(picks))
+    t1 = vt[0]
+    new = t1.replace("<Items/>", "<Items>" + inner + "</Items>", 1) if "<Items/>" in t1 else t1.replace("</Items>", inner + "</Items>", 1)
+    x = x.replace(t1, new, 1)
+    o = zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED)
+    for n in z.namelist():
+        o.writestr(n, x if n == seq else z.read(n))
+    o.close()
+
+
+def hook_library(p, meta):
+    """The library timeline for this hook style ('FLOW hook #13'), made once by importing a small file."""
+    name = "FLOW hook #%d" % meta["id"]
+    t = timeline_by_name(p, name)
+    if t:
+        return t
+    log("Adding hook style #%d to the '%s' bin (once)…" % (meta["id"], HOOK_BIN))
+    d = os.path.join(CACHE, "hooks")
+    os.makedirs(d, exist_ok=True)
+    f = os.path.join(d, "hook_%d.drt" % meta["id"])
+    hook_lib_drt(meta, f)
+    cur = p.GetCurrentTimeline()
+    mp = p.GetMediaPool()
+    mp.SetCurrentFolder(_hook_bin(mp))
+    t = mp.ImportTimelineFromFile(f, {"importSourceClips": False})
+    if not t:
+        fail("Resolve couldn't add hook style #%d. Nothing was changed." % meta["id"])
+    t.SetName(name)
+    if cur:
+        p.SetCurrentTimeline(cur)
+    return t
+
+
+def cmd_hook_apply(args):
+    """Put an animated hook straight onto the open (captioned) timeline: each line at the moment its words are said,
+    on its own top track, with the selected words written in, and the captions under it removed. Nothing is rebuilt.
+    Undo with Cmd+Z in Resolve."""
+    p = project()
+    t = p.GetCurrentTimeline()
+    if args.get("timeline") and (not t or t.GetName() != args["timeline"]):
+        tt = timeline_by_name(p, args["timeline"])
+        if not tt:
+            fail("Can't find the timeline %s. Build it first." % args["timeline"])
+        p.SetCurrentTimeline(tt)
+        t = tt
+    if not t:
+        fail("Open the captioned timeline first.")
+    words = [w for w in (args.get("words") or []) if str(w[0]).strip()]
+    meta = hook_meta_of(args.get("preset") or 0)
+    layers = sorted(meta["layers"], key=lambda l: l[0])
+    if len(words) < len(layers):
+        fail("Hook style #%d has %d lines. Select at least %d words." % (meta["id"], len(layers), len(layers)))
+    chunks = split_for_layers(words, [l[4] or "" for l in layers])
+    texts = [" ".join(w[0] for w in ch) for ch in chunks]
+    a, b = int(words[0][1]), int(words[-1][2])
+    hend = max(b, a + (meta["end"] - meta["start"]))
+    guard = freeze_guard(BUILD_TIMEOUT)
+    try:
+        lib = hook_library(p, meta)
+        mp = p.GetMediaPool()
+        said = re.sub(r"[^A-Za-z0-9 ']+", "", " ".join(w[0] for w in words))[:40].strip()
+        name = free_name(p, "FLOW hook %d - %s" % (meta["id"], said))
+        copy = lib.DuplicateTimeline(name)
+        if not copy or copy.GetName() != name:
+            fail("Resolve couldn't copy hook style #%d. Nothing was changed." % meta["id"])
+        p.SetCurrentTimeline(t)
+        mpi = copy.GetMediaPoolItem()
+        if mpi:
+            mp.MoveClips([mpi], _hook_bin(mp, "used"))
+        items = sorted(copy.GetItemListInTrack("video", 1) or [], key=lambda i: i.GetStart())
+        for k, l in enumerate(layers):
+            x = text_tool(items[k]) if k < len(items) else None
+            if not x:
+                fail("Hook style #%d: couldn't write line %d. Nothing was placed." % (meta["id"], k + 1))
+            sz = float(x.GetInput("Size") or l[5] or 0.15)
+            sz *= min(1.0, max(1, len((l[4] or "").strip())) / max(1, len(texts[k])) * 1.15)
+            x.SetInput("StyledText", texts[k])
+            x.SetInput("Size", round(sz, 4))
+        gone = []
+        for i in range(1, t.GetTrackCount("video") + 1):
+            for it in t.GetItemListInTrack("video", i) or []:
+                nm = it.GetName() or ""
+                if (nm.startswith("FLOW ") or nm == "Fusion Title") and it.GetStart() < hend and it.GetEnd() > a:
+                    gone.append(it)
+        if gone and not t.DeleteClips(gone):
+            fail("Resolve couldn't remove the captions under the hook. Nothing was placed.")
+        ratio = (fps_of(lib) or 30.0) / (fps_of(t) or 30.0)   # the library runs at its own frame rate
+        top = t.GetTrackCount("video")
+        for _ in layers:
+            t.AddTrack("video")
+        placed = []
+        for k, l in enumerate(layers):
+            st = max(a - 2, (chunks[k][0][1] - 2) if chunks[k] else a)
+            sdur = max(1, min(int(round((hend - st) * ratio)), (l[1] - l[0]) + HOOK_HOLD))
+            dur = int(round(sdur / ratio))
+            got = mp.AppendToTimeline([{"mediaPoolItem": mpi, "startFrame": k * HOOK_SLOT, "endFrame": k * HOOK_SLOT + sdur,
+                                        "trackIndex": top + 1 + k, "recordFrame": st, "mediaType": 1}])
+            if not got:
+                fail("Resolve didn't place line %d of the hook. Press Cmd+Z in Resolve to undo the rest." % (k + 1))
+            placed.append({"track": top + 1 + k, "start": st, "end": st + dur, "text": texts[k]})
+    finally:
+        stop_guard(guard)
+    emit("hook_applied", timeline=t.GetName(), preset=meta["id"], copy=name, removed=len(gone), lines=placed, range=[a, hend])
+
+
+COMMANDS = {"hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
