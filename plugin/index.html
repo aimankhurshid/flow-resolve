@@ -324,7 +324,8 @@ const log=m=>{const l=$('log');l.textContent+=m+'\n';l.scrollTop=1e9;
 // engine calls run one at a time (the engine refuses a second job while one runs), so they queue instead of being lost
 let jobChain=Promise.resolve();
 // a call that throws still comes back as an error result, so no button is left disabled forever
-function runJob(c,a){const p=jobChain.then(()=>flow.run(c,a)).catch(e=>{log('ERROR: '+(e&&e.message||e));return {type:'error',msg:String(e&&e.message||e)}});jobChain=p;return p.finally(()=>{if(toastKind==='busy')toast('')})}
+let jobsPending=0;
+function runJob(c,a){jobsPending++;const p=jobChain.then(()=>flow.run(c,a)).catch(e=>{log('ERROR: '+(e&&e.message||e));return {type:'error',msg:String(e&&e.message||e)}});jobChain=p;return p.finally(()=>{jobsPending--;if(toastKind==='busy')toast('')})}
 const vsrc=f=>'file://'+TOOLS+'/previews/'+f;
 const styleFile=n=>{const s=STY.find(x=>x.name===n);return s?s.file:null};
 const io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting){if(!v.src)v.src=v.dataset.src;v.play().catch(()=>{})}else v.pause()}),{rootMargin:'150px'});
@@ -957,9 +958,10 @@ const fbn=f=>String(f).split('/').pop();
 function fdProg(ev){if(ev.stage==='signals'||(ev.stage==='transcribe'&&fd.busy==='an')){const n=fd.nFiles||1,i=fd.iFile||0;$('fdBar').style.width=Math.min(100,100*(i+(ev.pct||0)/100)/n)+'%';return true}
   if(ev.stage==='timelines'){$('fdMkBar').style.width=(ev.pct||0)+'%';return true}return false}
 async function fdNow(){const r=await runJob('tl_video',{});const T=$('fdNowT');if(!r||r.type!=='tl_video'){T.textContent='Could not read the open timeline.';return null}
-  if(!r.file){T.textContent=(r.timeline?('"'+r.timeline+'" has no video on V1. '):'No timeline is open. ')+'Put the video on a timeline first.';$('fdFind').disabled=true;return r}
+  if(!r.file){T.textContent=(r.timeline?('"'+r.timeline+'" has no video on V1. '):'No timeline is open. ')+'Put the video on a timeline first.';$('fdFind').disabled=true;if(fd.ep&&!fd.files.length)fdClear();fd.now=r;return r}
   $('fdFind').disabled=false;fd.now=r;T.textContent=fbn(r.file)+(r.analysed?(' · analysed'+(r.smart?' · Claude\'s picks ready':' · no Claude picks yet')):' · not analysed yet');
-  if(r.analysed&&(!fd.ep||!(fd.ep.keys||[]).includes(r.key))){const e=await runJob('episode_load',{key:r.key});if(e&&e.type==='episode'){fd.files=[];fdSetAll([e])}}
+  if(r.analysed&&(!fd.ep||!(fd.ep.keys||[]).includes(r.key)||(r.smart&&!fd.ep.smart))){const e=await runJob('episode_load',{key:r.key});if(e&&e.type==='episode'){fd.files=[];fdSetAll([e])}}
+  else if(!r.analysed&&fd.ep&&!(fd.ep.keys||[]).includes(r.key))fdClear();
   $('fdFind').textContent=r.analysed?(r.smart?'Find again':'Get Claude\'s picks'):'Find best clips';return r}
 $('fdFind').onclick=async()=>{const r=await fdNow();if(!r||!r.file)return;$('fdFind').disabled=true;$('fdFindBar').style.width='5%';
   try{fd.files=[];$('fdUse').classList.add('on');$('fdPick').classList.remove('on');
@@ -967,7 +969,13 @@ $('fdFind').onclick=async()=>{const r=await fdNow();if(!r||!r.file)return;$('fdF
     if(!fd.ep||!(fd.ep.keys||[]).includes(r.key)){log('Analyze failed, so no smart pass.');return}
     $('fdFindBar').style.width='60%';log('Step 2 of 2: Claude is picking the best clips…');await $('fdSmartGo').onclick();$('fdFindBar').style.width='100%'}
   finally{$('fdFind').disabled=false;await fdNow()}};
-function fdShow(){status();fdNow();if(fd.ep)fdProxy();else if((prefs.fdKeys||[]).length&&!fd.loading){fd.loading=true;(async()=>{const got=[];for(const k of prefs.fdKeys){const r=await runJob('episode_load',{key:k});if(r&&r.type==='episode')got.push(r)}fd.loading=false;if(got.length)fdSetAll(got)})()}}
+// only the video on the open timeline is shown: nothing from the last video or campaign carries over
+function fdClear(){fd.ep=null;fd.eps={};fd.sel=new Set();$('fdList').innerHTML='';$('fdCount').textContent='';$('fdChips').innerHTML='';$('fdMake').disabled=true;$('fdStats').textContent='';$('fdSmartS').textContent=''}
+function fdShow(){status();fdNow();if(fd.ep)fdProxy()}
+// live: follow whatever timeline is open in Resolve (every 5 s while the Find clips tab is showing, and when the panel gets focus).
+// Never while a job runs, and not in the manual several-videos mode.
+async function fdTick(){if(jobsPending||document.hidden||fd.files.length||$('findView').style.display==='none'||fd.ticking)return;fd.ticking=true;try{await fdNow()}finally{fd.ticking=false}}
+setInterval(fdTick,5000);window.addEventListener('focus',fdTick);
 // merge one or more episode packs into one list. Clip ids get a file prefix so they stay unique across videos.
 function fdSetAll(list){fd.eps={};list.forEach(e=>fd.eps[e.key]=e);const multi=list.length>1;
   const clips=[],made=[];let dur=0,st={laughs:0,pauses:0,unsure_words:0,scene_cuts:0,speaker_turns:0},smart=0;

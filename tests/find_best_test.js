@@ -8,7 +8,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__an=false;window.__sm=false
    .concat([{id:'C01',start:7,end:24,dur:17,score:6,adj:6,hook:'The what show?',why:[],tags:['debate'],context:null}])});
  window.flow={run:async(c,a)=>{window.__calls.push(c);
   if(c==='status')return{type:'status',resolve:true,project:'P',timeline:'Radio',key:'k1',cached:false,env:true};
-  if(c==='tl_video')return{type:'tl_video',timeline:'Radio',file:'/x/Radio heart show.mp4',key:'m_1',analysed:window.__an,smart:window.__sm};
+  if(c==='tl_video')return window.__other?{type:'tl_video',timeline:'Other',file:'/x/Other.mp4',key:'m_2',analysed:false,smart:false}:{type:'tl_video',timeline:'Radio',file:'/x/Radio heart show.mp4',key:'m_1',analysed:window.__an,smart:window.__sm};
   if(c==='episode'){window.__an=true;return ep()}
   if(c==='episode_load')return ep();
   if(c==='smart_pass'){window.__sm=true;return{type:'smart_done',key:'m_1',n:1}}
@@ -27,5 +27,11 @@ ok((await p.textContent('#fdList')).includes('S01'),'Claude pick listed');
 ok(!(await p.textContent('#fdList')).includes('C01'),"FLOW's own picks are hidden once Claude has picked");
 await p.click('#fdAutoT');ok((await p.textContent('#fdList')).includes('C01'),'the switch shows them again');
 ok((await p.textContent('#fdNowT')).includes("Claude's picks ready"),'status says the picks are ready');
+// live: open another (not analysed) video in Resolve -> the old clips disappear, the panel offers Find best clips for it
+await p.evaluate(()=>{window.__other=true});await p.evaluate(()=>fdTick());await p.waitForTimeout(300);
+ok(!(await p.textContent('#fdList')).includes('S01'),'switching timeline clears the last video\'s clips');
+ok((await p.textContent('#fdNowT')).includes('Other.mp4')&&(await p.textContent('#fdNowT')).includes('not analysed'),'shows the new video');
+await p.evaluate(()=>{window.__other=false});await p.evaluate(()=>fdTick());await p.waitForTimeout(300);
+ok((await p.textContent('#fdList')).includes('S01'),'switching back shows its clips again');
 ok(!errs.length,errs.join('|'));
 console.log('find best clips ok');await b.close()})();
