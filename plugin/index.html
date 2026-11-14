@@ -986,8 +986,12 @@ function fdSetAll(list){fd.eps={};list.forEach(e=>fd.eps[e.key]=e);const multi=l
 function fdChips(){const tags=['all',...new Set(fd.ep.clips.flatMap(c=>c.tags||[]))];const box=$('fdChips');box.innerHTML='';
   tags.forEach(t=>{const b=document.createElement('button');b.textContent=t==='all'?'All':t;b.className=fd.tag===t?'on':'';b.onclick=()=>{fd.tag=t;fdChips();fdList()};box.appendChild(b)})}
 function fdSetup(c){const s=c.setup||(c.context&&c.context.setup);return s&&(!c.context||c.context.conf!=='unclear'||c.setup)?s:null}
-function fdList(){const box=$('fdList');box.innerHTML='';const L=fd.ep.clips.filter(c=>fd.tag==='all'||(c.tags||[]).includes(fd.tag));
-  $('fdCount').textContent=L.length+' of '+fd.ep.clips.length;
+function fdList(){const box=$('fdList');box.innerHTML='';const hasSmart=fd.ep.clips.some(c=>c.smart),nAuto=fd.ep.clips.filter(c=>!c.smart).length;
+  // when Claude has picked, FLOW's own rule-based picks are hidden (they are mostly the same moments, cut worse)
+  const L=fd.ep.clips.filter(c=>(fd.tag==='all'||(c.tags||[]).includes(fd.tag))&&(!hasSmart||c.smart||fd.showAuto));
+  $('fdCount').textContent=hasSmart?(L.length+' from Claude'+(fd.showAuto?' + FLOW':'')):(L.length+' of '+fd.ep.clips.length);
+  if(hasSmart&&nAuto){const t=document.createElement('button');t.id='fdAutoT';t.className='hint';t.style.marginBottom='8px';
+    t.textContent=fd.showAuto?"Hide FLOW's own picks":"Show FLOW's own picks too ("+nAuto+')';t.onclick=()=>{fd.showAuto=!fd.showAuto;fdList()};box.appendChild(t)}
   L.forEach(c=>{const d=document.createElement('div');d.className='fclip';
     const cx=c.context,su=fdSetup(c);
     d.innerHTML='<input type="checkbox" data-id="'+esc(c.id)+'" '+(fd.sel.has(c.id)?'checked':'')+'><div><div class="top"><b>'+esc(c.id)+'</b><span>'+mmss(c.start)+'–'+mmss(c.end)+' · '+Math.round(c.dur)+' s</span>'+(c.smart?'<span class="chip smart">smart pick</span>':'')+(c.tags||[]).map(t=>'<span class="chip tag">'+esc(t)+'</span>').join('')+'<span class="hint">score '+(c.adj!=null?c.adj:c.score)+(c.replay!=null?' · replayed '+c.replay:'')+'</span></div>'

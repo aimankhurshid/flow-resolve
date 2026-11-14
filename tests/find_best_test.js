@@ -24,6 +24,8 @@ await p.click('#fdFind');await p.waitForTimeout(800);
 const calls=await p.evaluate(()=>window.__calls.join(' '));
 ok(/episode .*smart_pass/.test(calls),'Find best clips analyses, then runs the smart pass: '+calls);
 ok((await p.textContent('#fdList')).includes('S01'),'Claude pick listed');
+ok(!(await p.textContent('#fdList')).includes('C01'),"FLOW's own picks are hidden once Claude has picked");
+await p.click('#fdAutoT');ok((await p.textContent('#fdList')).includes('C01'),'the switch shows them again');
 ok((await p.textContent('#fdNowT')).includes("Claude's picks ready"),'status says the picks are ready');
 ok(!errs.length,errs.join('|'));
 console.log('find best clips ok');await b.close()})();
