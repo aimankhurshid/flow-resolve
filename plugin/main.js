@@ -132,22 +132,25 @@ ipcMain.handle('flow:pick', async (_e, kind) => {
 
 // install.sh copies new panel files over these. Reload by itself so an open panel never keeps running old code
 // (a stale panel made live-follow look broken in a live test). Never mid-job: wait for the job to end.
-let reloadT = null, reloadWanted = false;
+let reloadT = null, reloadWanted = false, mainChanged = false;
 function tellPanel(msg) { if (win) win.webContents.send('flow:event', { type: 'log', msg }); }
 function reloadSoon() {
   clearTimeout(reloadT);
   reloadT = setTimeout(() => {
     if (!win) return;
+    // main.js itself changed: a reload can't load it (only a reopen does) and would wipe this message, so just ask
+    if (mainChanged) { mainChanged = false; reloadWanted = false; tellPanel('FLOW was updated: close and reopen the FLOW panel to finish (Workspace > Workflow Integrations > FLOW).'); return; }
     if (running) { reloadWanted = true; return; }
     reloadWanted = false;
-    win.webContents.once('did-finish-load', () => tellPanel('FLOW updated: the panel reloaded the new version.'));
+    // said a moment after load: the panel's own startup lines (e.g. 'Transcript ready.') would cover it otherwise
+    win.webContents.once('did-finish-load', () => setTimeout(() => tellPanel('FLOW updated: the panel reloaded the new version.'), Number(process.env.FLOW_RELOAD_SAY_MS || 4000)));
     win.webContents.reloadIgnoringCache();
   }, 1500);
 }
 try {
   fs.watch(process.env.FLOW_WATCH_DIR || __dirname, (_ev, f) => {
     if (!f) return;
-    if (f === 'main.js') tellPanel('FLOW was updated: close and reopen the FLOW panel to finish (Workspace > Workflow Integrations > FLOW).');
+    if (f === 'main.js') { mainChanged = true; reloadSoon(); }
     else if (/\.(html|js|css)$/.test(f)) reloadSoon();
   }).unref();  // never keeps the process alive on its own
 } catch (e) {}
