@@ -9,6 +9,7 @@ await p.addInitScript(()=>{window.__calls=[];
    if(c==='plan'){return{type:'planned',key:a.key,fps:25,start:90000,look:a.look,pill:null,hook:null,size:'medium',
      captions:[{text:'HEY MIKE HOW ARE YOU',start:90000,end:90060,role:'Normal',style:'FLOW Viral White',words:[['HEY',90002,90010],['MIKE',90012,90022],['HOW',90024,90032],['ARE',90034,90042],['YOU',90044,90058]]},
                {text:'100K DOLLARS',start:90070,end:90100,role:'Number',style:'FLOW Viral Red',words:[['100K',90072,90084],['DOLLARS',90086,90098]]}]}}
+   if(c==='hook_suggest')return{type:'hook_suggest',n:a.words.length,options:[{id:13,family:'Inverted',layers:3,texts:['HEY','MIKE','HOW'],plen:53,secs:1.8,hidden:0.7,fit:90,score:.8},{id:15,family:'Inverted',layers:2,texts:['HEY MIKE','HOW'],plen:71,secs:2.4,hidden:1.6,fit:70,score:.5}]};
    if(c==='pvsource')return{type:'pvsource',key:'k1',path:'/x/pv.mp4',cached:true,fps:25,start:90000,end:91000};
    if(c==='textscan')return{type:'textscan',key:'k1',text:[],y:null,moved:false,busy:false};
    if(c==='build'){window.__built=a;return{type:'built',timeline:'T1 FLOW v1',captions:a.captions.length,verified:a.captions.length,hook_layers:0,problems:[]}}
@@ -46,7 +47,7 @@ await p.click('#wsBar .cd[data-c="white"]');await p.click('#wsGlow');
 await p.click('#build');await p.waitForTimeout(300);
 caps=await p.evaluate(()=>window.__built.captions);
 ok(caps[1].style==='FLOW Viral Glow','white + glow = FLOW Viral Glow, got '+caps[1].style);
-await p.click('#wsHk');await p.click('#build');await p.waitForTimeout(300);
+await p.click('#wsHk');await p.waitForSelector('#wsHooks .hkc');await p.click('#wsHooks .hkc[data-i="-1"]');await p.click('#build');await p.waitForTimeout(300);
 caps=await p.evaluate(()=>window.__built.captions);
 ok(caps[1].style==='FLOW Hook Glow'&&caps[1].role==='Hook','Hook turns the words into a top hook (glow kept), got '+caps[1].style);
 await p.click('#wsBar .cd[data-c="yellow"]');await p.click('#build');await p.waitForTimeout(300);
@@ -70,5 +71,25 @@ ok(caps.filter(x=>x.style==='FLOW Viral Green').map(x=>x.text).join('|')==='ARE 
 ok(caps.every((x,i)=>x.end>x.start&&(i===0||x.start>=caps[i-1].end)),'still no overlaps');
 await p.keyboard.press('Escape');
 ok(await p.$eval('#wsBar',e=>!e.classList.contains('on')),'Escape clears the selection');
+
+// animated hook picker: Hook ↑ suggests the library styles for the selected words, picking one sets plan.hook and clears captions under it
+for(let k=0;k<30&&!(await p.$eval('#wsUndo',e=>e.disabled));k++){await p.click('#wsUndo');await p.waitForTimeout(40)}
+ok((await W()).join(' ')==='HEY MIKE HOW ARE YOU 100K DOLLARS','undo restored the original strip: '+await W());
+a=await center(0);c=await center(2);
+await p.mouse.move(a.x,a.y);await p.mouse.down();await p.mouse.move(c.x,c.y,{steps:4});await p.mouse.up();
+await p.click('#wsHk');await p.waitForSelector('#wsHooks .hkc');
+ok(await p.$eval('#wsHooks',e=>getComputedStyle(e).display!=='none'),'the hook suggestions show');
+ok((await p.$$eval('#wsHooks .hkc',b=>b.map(x=>x.dataset.i))).join(',')==='0,1,-1','two suggested styles plus Plain big text');
+ok((await p.textContent('#wsHooks .hkc[data-i="0"]')).includes('#13')&&(await p.textContent('#wsHooks .hkc[data-i="0"]')).includes('HEY / MIKE / HOW'),'a suggestion shows the style and how the words split across its lines');
+await p.click('#wsHooks .hkc[data-i="0"]');await p.waitForTimeout(100);
+ok((await p.textContent('#hookSummary')).includes('Hook #13'),'the plan shows the picked hook');
+ok((await W()).join(' ')==='100K DOLLARS','the words under the hook are gone from the captions (also the ones its animation runs over): '+await W());
+ok(await p.$eval('#wsHooks',e=>getComputedStyle(e).display==='none'),'the picker closes');
+await p.click('#build');await p.waitForTimeout(300);
+let hk=await p.evaluate(()=>window.__built.hook);
+ok(hk&&hk.preset===13&&hk.mode==='adapt'&&hk.timing==='speech'&&hk.range[0]===90002&&hk.range[1]===90055,'build gets the hook on those words, long enough for the style: '+JSON.stringify(hk));
+ok(hk.words.map(x=>x[0]).join(' ')==='HEY MIKE HOW','the hook carries the selected words with their frames');
+await p.click('#wsUndo');await p.waitForTimeout(100);
+ok((await W()).join(' ')==='HEY MIKE HOW ARE YOU 100K DOLLARS'&&!(await p.evaluate(()=>plan.hook)),'undo takes the hook back with the words');
 ok(!errs.length,errs.join('|'));
 console.log('word editor ok');await b.close()})();

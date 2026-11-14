@@ -8,7 +8,7 @@ Commands (JSON events are printed one per line on stdout):
   preview <args.json>    -> fast low-res render of a frame range
   status                 -> environment check
 """
-import sys, os, json, re, glob, zipfile, uuid, subprocess, hashlib, time, shutil
+import sys, os, json, re, glob, zipfile, uuid, subprocess, hashlib, time, shutil, math
 
 TOOLS = os.environ.get("FLOW_TOOLS", "/Volumes/AimanTB/Resolve_Work/FlowTools")
 ENV = os.environ.get("FLOW_ENV", "/Volumes/FlowEnv")
@@ -2531,7 +2531,63 @@ def cmd_textscan(args):
     emit("textscan", key=key, **res)
 
 
-COMMANDS = {"episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+HOOK_PICK_MAX = HOOK_MAX_WORDS + 3     # most words an animated hook can carry and still be read
+
+
+def suggest_hooks(words, fps, cat, limit=4):
+    """Rank the hook styles for the words someone selected. words = [[text, startFrame, endFrame], ...].
+    A style fits when it has no more layers than there are words, each layer gets about as much text as the style was
+    drawn for, and it doesn't run on long after the words were said (that would sit on top of the next captions).
+    Styles that are really calls to action (Comment "text", $$$ decor layers) are left out: they can't say the clip's words."""
+    n = len(words)
+    if not n:
+        return []
+    a, b = words[0][1], max(w[2] for w in words)
+    span = max(1, b - a)
+    fps = float(fps or 30)
+    out = []
+    for h in cat:
+        layers = sorted(h["layers"], key=lambda l: l[0])
+        texts = [(l[4] or "") for l in layers]
+        if any(re.search(r'\$|"text"', t) for t in texts) or n < len(layers):
+            continue
+        chunks = split_for_layers(words, texts)
+        ct = [" ".join(w[0] for w in ch) for ch in chunks]
+        close = []
+        for t, o in zip(ct, texts):
+            r = max(1, len(t.strip())) / float(max(1, len(o.strip())))
+            close.append(max(0.0, 1 - abs(math.log(r)) / math.log(3)))
+        fit = sum(close) / len(close)
+        plen = h["end"] - h["start"]
+        hidden = max(0, plen - span) / fps                      # seconds of the next captions this hook would cover
+        score = fit - 0.18 * hidden
+        out.append({"id": h["id"], "family": h.get("family", ""), "layers": len(layers), "texts": ct, "plen": plen,
+                    "secs": round(max(plen, span) / fps, 1), "hidden": round(hidden, 1), "fit": int(round(100 * fit)),
+                    "score": round(score, 3)})
+    out.sort(key=lambda o: (-o["score"], o["id"]))
+    pick, per = [], {}
+    for o in out:                                               # a mix of looks, not four of the same family
+        if per.get(o["family"], 0) < 2:
+            pick.append(o)
+            per[o["family"]] = per.get(o["family"], 0) + 1
+        if len(pick) >= limit:
+            break
+    return pick
+
+
+def cmd_hook_suggest(args):
+    words = [[str(w[0]), int(w[1]), int(w[2])] for w in (args.get("words") or []) if len(w) >= 3]
+    if not words:
+        fail("Select some words first.")
+    if len(words) > HOOK_PICK_MAX:
+        fail("Select up to %d words for an animated hook (you picked %d)." % (HOOK_PICK_MAX, len(words)))
+    if not os.path.exists(HOOKS_CAT):
+        fail("The hook library file is missing (%s). Run scripts/install.sh." % HOOKS_CAT)
+    cat = json.load(open(HOOKS_CAT))
+    emit("hook_suggest", options=suggest_hooks(words, args.get("fps"), cat), n=len(words))
+
+
+COMMANDS = {"hook_suggest": cmd_hook_suggest, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"

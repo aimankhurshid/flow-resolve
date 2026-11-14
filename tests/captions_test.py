@@ -121,3 +121,29 @@ assert r["hook"]["mode"] == "adapt", "blank lines count as no lines"
 r = run(E.cmd_plan, {"key": "hk", "look": "viral", "hook": {"preset": 13, "mode": "adapt", "timing": "speech"}})
 assert r["hook"]["mode"] == "adapt" and not r["hook"].get("auto_adapt")
 print("hook adapts to the speech ok")
+
+
+# animated hook suggestions for selected words (the 21 library styles, fit to the words, never CTA / $$$ styles)
+CAT = [{"id": 1, "family": "Shine", "start": 0, "end": 42, "layers": [[0, 42, 3, "x", "Let's be", .2], [6, 42, 4, "x", "Honest", .2]]},
+       {"id": 3, "family": "Shine", "start": 0, "end": 54, "layers": [[0, 54, 3, "x", "This", .2], [5, 49, 4, "x", "Took", .2], [8, 46, 5, "x", "30", .2], [14, 40, 6, "x", "Seconds", .2]]},
+       {"id": 7, "family": "Shine", "start": 0, "end": 37, "layers": [[0, 37, 3, "x", "Double your", .2], [8, 29, 4, "x", "$$$", .2], [8, 29, 5, "x", "Income", .2]]},
+       {"id": 9, "family": "Shine", "start": 0, "end": 42, "layers": [[0, 42, 3, "x", "Comment", .2], [7, 35, 4, "x", '"text"', .2]]},
+       {"id": 13, "family": "Inverted", "start": 0, "end": 53, "layers": [[0, 53, 3, "x", "Stop", .2], [5, 48, 4, "x", "wasting", .2], [12, 41, 5, "x", "Hours", .2]]},
+       {"id": 15, "family": "Inverted", "start": 0, "end": 71, "layers": [[0, 71, 3, "x", "Give me just", .2], [11, 60, 4, "x", "10 minutes", .2]]}]
+os.makedirs(E.TOOLS, exist_ok=True); json.dump(CAT, open(E.HOOKS_CAT, "w"))
+W4 = [["its", 1000, 1010], ["a", 1011, 1016], ["morning", 1017, 1040], ["radio", 1041, 1062]]          # 62 frames spoken
+ops = E.suggest_hooks(W4, 30, CAT, limit=6)
+ids = [o["id"] for o in ops]
+assert 9 not in ids and 7 not in ids, ("a Comment-style or $$$ style was offered", ids)
+assert 3 in ids and 1 in ids and 13 in ids, ids
+assert all(len(o["texts"]) == o["layers"] and all(t.strip() for t in o["texts"]) for o in ops), ops
+assert [o["id"] for o in E.suggest_hooks(W4[:1], 30, CAT)] == [], "one word can't fill 2+ layers"
+r = run(E.cmd_hook_suggest, {"words": W4, "fps": 30})
+assert r["type"] == "hook_suggest" and r["options"] and r["options"][0]["texts"], r
+assert run(E.cmd_hook_suggest, {"words": [["w%d" % i, 1000 + i * 5, 1004 + i * 5] for i in range(12)], "fps": 30})["type"] == "error"
+assert run(E.cmd_hook_suggest, {"words": []})["type"] == "error"
+# a style that runs on long after the words were said ranks below one that fits the span
+short = [["go", 1000, 1008], ["now", 1009, 1015]]
+o2 = {o["id"]: o for o in E.suggest_hooks(short, 30, CAT, limit=6)}
+assert o2[1]["hidden"] < o2[15]["hidden"] and o2[1]["score"] > o2[15]["score"], o2
+print("hook suggestions ok")
