@@ -767,23 +767,26 @@ FROZE_MSG = ("Resolve froze while importing the new timeline. This is a Resolve 
 
 def import_or_freeze(p, path):
     """ImportTimelineFromFile sometimes deadlocks inside Resolve (Fusion title load vs. its media cache, seen in thread
-    samples). The call never returns, so run it on a thread and give up with a clear message instead of hanging forever."""
-    import threading
-    box = {}
-    def go():
+    samples). The call never returns and holds Python's lock, so a thread can't watch it: a separate watcher process
+    does. If the import isn't back in time it prints the 'Resolve froze' error on our stdout and kills us."""
+    sys.stdout.flush()
+    w = subprocess.Popen([sys.executable, "-c", _WATCH, str(os.getpid()), str(IMPORT_TIMEOUT),
+                          json.dumps({"type": "error", "msg": FROZE_MSG, "froze": True})])
+    try:
+        return p.GetMediaPool().ImportTimelineFromFile(path, {"importSourceClips": False})
+    finally:
         try:
-            box["nt"] = p.GetMediaPool().ImportTimelineFromFile(path, {"importSourceClips": False})
-        except Exception as e:
-            box["err"] = e
-    th = threading.Thread(target=go, daemon=True)
-    th.start()
-    th.join(IMPORT_TIMEOUT)
-    if th.is_alive():
-        emit("error", msg=FROZE_MSG, froze=True)
-        os._exit(3)     # the stuck Resolve call can't be cancelled; a normal exit would wait on it
-    if "err" in box:
-        raise box["err"]
-    return box.get("nt")
+            w.kill()
+            w.wait(2)
+        except Exception:
+            pass
+
+
+_WATCH = ("import sys, time, os, signal\n"
+          "pid, t, msg = int(sys.argv[1]), float(sys.argv[2]), sys.argv[3]\n"
+          "time.sleep(t)\n"
+          "print(msg, flush=True)\n"
+          "os.kill(pid, signal.SIGKILL)\n")
 
 
 def _build(p, src, plan, temps):

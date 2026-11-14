@@ -9,7 +9,7 @@ import flow_engine as E
 class MP:
     def ImportTimelineFromFile(self, path, opts):
         if "fast" in path: return "TL"
-        time.sleep(30)
+        while True: pass   # busy, like a native call that never returns
 class P:
     def GetMediaPool(self): return MP()
 print("fast:" + str(E.import_or_freeze(P(), "/x/fast.drt")), flush=True)
@@ -22,6 +22,6 @@ lines = r.stdout.strip().splitlines()
 assert lines[0] == "fast:TL", r.stdout + r.stderr
 ev = json.loads(lines[1])
 assert ev["type"] == "error" and ev.get("froze") and "froze" in ev["msg"], lines
-assert "SHOULD NOT" not in r.stdout and r.returncode == 3, (r.returncode, r.stdout)
+assert "SHOULD NOT" not in r.stdout and r.returncode == -9, (r.returncode, r.stdout)
 assert time.time() - t0 < 10, "watchdog too slow"
 print("import watchdog ok")
