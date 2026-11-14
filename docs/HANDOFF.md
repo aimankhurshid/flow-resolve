@@ -103,6 +103,10 @@ pick one → `hook_apply` puts it **straight onto the open/built timeline, no re
   `fuscript -s`; killed it, reopened, project fine. Cause unknown — watch if it repeats.
 - Fixed: "Load preview" before a Build now says so on screen + toast (offline-tested). Playwright installed (npm, not saved
   in repo): check.sh runs all 9 UI mock tests again, all pass; make_clip_test prints a harmless ERR_FILE_NOT_FOUND (mock video).
+- Fixed (offline + UI mock tests, not seen live yet): bottom status bar shows the latest log line on every tab (the Log card
+  is only on Captions, so Find clips hints were invisible); "Find again" asks first (two presses, 4 s); main.js reloads the
+  panel by itself when install.sh copies new panel files (waits for a running job; a main.js change asks for a reopen).
+  The panel open before this install runs the OLD main.js: reopen it once, after that installs reload it automatically.
 - Found, not fixed: (b) timeline "Radio heart show 0m24 … Spoken FLOW v1" holds Bonnie blue.mp4 (wrong name from an earlier make/build).
 
 ## Next tasks (in order)

@@ -26,7 +26,7 @@ input,select,textarea{background:#111;color:var(--t);border:1px solid var(--b);b
 .modal .top{display:flex;gap:8px;padding:10px;border-bottom:1px solid var(--b)}.modal .body{overflow:auto;padding:10px;flex:1}
 table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #2a2a2a;padding:5px 4px;vertical-align:middle}
 td.tm{color:var(--m);width:48px;font-variant-numeric:tabular-nums}td input{width:100%}td select{max-width:190px}
-#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:70%;padding:9px 16px;border-radius:10px;font-size:13px;font-weight:600;z-index:50;display:none;box-shadow:0 6px 24px #0008;background:#2a2d33;color:#fff}
+#toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);max-width:70%;padding:9px 16px;border-radius:10px;font-size:13px;font-weight:600;z-index:50;display:none;box-shadow:0 6px 24px #0008;background:#2a2d33;color:#fff}
 #toast.busy{background:#26324a;color:#cfe0ff}#toast.ok{background:#17402b;color:#c8f5d9}#toast.err{background:#4a1f1f;color:#ffd3d3}
 #log{font:11px ui-monospace,Menlo,monospace;color:#bbb;white-space:pre-wrap;max-height:150px;overflow:auto;background:#111;border-radius:6px;padding:8px}
 .bar{height:4px;background:#333;border-radius:2px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;width:0;background:var(--a);transition:width .3s}
@@ -106,8 +106,11 @@ body.adv #tbl select.adv{display:inline-block}
 .rev.sel{border-color:var(--a)}.rev .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rev button.d.on{background:#7a2020;border-color:#a33}.rev button.k.on{background:#285c33}.rev button.s.on{background:#5c2828}.rev button.f.on{background:#5c4a28}
 #fdMore>summary{cursor:pointer;color:#aaa;font-size:13px;padding:2px 0}#fdMore[open]>summary{margin-bottom:8px}#fdMore .card{margin:8px 0 0}
+#last{position:fixed;left:0;right:0;bottom:0;padding:4px 16px;font-size:12px;color:var(--m);background:var(--bg);border-top:1px solid var(--b);z-index:4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body{padding-bottom:26px}
 </style></head><body>
 <div id="toast"></div>
+<div id="last" title="Latest message (full history: Captions tab > Log)">Ready.</div>
 <header><b>FLOW</b><button id="tabFind" class="on">Find clips</button><button id="tabClip">Captions</button><button id="tabCamp">Campaigns</button><span id="st">Checking…</span><span style="flex:1"></span><button id="mkClip" class="pri">Make clip</button><button id="refresh">Refresh</button></header>
 <div id="mc" style="display:none;position:sticky;top:0;z-index:5;padding:8px 14px;background:#1d2a44;border-bottom:1px solid #3b5a99;align-items:center;gap:10px;font-size:13px"><span id="mcTxt" style="flex:1"></span><button class="pri" id="mcGo">Continue</button><button id="mcX">Cancel</button></div>
 <main>
@@ -318,6 +321,8 @@ function toast(m,kind){clearTimeout(toastT);const t=$('toast');toastKind=m?(kind
   t.textContent=m;t.className=kind||'ok';t.style.display='block';if(kind!=='busy')toastT=setTimeout(()=>{t.style.display='none';toastKind=''},kind==='err'?9000:4500)}
 // every log line also shows where the person is looking: working (…), done, or a problem
 const log=m=>{const l=$('log');l.textContent+=m+'\n';l.scrollTop=1e9;
+  // the Log card only lives on the Captions tab: the bottom bar shows the latest line on every tab, so no button looks dead
+  const b=$('last');if(b){b.textContent=m;b.title=m}
   if(/failed|^ERROR|^Analyze first|Open a timeline|not clean|is black/i.test(m))toast(m,'err');
   else if(/^(Built |Made |Transcript ready|Exported|Order is built|Added )/.test(m))toast(m,'ok');
   else if(/…$/.test(m))toast(m,'busy')};
@@ -963,8 +968,13 @@ async function fdNow(){const r=await runJob('tl_video',{});const T=$('fdNowT');i
   $('fdFind').disabled=false;fd.now=r;T.textContent=fbn(r.file)+(r.analysed?(' · analysed'+(r.smart?' · Claude\'s picks ready':' · no Claude picks yet')):' · not analysed yet');
   if(r.analysed&&(!fd.ep||!(fd.ep.keys||[]).includes(r.key)||(r.smart&&!fd.ep.smart))){const e=await runJob('episode_load',{key:r.key});if(e&&e.type==='episode'){fd.files=[];fdSetAll([e])}}
   else if(!r.analysed&&fd.ep&&!(fd.ep.keys||[]).includes(r.key))fdClear();
-  $('fdFind').textContent=r.analysed?(r.smart?'Find again':'Get Claude\'s picks'):'Find best clips';return r}
-$('fdFind').onclick=async()=>{const r=await fdNow();if(!r||!r.file)return;$('fdFind').disabled=true;$('fdFindBar').style.width='5%';
+  if(!fd.armed)$('fdFind').textContent=r.analysed?(r.smart?'Find again':'Get Claude\'s picks'):'Find best clips';return r}
+// "Find again" re-asks Claude and the picks can change: first press asks, second press (within 4 s) runs
+$('fdFind').onclick=async()=>{if($('fdFind').textContent==='Find again'&&!fd.armed){fd.armed=true;$('fdFind').textContent='Sure? Claude\'s picks can change (press again)';
+    log('Press again to re-run: the video is analysed again and Claude picks again (old picks kept as smart.json.bak).');
+    fd.armT=setTimeout(()=>{fd.armed=false;$('fdFind').textContent='Find again'},4000);return}
+  clearTimeout(fd.armT);fd.armed=false;
+  const r=await fdNow();if(!r||!r.file)return;$('fdFind').disabled=true;$('fdFindBar').style.width='5%';
   try{fd.files=[];$('fdUse').classList.add('on');$('fdPick').classList.remove('on');
     if(!r.analysed||(r.analysed&&r.smart)){log('Step 1 of 2: analysing the video…');await $('fdGo').onclick()}
     if(!fd.ep||!(fd.ep.keys||[]).includes(r.key)){log('Analyze failed, so no smart pass.');return}

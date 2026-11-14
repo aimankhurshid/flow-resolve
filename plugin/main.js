@@ -63,7 +63,7 @@ ipcMain.handle('flow:run', async (_e, cmd, arg) => {
   catch (e) { return problem('Could not write to the SSD (' + e.message + ').'); }
   return new Promise((resolve) => {
     let p, done = false;
-    const finish = (ev) => { if (done) return; done = true; running = null; resolve(ev); };
+    const finish = (ev) => { if (done) return; done = true; running = null; resolve(ev); if (reloadWanted) reloadSoon(); };
     try { p = spawn(PY, [ENGINE, cmd, argFile]); }
     catch (e) { finish(problem('Could not start the engine: ' + e.message)); return; }
     running = p;
@@ -129,6 +129,28 @@ ipcMain.handle('flow:pick', async (_e, kind) => {
   const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters });
   return r.canceled ? [] : r.filePaths;
 });
+
+// install.sh copies new panel files over these. Reload by itself so an open panel never keeps running old code
+// (a stale panel made live-follow look broken in a live test). Never mid-job: wait for the job to end.
+let reloadT = null, reloadWanted = false;
+function tellPanel(msg) { if (win) win.webContents.send('flow:event', { type: 'log', msg }); }
+function reloadSoon() {
+  clearTimeout(reloadT);
+  reloadT = setTimeout(() => {
+    if (!win) return;
+    if (running) { reloadWanted = true; return; }
+    reloadWanted = false;
+    win.webContents.once('did-finish-load', () => tellPanel('FLOW updated: the panel reloaded the new version.'));
+    win.webContents.reloadIgnoringCache();
+  }, 1500);
+}
+try {
+  fs.watch(process.env.FLOW_WATCH_DIR || __dirname, (_ev, f) => {
+    if (!f) return;
+    if (f === 'main.js') tellPanel('FLOW was updated: close and reopen the FLOW panel to finish (Workspace > Workflow Integrations > FLOW).');
+    else if (/\.(html|js|css)$/.test(f)) reloadSoon();
+  }).unref();  // never keeps the process alive on its own
+} catch (e) {}
 
 app.whenReady().then(createWindow);
 app.on('window-all-closed', () => { app.quit(); });

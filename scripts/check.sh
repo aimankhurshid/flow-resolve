@@ -13,6 +13,7 @@ for t in tests/*_test.py; do python3 "$t"; done
 node --check /tmp/_flow_inline.js && echo "ok  plugin/index.html script"
 node --check plugin/main.js && echo "ok  plugin/main.js"
 node tests/main_run_test.js
+node tests/panel_reload_test.js
 if node -e "require('playwright')" >/dev/null 2>&1; then
   for t in tests/ui_mock_test.js tests/make_clip_test.js tests/tidy_test.js tests/stale_plan_test.js tests/one_click_build_test.js tests/find_clips_ui_test.js tests/find_clips_multi_test.js tests/word_edit_test.js tests/find_best_test.js; do node "$t" | tail -1; [ "${PIPESTATUS[0]}" -eq 0 ] || { echo "FAILED: $t"; exit 1; }; done
 else echo "skip UI mock tests (npm i playwright to run them)"; fi

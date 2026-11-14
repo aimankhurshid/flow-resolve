@@ -33,5 +33,22 @@ ok(!(await p.textContent('#fdList')).includes('S01'),'switching timeline clears 
 ok((await p.textContent('#fdNowT')).includes('Other.mp4')&&(await p.textContent('#fdNowT')).includes('not analysed'),'shows the new video');
 await p.evaluate(()=>{window.__other=false});await p.evaluate(()=>fdTick());await p.waitForTimeout(300);
 ok((await p.textContent('#fdList')).includes('S01'),'switching back shows its clips again');
+// header follows the open timeline too (status re-read when tl_video names another timeline)
+await p.evaluate(()=>{window.__other=true});await p.evaluate(()=>fdTick());await p.waitForTimeout(300);
+await p.evaluate(()=>{window.__other=false});await p.evaluate(()=>fdTick());await p.waitForTimeout(300);
+ok(await p.evaluate(()=>window.__calls.filter(c=>c==='status').length>=2),'a timeline switch re-reads status for the header');
+// "Find again" asks first: one press only arms it (no engine work), the hint shows in the bottom bar on this tab
+ok((await p.textContent('#fdFind'))==='Find again','button reads Find again: '+await p.textContent('#fdFind'));
+const before=await p.evaluate(()=>window.__calls.length);
+await p.click('#fdFind');await p.waitForTimeout(300);
+ok((await p.textContent('#fdFind')).startsWith('Sure?'),'first press asks: '+await p.textContent('#fdFind'));
+ok(await p.evaluate(b=>!window.__calls.slice(b).some(c=>c==='episode'||c==='smart_pass'),before),'first press must not re-run anything');
+ok(await p.isVisible('#last')&&(await p.textContent('#last')).includes('Press again'),'hint visible on the Find clips tab: '+await p.textContent('#last'));
+await p.evaluate(()=>fdTick());await p.waitForTimeout(300);
+ok((await p.textContent('#fdFind')).startsWith('Sure?'),'the live check must not reset the armed button');
+await p.click('#fdFind');await p.waitForTimeout(800);
+ok(await p.evaluate(b=>window.__calls.slice(b).includes('smart_pass'),before),'second press runs it');
+await p.click('#fdFind');await p.waitForTimeout(4300);
+ok((await p.textContent('#fdFind'))==='Find again','an unanswered ask goes back after 4 s');
 ok(!errs.length,errs.join('|'));
 console.log('find best clips ok');await b.close()})();
