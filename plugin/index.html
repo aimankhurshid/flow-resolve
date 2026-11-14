@@ -958,6 +958,7 @@ const fbn=f=>String(f).split('/').pop();
 function fdProg(ev){if(ev.stage==='signals'||(ev.stage==='transcribe'&&fd.busy==='an')){const n=fd.nFiles||1,i=fd.iFile||0;$('fdBar').style.width=Math.min(100,100*(i+(ev.pct||0)/100)/n)+'%';return true}
   if(ev.stage==='timelines'){$('fdMkBar').style.width=(ev.pct||0)+'%';return true}return false}
 async function fdNow(){const r=await runJob('tl_video',{});const T=$('fdNowT');if(!r||r.type!=='tl_video'){T.textContent='Could not read the open timeline.';return null}
+  if(r.timeline!==curTl)await status();  // keep the header + curTl/curKey in step with the timeline Resolve has open
   if(!r.file){T.textContent=(r.timeline?('"'+r.timeline+'" has no video on V1. '):'No timeline is open. ')+'Put the video on a timeline first.';$('fdFind').disabled=true;if(fd.ep&&!fd.files.length)fdClear();fd.now=r;return r}
   $('fdFind').disabled=false;fd.now=r;T.textContent=fbn(r.file)+(r.analysed?(' · analysed'+(r.smart?' · Claude\'s picks ready':' · no Claude picks yet')):' · not analysed yet');
   if(r.analysed&&(!fd.ep||!(fd.ep.keys||[]).includes(r.key)||(r.smart&&!fd.ep.smart))){const e=await runJob('episode_load',{key:r.key});if(e&&e.type==='episode'){fd.files=[];fdSetAll([e])}}

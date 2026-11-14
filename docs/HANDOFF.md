@@ -54,7 +54,8 @@ pick one → `hook_apply` puts it **straight onto the open/built timeline, no re
 | Re-make archives old copies; rebuild archives old FLOW builds | **Live OK** |
 | Shape 9:16 setting (SetSetting width/height) | **Live OK** directly; his last Make had Shape set to 16:9 by mistake |
 | `hook_apply` (#13 on George FLOW v5, 3 lines at spoken times, 2 captions removed, 2 s) | **Live OK from a script**; panel wiring mock-tested |
-| Live-follow panel, one-button Find best clips, hide C picks, HOOK label in preview | mock-tested only |
+| Live-follow panel (George -> Bonnie blue switch, list followed in ~5 s; header now refreshes too) | **Live OK** 2026-11-15 (needs Cmd+R after install) |
+| One-button Find best clips, hide C picks, HOOK label in preview | mock-tested only |
 | Word editor / Keep un-select | mock-tested only |
 | Build freeze watchdog (process watcher, fires after 120 s / `FLOW_BUILD_TIMEOUT`) | **Live OK** (fired at 45 s in a test) |
 
