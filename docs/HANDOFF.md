@@ -94,8 +94,19 @@ pick one → `hook_apply` puts it **straight onto the open/built timeline, no re
   `live_hookp.py <preset>`, `stress2.py / stress3.py <tag> <runs> [script]` (repeated builds with 100 s watchdog, logs in /tmp).
 - Resolve process name is `Resolve`. `check.sh` now fails when a UI mock test fails.
 
+## Session 2026-11-15 night (Claude Code) — where it stopped
+- Done live: live-follow (needs Cmd+R in the panel after every install — the stale panel looked like a bug), header refresh
+  fix, Make timelines 9:16 + Fill (George S01), Build captioned timeline on `George … Spoken` → `Spoken FLOW v1` in ~14 s, no freeze.
+- Stopped mid Hook ↑ test: words "thank … president," not yet picked. Background clicks can't drag-select in the word strip;
+  Aiman does that step by hand. Resume: open FLOW panel → Captions → Analyze (saved) → drag words → Hook ↑ → top style → verify.
+- Resolve quit by itself ~4 min after that Build while idle (no FLOW job running, no macOS crash report). Left a stale
+  `fuscript -s`; killed it, reopened, project fine. Cause unknown — watch if it repeats.
+- Found, not fixed: (a) "Load preview" before a Build only logs "Build the captions first." — show it on screen;
+  (b) timeline "Radio heart show 0m24 … Spoken FLOW v1" holds Bonnie blue.mp4 (wrong name from an earlier make/build);
+  (c) UI mock tests skip on this Mac (Playwright not installed).
+
 ## Next tasks (in order)
-1. Live-check in the panel with Aiman: live-follow, Find best clips, Make timelines at 9:16, Hook ↑ in place on a 9:16 clip.
+1. Finish the Hook ↑ live test on `George … Spoken FLOW v1` (see above). Find best clips button still not live-tested.
 2. Clip quality (the main job): get his notes on a few made clips; feed them into rules.md / review reasons / the smart prompt.
 3. Proper `FLOW_REUSE_STYLES=1` freeze test (10 builds); if clean, make it the default. Bug report to Blackmagic with samples.
 4. Open offers he hasn't answered: one-click "Add captions" on Keep timelines; folding the old Tighten/Story tools.
