@@ -45,3 +45,12 @@ Next: word-level model (words own their times; lines are derived), per-word colo
 32. Campaign rules read from <campaign>/rules.md (nothing campaign-specific in code); cuts added to 14 Mike picks.
 33. FLOW learns cuts (flow_learn.py): video type + per-sentence boring score, retrained from smart cuts, Keeps and Skip/Fix reasons. Leave-one-out: precision 0.81 / recall 0.24 at thr 0.6. Offline + eval on real transcripts; timelines not checked live.
 34. Safe defaults: boring parts = red Cut?/Filler markers (cut only if chosen), fades/punch-in off; protected beats (laughs, 0.7 s beat, closing breath); sentence ends for unpunctuated transcripts; cut threshold from out-of-fold scores; rules.md keys + Post text + check (flow_rules.py). Offline tests only. whisper.cpp 1.9.5 still drifts with --vad. Not done: no-speech skip, reframing.
+
+## 2026-11-14 update
+- Keep / Skip / Fix: pressing the selected one again un-selects it (back to To review); repeat clicks are no longer logged twice. Offline-tested; user to confirm in the panel.
+- Captions tab: word-select editor under the preview (drag or shift-click words; colour, glow, size, hook, own caption, hide, undo). Offline-tested only; not yet tried live.
+- Hook with no typed lines now adapts to the clip's own words (never the preset's sample text). Verified live: "If you were / going to start a / podcast, right,".
+- Captions tab always works from the clean timeline: opening "X FLOW vN" analyses/builds from "X". Verified live (FLOW v5 has one caption track, one hook set).
+- Rebuild replaces: older "X FLOW vN" go to FLOW clips / Old (delete me) (moved, never deleted). Verified live (v1-v4).
+- Find clips "Make timelines" does the same for re-made clips ("X", "X 2" ...). Offline-tested; live test pending.
+- Export card in the Captions tab is visible again. Live test pending.

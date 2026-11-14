@@ -35,7 +35,7 @@ ok(await p.$eval('#tbl tr:nth-child(2) select',e=>e.value)==='FLOW Viral Yellow'
 ok(await p.$eval('#chgInfo',e=>/changed/.test(e.textContent)),'change counter shown');
 ok(await p.$eval('#tbl tr:nth-child(2)',e=>e.classList.contains('chg')),'changed row marked');
 ok(await p.$eval('#lpStage',e=>e.offsetHeight>100),'preview stage visible');
-ok(await p.$eval('#exGo',e=>e.closest('.card').style.display==='none'),'export card hidden');
+ok(await p.$eval('#exGo',e=>e.closest('.card').offsetHeight>50),'export card visible');
 // framing: auto-placed before the first build, boxes drawn, drag + size slider move things
 ok(await p.evaluate(()=>window.__calls.join(' ')).then(c=>/textscan.*build/.test(c)),'text scan runs before the first build');
 ok(await p.evaluate(()=>window.__built.y)===0.45||await p.evaluate(()=>Math.abs(window.__built.y-0.45)<1e-6),'build gets the auto-placed height');

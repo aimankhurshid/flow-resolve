@@ -200,7 +200,7 @@ body.adv #tbl select.adv{display:inline-block}
     <div style="max-height:360px;overflow:auto;margin-top:8px"><table id="tbl"></table></div>
   </div>
 
-  <div class="card" style="display:none"><h3>8 · Export <span id="exInfo"></span></h3>
+  <div class="card" id="exCard"><h3>8 · Export <span id="exInfo"></span></h3>
     <div id="pfBox" style="margin:6px 0 10px"><div class="row"><span class="lbl">Campaign</span><select id="pfCamp" style="flex:1;min-width:0"></select></div>
       <textarea id="pfCap" rows="2" style="width:100%" placeholder="Paste the caption you'll post (for the required-words check)"></textarea>
       <div id="pfOut"></div>
@@ -559,7 +559,7 @@ function wsApply(kind,val){const r=wsRange();if(!r||!plan)return;
 
 async function build(){if(!plan)return;$('build').disabled=true;$('bBar').style.width='10%';log('Building…');
   const r=await runJob('build',plan);$('build').disabled=false;$('bBar').style.width='100%';
-  if(r&&r.type==='built'){built=r;log('Built '+r.timeline+': '+r.verified+'/'+r.captions+' captions verified, '+r.hook_layers+' hook layers'+(r.problems.length?' · problems at '+r.problems.join(','):'')+(r.archived&&r.archived.length?' · '+r.archived.length+' older version(s) moved to Old (delete me)':''));
+  if(r&&r.type==='built'){built=r;setTimeout(exInfo,600);log('Built '+r.timeline+': '+r.verified+'/'+r.captions+' captions verified, '+r.hook_layers+' hook layers'+(r.problems.length?' · problems at '+r.problems.join(','):'')+(r.archived&&r.archived.length?' · '+r.archived.length+' older version(s) moved to Old (delete me)':''));
     $('preview').disabled=false;$('pvHook').disabled=!plan.hook;origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));plan.captions.forEach(c=>{c.edited=false});chgCount();if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed.')}
 $('build').onclick=build;
 
@@ -961,13 +961,13 @@ $('fdNone').onclick=()=>{fd.sel.clear();if(fd.ep)fdList()};
 $('fdMake').onclick=async()=>{if(!fd.ep)return;document.querySelectorAll('#fdList input[data-id]').forEach(i=>{if(i.checked)fd.sel.add(i.dataset.id)});const ids=[...fd.sel].filter(id=>fd.ep.clips.some(c=>c.id===id));if(!ids.length){log('Tick some clips first (or press Tick top 10).');$('fdMkOut').textContent='No clip is ticked. Tick clips in the list on the right (the small box at the left of each clip row) to make new timelines. To re-shape the timelines you already made, just change Shape or Picture.';return}
   const variants=[['vSpoken','spoken'],['vContext','context'],['vReorder','reorder']].filter(x=>$(x[0]).checked).map(x=>x[1]);if(!variants.length){log('Pick at least one version.');$('fdMkOut').textContent='Tick at least one version (As spoken, With context or Reordered).';return}
   const picked=fd.ep.clips.filter(c=>fd.sel.has(c.id));const byKey={};picked.forEach(c=>(byKey[c.key]=byKey[c.key]||[]).push(c));
-  $('fdMake').disabled=true;$('fdMkBar').style.width='3%';$('fdMkOut').textContent='Making timelines…';let n=0,bad=[],folder='',warns=[],lrn=[];
+  $('fdMake').disabled=true;$('fdMkBar').style.width='3%';$('fdMkOut').textContent='Making timelines…';let n=0,bad=[],folder='',warns=[],lrn=[],gone=0;
   for(const key of Object.keys(byKey)){
     const clips=byKey[key].map(c=>({id:c.id,start:c.start,end:c.end,title:c.title||'',hook:c.hook||'',tags:c.tags||[],why:c.why||[],order:c.order||null,cuts:c.cuts||null,setup:fdSetup(c)||null}));
     const r=await runJob('clips_make',{key,clips,variants,tighten:$('fdTight').checked,pace:$('fdPace').value,fade:$('fdFade').checked,punch:$('fdPunch').checked,cut_mode:$('fdCutMode').value,shape:$('fdShape').value||undefined,fit:$('fdFit').value||undefined});
-    if(r&&r.type==='clips_made'){const mm=r.made.map(m=>({...m,key}));fd.made=[...fd.made.filter(m=>!mm.some(x=>x.timeline===m.timeline)),...mm];if(r.learn)lrn.push(r.learn);n+=r.made.length;bad=bad.concat(r.failed);folder=r.folder;(r.warn||[]).forEach(w=>{if(!warns.includes(w))warns.push(w)})}else bad.push(key)}
+    if(r&&r.type==='clips_made'){const mm=r.made.map(m=>({...m,key}));fd.made=[...fd.made.filter(m=>!mm.some(x=>x.timeline===m.timeline)),...mm];if(r.learn)lrn.push(r.learn);n+=r.made.length;gone+=(r.archived||[]).length;bad=bad.concat(r.failed);folder=r.folder;(r.warn||[]).forEach(w=>{if(!warns.includes(w))warns.push(w)})}else bad.push(key)}
   $('fdMake').disabled=false;$('fdMkBar').style.width='100%';
-  $('fdMkOut').textContent='Made '+n+' timelines in '+(folder||'FLOW clips / To review')+(bad.length?(' · '+bad.length+' failed: '+bad.join(', ')):'')+'.'+(warns.length?(' '+warns.join(' ')):'')+(lrn.length?(' Video type: '+lrn.map(l=>l.type).join(', ')+'. Cut model trained on '+(lrn[0].n||0)+' sentences'+(lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)?((lrn[0].mode==='cut'?', cut applied in ':', red Cut? markers in ')+lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)+' clips.'):', nothing to cut.')):'');fdRev()};
+  $('fdMkOut').textContent='Made '+n+' timelines in '+(folder||'FLOW clips / To review')+(gone?(' · '+gone+' older version'+(gone===1?'':'s')+' moved to Old (delete me)'):'')+(bad.length?(' · '+bad.length+' failed: '+bad.join(', ')):'')+'.'+(warns.length?(' '+warns.join(' ')):'')+(lrn.length?(' Video type: '+lrn.map(l=>l.type).join(', ')+'. Cut model trained on '+(lrn[0].n||0)+' sentences'+(lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)?((lrn[0].mode==='cut'?', cut applied in ':', red Cut? markers in ')+lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)+' clips.'):', nothing to cut.')):'');fdRev()};
 // post text + pre-flight from the campaign's rules.md (nothing campaign-specific lives in FLOW)
 $('fdPost').onclick=async()=>{const items=fd.made.map(m=>({key:m.key||(fd.ep&&fd.ep.key),id:m.id,timeline:m.timeline,dur:m.dur}));
   if(!items.length){$('fdMkOut').textContent='Make some timelines first.';return}

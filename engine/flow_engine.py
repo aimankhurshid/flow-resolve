@@ -679,6 +679,25 @@ def archive_old_builds(p, new_name):
     return [t.GetName() for t in old]
 
 
+def archive_old_makes(p, base, new_name):
+    """Making the same clip again replaces it: earlier '<base>' / '<base> 2' / '<base> 3' timelines go to
+    'FLOW clips / Old (delete me)'. Moved, never deleted. Returns the names moved."""
+    pat = re.compile(r"^%s( \d+)?$" % re.escape(base))
+    old = []
+    for k in range(1, p.GetTimelineCount() + 1):
+        t = p.GetTimelineByIndex(k)
+        if t.GetName() != new_name and pat.match(t.GetName()):
+            old.append(t)
+    items = [i for i in (t.GetMediaPoolItem() for t in old) if i]
+    if not items:
+        return []
+    mp = p.GetMediaPool()
+    if not mp.MoveClips(items, _clips_bin(mp, OLD_BIN)):
+        log("Couldn't move the older versions to '%s'; they stay where they are." % OLD_BIN)
+        return []
+    return [t.GetName() for t in old]
+
+
 def split_for_layers(words, layer_texts):
     """Split hook words into len(layer_texts) chunks, proportional to the preset's original text lengths."""
     n = len(layer_texts)
@@ -2200,7 +2219,7 @@ def cmd_clips_make(args):
     except (TypeError, ValueError):
         fail("Couldn't read the video's frame rate.")
     review = _clips_bin(mp, "To review")
-    made, bad = [], []
+    made, bad, archived = [], [], []
     shape = args.get("shape")
     fitmode = args.get("fit")
     warn = set()
@@ -2243,7 +2262,8 @@ def cmd_clips_make(args):
             segs = FE.plan_segments(v, cc, words, cfps, tighten=args.get("tighten", True), pace=args.get("pace"), laughs=laughs)
             if not segs:
                 continue    # this variant doesn't exist for this clip (no setup / no order)
-            name = free_name(p, FE.clip_name(c["id"], c["start"], c.get("title") or c.get("hook") or "", v, os.path.basename(ep.get("file", ""))))
+            base_name = FE.clip_name(c["id"], c["start"], c.get("title") or c.get("hook") or "", v, os.path.basename(ep.get("file", "")))
+            name = free_name(p, base_name)
             nt = mp.CreateEmptyTimeline(name)
             if not nt:
                 bad.append(name)
@@ -2278,6 +2298,10 @@ def cmd_clips_make(args):
                 if (c.get("cuts") or FE.filler_spans(words, a_, b_)) and not nmark and mode == "suggest":
                     warn.add("Resolve wouldn't add the suggestion markers.")
             dur = (nt.GetEndFrame() - nt.GetStartFrame()) / float(fps_of(nt) or 25)
+            gone = archive_old_makes(p, base_name, name)
+            if gone:
+                archived.extend(gone)
+                log("Replaced %d older version(s) of this clip (moved to '%s')." % (len(gone), OLD_BIN))
             made.append({"id": c["id"], "variant": v, "timeline": name, "dur": round(dur, 1), "status": "review",
                          "tags": c.get("tags", []), "why": c.get("why", []), "start": c["start"], "end": c["end"],
                          "cuts": c.get("cuts") or [], "auto": c["id"] in auto_ids, "mode": mode,
@@ -2296,7 +2320,7 @@ def cmd_clips_make(args):
     old = _jload(os.path.join(EPI, key, "made.json"), [])
     names = {m["timeline"] for m in made}
     json.dump([m for m in old if m["timeline"] not in names] + made, open(os.path.join(EPI, key, "made.json"), "w"))
-    emit("clips_made", key=key, made=made, failed=bad, folder=CLIPS_BIN + " / To review", warn=sorted(warn), learn=learn)
+    emit("clips_made", key=key, made=made, failed=bad, folder=CLIPS_BIN + " / To review", warn=sorted(warn), learn=learn, archived=archived)
 
 
 def cmd_clip_review(args):
