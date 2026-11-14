@@ -53,6 +53,7 @@ pick one → `hook_apply` puts it **straight onto the open/built timeline, no re
 | `tl_video` on real Resolve | **Live OK** |
 | Re-make archives old copies; rebuild archives old FLOW builds | **Live OK** |
 | Shape 9:16 setting (SetSetting width/height) | **Live OK** directly; his last Make had Shape set to 16:9 by mistake |
+| Make timelines from the panel at 9:16 + Fill (George S01: Spoken 55.8 s / With context 62 s, both 1080x1920 custom, Scaling=Fill, 3 red Cut? markers, 2 review rows, ~12 s) | **Live OK** 2026-11-15. Reordered skipped (no `order` in that pick) |
 | `hook_apply` (#13 on George FLOW v5, 3 lines at spoken times, 2 captions removed, 2 s) | **Live OK from a script**; panel wiring mock-tested |
 | Live-follow panel (George -> Bonnie blue switch, list followed in ~5 s; header now refreshes too) | **Live OK** 2026-11-15 (needs Cmd+R after install) |
 | One-button Find best clips, hide C picks, HOOK label in preview | mock-tested only |
