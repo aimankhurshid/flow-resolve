@@ -760,6 +760,32 @@ def cmd_build(plan):
         raise
 
 
+IMPORT_TIMEOUT = float(os.environ.get("FLOW_IMPORT_TIMEOUT", "60"))
+FROZE_MSG = ("Resolve froze while importing the new timeline. This is a Resolve bug (about 1 build in 4, any size). "
+             "Force-quit Resolve (Cmd+Option+Esc), open it again, then press Build again. Your original timeline is not changed.")
+
+
+def import_or_freeze(p, path):
+    """ImportTimelineFromFile sometimes deadlocks inside Resolve (Fusion title load vs. its media cache, seen in thread
+    samples). The call never returns, so run it on a thread and give up with a clear message instead of hanging forever."""
+    import threading
+    box = {}
+    def go():
+        try:
+            box["nt"] = p.GetMediaPool().ImportTimelineFromFile(path, {"importSourceClips": False})
+        except Exception as e:
+            box["err"] = e
+    th = threading.Thread(target=go, daemon=True)
+    th.start()
+    th.join(IMPORT_TIMEOUT)
+    if th.is_alive():
+        emit("error", msg=FROZE_MSG, froze=True)
+        os._exit(3)     # the stuck Resolve call can't be cancelled; a normal exit would wait on it
+    if "err" in box:
+        raise box["err"]
+    return box.get("nt")
+
+
 def _build(p, src, plan, temps):
     caps, hook = fix_caption_times(plan["captions"]), plan.get("hook")
     if not caps:
@@ -898,7 +924,7 @@ def _build(p, src, plan, temps):
 
     log("Importing the new timeline…")
     name = next_name(p, src.GetName())
-    nt = p.GetMediaPool().ImportTimelineFromFile(out, {"importSourceClips": False})
+    nt = import_or_freeze(p, out)
     if not nt or same_timeline(nt, src):
         fail("Resolve couldn't import the built timeline. Nothing was changed.")
     if not nt.SetName(name):
