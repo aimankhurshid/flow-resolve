@@ -307,7 +307,8 @@ def cmd_analyze(args):
         p.SetCurrentTimeline(b)
         t = b
     elif FLOW_SUFFIX.search(t.GetName()):
-        log("The clean timeline for %s isn't in the project, so FLOW's old captions on it will be switched off." % t.GetName())
+        log("The clean timeline for %s is gone. Its own captions will be switched off in new builds, but the live preview "
+            "needs a clean copy: open one (FLOW clips > To review) and press Analyze." % t.GetName())
     key = tl_key(p, t)
     d = os.path.join(CACHE, key)
     os.makedirs(d, exist_ok=True)
@@ -1059,6 +1060,9 @@ def cmd_pvsource(args):
     b = flow_base(p, t)
     if b:   # a FLOW build shares the clip's key but has captions burned in: the preview must come from the clean timeline
         t = b
+    elif FLOW_SUFFIX.search(t.GetName()):
+        fail("%s already has captions, and the clean timeline it was made from is gone, so the preview would show them twice. "
+             "Open a clean copy of this clip (FLOW clips > To review) and press Analyze." % t.GetName())
     key = key or tl_key(p, t)
     d = os.path.join(CACHE, key)
     os.makedirs(d, exist_ok=True)
