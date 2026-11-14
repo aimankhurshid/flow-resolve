@@ -90,7 +90,7 @@ r = run(E.cmd_plan, {"key": "viral", "look": "viral", "words": "2", "pill": "Gue
 assert r["type"] == "planned", r
 st = {c["text"]: (c["role"], c["style"]) for c in r["captions"]}
 assert all(c["text"] == c["text"].upper() for c in r["captions"]), st
-assert r["captions"][0]["style"] == "FLOW Hook Big", r["captions"][0]
+assert r["captions"][0]["role"] != "Hook" and not r["captions"][0]["style"].startswith("FLOW Hook"), r["captions"][0]   # no automatic big-text hook
 num = [c for c in r["captions"] if "100K" in c["text"]][0]
 assert num["style"] == "FLOW Viral Red", num
 fake = [c for c in r["captions"] if "FAKE" in c["text"]][0]

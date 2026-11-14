@@ -517,9 +517,7 @@ def cmd_plan(params):
             hook["words"] = [w for c in caps[:end_i + 1] for w in c["words"]]
         a, b = hook["range"]
         caps = [c for c in caps if c["end"] <= a or c["start"] >= b]
-    elif caps and rb.get("Hook"):
-        caps[0]["role"] = "Hook"
-        caps[0]["style"] = rb["Hook"]
+    # no automatic big-text hook on the first caption: hooks are the animated NeoEdit styles, put on with Hook ↑
     for c in caps:
         if caps_style(c["style"]):
             c["text"] = c["text"].upper()

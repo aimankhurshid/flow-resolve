@@ -154,7 +154,7 @@ body.adv #tbl select.adv{display:inline-block}
       <div id="roles"></div>
       <div class="row"><span class="lbl">Punch words</span><input id="punch" style="flex:1" placeholder="Words to punch. Suggested from this clip after Analyze story"></div>
       <div class="row"><label class="hint"><input type="checkbox" id="disOld" checked> Turn off old title tracks in the new timeline</label></div>
-      <div class="row"><span class="lbl">Neo hook</span><div class="pills" data-k="hookOn"><button data-v="off">No hook</button><button data-v="on">Use a hook</button></div></div>
+      <div class="row" style="display:none"><span class="lbl">Neo hook</span><div class="pills" data-k="hookOn"><button data-v="off">No hook</button><button data-v="on">Use a hook</button></div></div>
       <div id="hookBox">
         <div class="row"><span class="lbl">Preset</span><div class="thumb" id="hookThumb"></div><span id="hookName" class="hint">Pick one</span></div>
         <div class="row"><span class="lbl">Mode</span><div class="pills" data-k="hookMode"><button data-v="adapt">Adapt to speech</button><button data-v="neo">Neo original</button></div></div>
@@ -325,7 +325,7 @@ const LOOK_HINT={viral:'White words, yellow numbers, red punch words, black outl
 function savePrefs(){flow.prefs(prefs)}
 function setPill(k,v){prefs[k]=v;document.querySelectorAll('.pills[data-k="'+k+'"] button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));savePrefs();
   if(k==='look'){$('roles').style.display=v==='pack'?'':'none';$('lookHint').textContent=LOOK_HINT[v]||''}
-  if(k==='hookOn')$('hookBox').style.display=v==='on'?'block':'none'; if(k==='hookMode'||k==='hookOn')renderHookLines(); if(k.startsWith('story_'))queueStory()}
+  if(k==='hookOn')$('hookBox').style.display='none'; if(k==='hookMode'||k==='hookOn')renderHookLines(); if(k.startsWith('story_'))queueStory()}
 document.querySelectorAll('.pills[data-k]').forEach(p=>p.querySelectorAll('button').forEach(b=>b.onclick=()=>setPill(p.dataset.k,b.dataset.v)));
 
 function renderRoles(){const box=$('roles');box.innerHTML='';
@@ -380,7 +380,8 @@ async function analyze(force){$('analyze').disabled=true;$('anBar').style.width=
 $('analyze').onclick=()=>analyze(false);$('reanalyze').onclick=()=>analyze(true);
 
 async function makePlan(){if(!await ensureAnalysis(true))return;
-  const hook=prefs.hookOn==='on'&&prefs.hookPreset?{preset:prefs.hookPreset,mode:prefs.hookMode,timing:prefs.hookTiming,lines:prefs.hookMode==='neo'?prefs.hookLines:null}:null;
+  // no automatic hook: hooks are the NeoEdit styles you put on picked words with Hook ↑ (kept across re-plans of the same clip)
+  const hook=(plan&&plan.key===analysis.key&&plan.hook&&plan.hook.picked)?plan.hook:null;
   const params={key:analysis.key,pacing:prefs.pacing,words:prefs.words,size:prefs.size,rulebook:prefs.rulebook,
     punch:$('punch').value.split(',').map(s=>s.trim()).filter(Boolean),hook,disable_old_titles:$('disOld').checked,
     look:prefs.look||'viral',y:(plan&&plan.key===analysis.key&&plan.y!=null)?plan.y:(((prefs.place||{})[analysis.key]||{}).y??null),scale:(((prefs.place||{})[analysis.key]||{}).scale)||1,pill:$('pillOn').checked?$('pillText').value.trim():''};
@@ -568,7 +569,7 @@ async function wsHookOpen(){const r=wsRange();if(!r||!plan)return;
   ws.hk=r.join(',');wsHooksShow('<span class="hint">Finding hook styles that fit those '+W.length+' word'+(W.length===1?'':'s')+'…</span>');
   const o=await runJob('hook_suggest',{words:W,fps:plan.fps});
   if(ws.hk!==(wsRange()||[]).join(','))return;                       // the selection changed meanwhile
-  const plain='<button class="hkc" data-i="-1"><b>Plain big text</b><span>no animation</span><i>shows the words big, at the top</i></button>';
+  const plain='';   // hooks are the animated NeoEdit styles only
   if(!o||o.type!=='hook_suggest'||!o.options.length){wsHooksShow('<span class="hint">'+esc((o&&o.msg)||'No animated hook fits these words (a style needs at least as many words as it has lines).')+'</span>'+plain);bindHk(W,[]);return}
   wsHooksShow('<span class="hint">Pick a hook style. It animates the words as they are said and replaces the captions under it.</span>'+o.options.map((x,k)=>'<button class="hkc" data-i="'+k+'"><b>#'+x.id+' '+esc(x.family)+'</b><span>'+esc(x.texts.join(' / '))+'</span><i>'+x.secs+' s · fits '+x.fit+'%'+(x.hidden>0.2?' · covers '+x.hidden+' s of the next captions':'')+'</i></button>').join('')+plain);
   bindHk(W,o.options)}

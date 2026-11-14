@@ -48,9 +48,6 @@ await p.click('#wsBar .cd[data-c="white"]');await p.click('#wsGlow');
 await p.click('#build');await p.waitForTimeout(300);
 caps=await p.evaluate(()=>window.__built.captions);
 ok(caps[1].style==='FLOW Viral Glow','white + glow = FLOW Viral Glow, got '+caps[1].style);
-await p.click('#wsHk');await p.waitForSelector('#wsHooks .hkc');await p.click('#wsHooks .hkc[data-i="-1"]');await p.click('#build');await p.waitForTimeout(300);
-caps=await p.evaluate(()=>window.__built.captions);
-ok(caps[1].style==='FLOW Hook Glow'&&caps[1].role==='Hook','Hook turns the words into a top hook (glow kept), got '+caps[1].style);
 await p.click('#wsBar .cd[data-c="yellow"]');await p.click('#build');await p.waitForTimeout(300);
 ok((await p.evaluate(()=>window.__built.captions))[1].style==='FLOW Viral Yellow','a colour turns a hook back into a normal caption');
 // hide, undo
@@ -80,7 +77,7 @@ a=await center(0);c=await center(2);
 await p.mouse.move(a.x,a.y);await p.mouse.down();await p.mouse.move(c.x,c.y,{steps:4});await p.mouse.up();
 await p.click('#wsHk');await p.waitForSelector('#wsHooks .hkc');
 ok(await p.$eval('#wsHooks',e=>getComputedStyle(e).display!=='none'),'the hook suggestions show');
-ok((await p.$$eval('#wsHooks .hkc',b=>b.map(x=>x.dataset.i))).join(',')==='0,1,-1','two suggested styles plus Plain big text');
+ok((await p.$$eval('#wsHooks .hkc',b=>b.map(x=>x.dataset.i))).join(',')==='0,1','only the suggested animated styles (no plain text hook)');
 ok((await p.textContent('#wsHooks .hkc[data-i="0"]')).includes('#13')&&(await p.textContent('#wsHooks .hkc[data-i="0"]')).includes('HEY / MIKE / HOW'),'a suggestion shows the style and how the words split across its lines');
 await p.click('#wsHooks .hkc[data-i="0"]');await p.waitForTimeout(200);
 const ha=await p.evaluate(()=>window.__ha);
