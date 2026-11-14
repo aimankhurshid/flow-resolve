@@ -1,5 +1,12 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Resume here — 2026-11-15 Claude → Codex
+
+- Aiman's last project update was **“Done, reopened”** after closing the FLOW panel and reopening it. Resume the reload-message check here.
+- Aiman reported the first three manual checks worked. Auto-reload itself was also observed live. The old panel process showed “Transcript ready.” over the update message.
+- Commit `a6b632e` changed update-message timing and install behavior. The remaining live check is to trigger one panel reload with the reopened process, wait about four seconds after load, and inspect the bottom bar for **“FLOW updated…”**. Record the actual result here. After that, return to the George Hook ↑ test below.
+- At future switches, update this section at each completed milestone with the last user decision, what was verified, and the next action. On takeover, compare the latest conversation turn with this checkpoint, then inspect Git and any ongoing Resolve job before retrying.
+
 Owner: **Aiman** (Culture Clipped, YouTube Shorts + paid clipping campaigns). 8 GB M2 MacBook Air, DaVinci Resolve Studio 21.1,
 external SSD `/Volumes/AimanTB`. Current campaign: **Mike Majlak x Rebel Audio** (Resolve project `MajlakRebel_Campaign`).
 He may sell FLOW later: everything must run inside the plugin, with free tools, on any video.
