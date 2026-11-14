@@ -1,6 +1,16 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
-## Resume here — 2026-11-15 Claude → Codex
+## Resume here — 2026-11-15
+
+- **Goal:** finish live verification of hook caption replacement and hook-word marking from `61ecdf8`.
+- **Resume blocker:** at the latest check the Mac was locked, Resolve's main process was absent, and its UI was inaccessible. A status engine had been stuck for over 22 minutes alongside stale `fuscript -s`; sent TERM to those two processes. Unlock the Mac, open Resolve and load MajlakRebel_Campaign before attempting live checks.
+- **Installed state:** SHA-256 comparisons confirmed installed `flow_engine.py` and `index.html` match the repo. The panel loading this version remains unverified.
+- **Repository:** main, all intended changes pushed through `86f6def` before this checkpoint update. Only `.codex-attachments/` was untracked; user screenshots remain uncommitted.
+- **Next action:** inspect the current timeline and existing hooks before changing anything. Use a test duplicate, prepare a fresh caption plan, then apply one hook. Confirm the word strip retains words in order with gold ↑ markers, selected normal caption words disappear underneath the hook, and outside words survive. Inspect the existing George Spoken FLOW v2 test copy before creating another.
+- **Handoff verification:** a fresh read of this file and Git recovered the implementation commit, pending test, test-copy warning and offline/live distinction. Installed files matched. Actual cross-app takeover and sudden quota cutoff have not been tested end to end.
+- **User workflow:** keep one active FLOW chat per app. “Hand off to Claude/Codex” saves a checkpoint; “Continue FLOW” resumes from it. Archiving is optional. Chat messages require an explicit source-chat read when their details are absent here.
+
+## Previous session evidence
 
 - **Live reload-message check passed on the reopened panel.** It initially showed “Transcript ready.” Verified the installed main.js and index.html matched the repo, touched the installed index.html to trigger the watcher, and read “FLOW updated: the panel reloaded the new version.” in the live panel after seven seconds. Aiman previously confirmed the first three manual checks.
 - **George Hook ↑ panel test: placement passed live, caption replacement failed.** On George Spoken FLOW v1, selected “thank you for being the first president,” and applied the first suggestion (#6 Shine). Read back three hook clips on V3–V5 starting at relative frames 276, 294 and 308 (30 fps); all end at 333. The panel reported 0 captions removed. V2 still contains three overlapping “Glow Pop Up” captions (273–291, 291–310, 310–333). No render/playback assessment yet.
