@@ -15,7 +15,7 @@ await p.addInitScript(()=>{window.__eps=[];window.__make=[];window.__rev=[];
   if(c==='clip_review'){window.__rev.push(a);return{type:'reviewed',moved:a.items.map(i=>i.timeline),failed:[]}}
   return{type:'error',msg:'x '+c}},
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>['/v/vid1.mp4','/v/vid2.mp4'],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
-await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(700);
+await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.evaluate(()=>{const d=document.getElementById('fdMore');if(d)d.open=true});await p.waitForTimeout(700);
 const ok=(c,m)=>{if(!c){console.log('FAIL: '+m);process.exit(1)}};
 await p.click('#fdPick');ok((await p.textContent('#fdFile')).includes('2 videos'),'two picked files summarised');
 await p.click('#fdGo');await p.waitForTimeout(600);

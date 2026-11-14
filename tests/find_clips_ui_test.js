@@ -22,7 +22,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__args={};
   if(c==='clip_delete')return{type:'clip_deleted',deleted:a.items.map(i=>i.timeline),failed:[]};
   return{type:'error',msg:'x '+c}},
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>['/v/big.mp4'],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
-await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(700);
+await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.evaluate(()=>{const d=document.getElementById('fdMore');if(d)d.open=true});await p.waitForTimeout(700);
 const ok=(c,m)=>{if(!c){console.log('FAIL: '+m);process.exit(1)}};
 ok(await p.isVisible('#findView')&&!await p.isVisible('main'),'Find clips is the first pane');
 ok((await p.textContent('#tabFind')).includes('Find clips'),'tab label');

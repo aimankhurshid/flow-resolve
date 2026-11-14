@@ -2913,7 +2913,26 @@ def cmd_smart_pass(args):
     emit("smart_done", key=key, n=len(sm["clips"]))
 
 
-COMMANDS = {"smart_pass": cmd_smart_pass, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+def cmd_tl_video(args):
+    """Which video is on V1 of the open timeline, and has FLOW already analysed it? (cheap: no transcription)"""
+    p = project()
+    t = p.GetCurrentTimeline()
+    f = None
+    for it in (t.GetItemListInTrack("video", 1) or []) if t else []:
+        mpi = it.GetMediaPoolItem()
+        x = mpi and mpi.GetClipProperty("File Path")
+        if x and os.path.exists(x):
+            f = x
+            break
+    if not f:
+        emit("tl_video", timeline=t.GetName() if t else None, file=None)
+        return
+    key = file_key(f)
+    emit("tl_video", timeline=t.GetName(), file=f, key=key, analysed=os.path.exists(os.path.join(EPI, key, "episode.json")),
+         smart=os.path.exists(os.path.join(EPI, key, "smart.json")))
+
+
+COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"

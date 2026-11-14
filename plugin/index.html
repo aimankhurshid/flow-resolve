@@ -105,6 +105,7 @@ body.adv #tbl select.adv{display:inline-block}
 .rev{display:flex;gap:8px;align-items:center;padding:6px;border:1px solid var(--b);border-radius:8px;margin:5px 0;background:var(--p2)}
 .rev.sel{border-color:var(--a)}.rev .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rev button.d.on{background:#7a2020;border-color:#a33}.rev button.k.on{background:#285c33}.rev button.s.on{background:#5c2828}.rev button.f.on{background:#5c4a28}
+#fdMore>summary{cursor:pointer;color:#aaa;font-size:13px;padding:2px 0}#fdMore[open]>summary{margin-bottom:8px}#fdMore .card{margin:8px 0 0}
 </style></head><body>
 <div id="toast"></div>
 <header><b>FLOW</b><button id="tabFind" class="on">Find clips</button><button id="tabClip">Captions</button><button id="tabCamp">Campaigns</button><span id="st">Checking…</span><span style="flex:1"></span><button id="mkClip" class="pri">Make clip</button><button id="refresh">Refresh</button></header>
@@ -226,6 +227,12 @@ body.adv #tbl select.adv{display:inline-block}
 
 <div id="findView" style="display:none"><div class="fgrid">
 <div class="col" id="fdLeft">
+  <div class="card" id="fdNow"><h3>This video</h3>
+    <div class="hint" id="fdNowT">Checking the open timeline…</div>
+    <div class="row"><button class="pri" id="fdFind" style="flex:1">Find best clips</button></div>
+    <div class="bar"><i id="fdFindBar"></i></div>
+    <div class="hint">Put the video on a timeline (Media Pool: right-click it &gt; Create New Timeline Using Selected Clips), then press Find best clips. FLOW transcribes it, ranks it, and Claude picks the best clips. Then tick one and press Make timelines.</div></div>
+  <details id="fdMore" class="card"><summary>More options (proxies, YouTube info, several videos, manual smart pass)</summary>
   <div class="card" id="fdProxy"><h3>Proxies <span id="fdProxyS">not checked</span></h3><div class="hint" id="fdProxyT"></div><div class="row"><button id="fdProxyB">Check</button></div></div>
   <div class="card"><h3>1 · Episode <span id="fdInfo"></span></h3>
     <div class="row"><button id="fdUse" class="on">This timeline's video</button><button id="fdPick">Pick video(s)…</button></div>
@@ -241,6 +248,7 @@ body.adv #tbl select.adv{display:inline-block}
     <div class="row"><button class="pri" id="fdSmartGo" style="flex:1">Smart pass</button></div>
     <div class="row"><button id="fdSmart">Load smart picks</button><button id="fdCopy">Copy pack path</button></div>
     <div class="hint" id="fdPack"></div></div>
+  </details>
   <div class="card"><h3>3 · Make timelines <span id="fdMkS"></span></h3>
     <div class="row"><label class="hint">Shape <select id="fdShape"><option value="">Project default</option><option value="9x16" selected>9:16 Shorts / Reels</option><option value="4x5">4:5 feed</option><option value="1x1">1:1 square</option><option value="16x9">16:9 original</option></select></label>
       <label class="hint">Picture <select id="fdFit"><option value="">Project default</option><option value="fill" selected>Fill (crop)</option><option value="fit">Fit (bars)</option></select></label></div>
@@ -948,7 +956,18 @@ const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%
 const fbn=f=>String(f).split('/').pop();
 function fdProg(ev){if(ev.stage==='signals'||(ev.stage==='transcribe'&&fd.busy==='an')){const n=fd.nFiles||1,i=fd.iFile||0;$('fdBar').style.width=Math.min(100,100*(i+(ev.pct||0)/100)/n)+'%';return true}
   if(ev.stage==='timelines'){$('fdMkBar').style.width=(ev.pct||0)+'%';return true}return false}
-function fdShow(){status();if(fd.ep)fdProxy();else if((prefs.fdKeys||[]).length&&!fd.loading){fd.loading=true;(async()=>{const got=[];for(const k of prefs.fdKeys){const r=await runJob('episode_load',{key:k});if(r&&r.type==='episode')got.push(r)}fd.loading=false;if(got.length)fdSetAll(got)})()}}
+async function fdNow(){const r=await runJob('tl_video',{});const T=$('fdNowT');if(!r||r.type!=='tl_video'){T.textContent='Could not read the open timeline.';return null}
+  if(!r.file){T.textContent=(r.timeline?('"'+r.timeline+'" has no video on V1. '):'No timeline is open. ')+'Put the video on a timeline first.';$('fdFind').disabled=true;return r}
+  $('fdFind').disabled=false;fd.now=r;T.textContent=fbn(r.file)+(r.analysed?(' · analysed'+(r.smart?' · Claude\'s picks ready':' · no Claude picks yet')):' · not analysed yet');
+  if(r.analysed&&(!fd.ep||!(fd.ep.keys||[]).includes(r.key))){const e=await runJob('episode_load',{key:r.key});if(e&&e.type==='episode'){fd.files=[];fdSetAll([e])}}
+  $('fdFind').textContent=r.analysed?(r.smart?'Find again':'Get Claude\'s picks'):'Find best clips';return r}
+$('fdFind').onclick=async()=>{const r=await fdNow();if(!r||!r.file)return;$('fdFind').disabled=true;$('fdFindBar').style.width='5%';
+  try{fd.files=[];$('fdUse').classList.add('on');$('fdPick').classList.remove('on');
+    if(!r.analysed||(r.analysed&&r.smart)){log('Step 1 of 2: analysing the video…');await $('fdGo').onclick()}
+    if(!fd.ep||!(fd.ep.keys||[]).includes(r.key)){log('Analyze failed, so no smart pass.');return}
+    $('fdFindBar').style.width='60%';log('Step 2 of 2: Claude is picking the best clips…');await $('fdSmartGo').onclick();$('fdFindBar').style.width='100%'}
+  finally{$('fdFind').disabled=false;await fdNow()}};
+function fdShow(){status();fdNow();if(fd.ep)fdProxy();else if((prefs.fdKeys||[]).length&&!fd.loading){fd.loading=true;(async()=>{const got=[];for(const k of prefs.fdKeys){const r=await runJob('episode_load',{key:k});if(r&&r.type==='episode')got.push(r)}fd.loading=false;if(got.length)fdSetAll(got)})()}}
 // merge one or more episode packs into one list. Clip ids get a file prefix so they stay unique across videos.
 function fdSetAll(list){fd.eps={};list.forEach(e=>fd.eps[e.key]=e);const multi=list.length>1;
   const clips=[],made=[];let dur=0,st={laughs:0,pauses:0,unsure_words:0,scene_cuts:0,speaker_turns:0},smart=0;
