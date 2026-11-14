@@ -22,8 +22,14 @@ Read `docs/HANDOFF.md` first (current goal, plan, what is and isn't tested), the
 | Copy changes, renames, small UI tweaks | same model | low or medium |
 Check the model picker; names change. `codex` config: `model_reasoning_effort = "high"`.
 
+## Switching between Claude Code and Codex
+- “Continue FLOW” means resume the first unfinished action in the **Resume here** section of `docs/HANDOFF.md`. Before editing, reconcile it with the latest available project conversation, current branch, recent commits, staged and unstaged changes, and untracked work.
+- Before a multi-step change, install, or live Resolve job, record the intended action and how to tell if it finished in **Resume here**. Update it after each verified milestone or user decision. If interrupted, inspect the actual files, job, and timeline before retrying. Preserve partial work.
+- For a switch on the same task, use the same local checkout with one active writer. For two independent tasks running at once, use a separate Git worktree and branch per task. Record each task and worktree in the handoff before splitting. Coordinate one owner for the shared plugin install and live Resolve session.
+- If the previous agent is still working or scheduled to auto-continue, confirm it has yielded before taking over its files or its live Resolve job.
+
 ## First tasks
-See `docs/HANDOFF.md` 'Next tasks' (updated 2026-11-15).
+Resume from the checkpoint first. For the backlog see `docs/HANDOFF.md` 'Next tasks' (updated 2026-11-15).
 
 ## Commits
 Casual, human, college-student voice. No AI/Codex/Claude attribution or co-author lines. Push after every change.
