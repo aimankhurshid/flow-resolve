@@ -53,4 +53,4 @@ Next: word-level model (words own their times; lines are derived), per-word colo
 - Captions tab always works from the clean timeline: opening "X FLOW vN" analyses/builds from "X". Verified live (FLOW v5 has one caption track, one hook set).
 - Rebuild replaces: older "X FLOW vN" go to FLOW clips / Old (delete me) (moved, never deleted). Verified live (v1-v4).
 - Find clips "Make timelines" does the same for re-made clips ("X", "X 2" ...). Offline-tested; live test pending.
-- Export card in the Captions tab is visible again. Live test pending.
+- Export stays out of FLOW (owner exports by hand); the hidden Export card stays hidden. Find clips re-make replacement verified live.
