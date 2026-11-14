@@ -1,27 +1,34 @@
-# A Resolve import that never returns must end the engine with a clear "Resolve froze" error, not hang.
-import os, sys, subprocess, json, time
+# A build where Resolve never answers must end with a clear "Resolve froze" error, not hang.
+# Also: saved caption styles are read back from styles.drt by name.
+import os, sys, subprocess, json, time, zipfile, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
+ENG = os.path.join(HERE, "..", "engine")
 code = r'''
-import sys, time, os
+import sys, os
 sys.path.insert(0, %r)
-os.environ["FLOW_IMPORT_TIMEOUT"] = "1"
 import flow_engine as E
-class MP:
-    def ImportTimelineFromFile(self, path, opts):
-        if "fast" in path: return "TL"
-        while True: pass   # busy, like a native call that never returns
-class P:
-    def GetMediaPool(self): return MP()
-print("fast:" + str(E.import_or_freeze(P(), "/x/fast.drt")), flush=True)
-E.import_or_freeze(P(), "/x/slow.drt")
-print("SHOULD NOT GET HERE", flush=True)
-''' % os.path.join(HERE, "..", "engine")
+print("fast", flush=True)
+g = E.freeze_guard(0.5); E.stop_guard(g)        # a quick build: the guard is stopped, nothing happens
+import time; time.sleep(1.0); print("still alive", flush=True)
+g = E.freeze_guard(1)
+while True: pass    # busy, like a Resolve call that never returns
+''' % ENG
 t0 = time.time()
 r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20)
 lines = r.stdout.strip().splitlines()
-assert lines[0] == "fast:TL", r.stdout + r.stderr
-ev = json.loads(lines[1])
-assert ev["type"] == "error" and ev.get("froze") and "froze" in ev["msg"], lines
-assert "SHOULD NOT" not in r.stdout and r.returncode == -9, (r.returncode, r.stdout)
-assert time.time() - t0 < 10, "watchdog too slow"
+assert lines[:2] == ["fast", "still alive"], r.stdout + r.stderr
+ev = json.loads(lines[2])
+assert ev["type"] == "error" and ev.get("froze") and "Force-quit" in ev["msg"], lines
+assert r.returncode == -9, r.returncode
+assert time.time() - t0 < 10
+sys.path.insert(0, ENG)
+import flow_engine as E
+d = tempfile.mkdtemp(); E.CACHE = d; os.makedirs(os.path.join(d, "k1"))
+seq = ("<x><Element><Sm2TiVideoClip DbId=\"a\"><Name>FLOW Viral White</Name><Start>86400</Start><Duration>125</Duration></Sm2TiVideoClip></Element>"
+       "<Element><Sm2TiVideoClip DbId=\"b\"><Name>FLOW Viral Red</Name><Start>86525</Start><Duration>125</Duration></Sm2TiVideoClip></Element></x>")
+with zipfile.ZipFile(os.path.join(d, "k1", "styles.drt"), "w") as z:
+    z.writestr("SeqContainer/1.xml", seq); z.writestr("project.xml", "<p/>")
+got = E.cached_styles("k1", ["FLOW Viral White", "FLOW Viral Red", "FLOW Viral Yellow"])
+assert set(got) == {"FLOW Viral White", "FLOW Viral Red"} and got["FLOW Viral Red"][0] == 86525, got
+assert E.cached_styles("nope", ["FLOW Viral White"]) == {}
 print("import watchdog ok")

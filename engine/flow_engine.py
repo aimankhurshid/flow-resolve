@@ -753,33 +753,36 @@ def cmd_build(plan):
         log("Building from %s (the timeline this plan was made for), not the one that is open." % src.GetName())
         p.SetCurrentTimeline(src)
     temps = []
+    guard = freeze_guard(BUILD_TIMEOUT)
     try:
         _build(p, src, plan, temps)
     except BaseException:
         drop_temp(p, temps, src)   # a failed build leaves no temp timelines behind and your timeline open
         raise
+    finally:
+        stop_guard(guard)
 
 
-IMPORT_TIMEOUT = float(os.environ.get("FLOW_IMPORT_TIMEOUT", "60"))
-FROZE_MSG = ("Resolve froze while importing the new timeline. This is a Resolve bug (about 1 build in 4, any size). "
+BUILD_TIMEOUT = float(os.environ.get("FLOW_BUILD_TIMEOUT", "120"))
+FROZE_MSG = ("Resolve stopped responding during the build. This is a Resolve bug (it happens now and then). "
              "Force-quit Resolve (Cmd+Option+Esc), open it again, then press Build again. Your original timeline is not changed.")
 
 
-def import_or_freeze(p, path):
-    """ImportTimelineFromFile sometimes deadlocks inside Resolve (Fusion title load vs. its media cache, seen in thread
-    samples). The call never returns and holds Python's lock, so a thread can't watch it: a separate watcher process
-    does. If the import isn't back in time it prints the 'Resolve froze' error on our stdout and kills us."""
+def freeze_guard(seconds):
+    """Resolve sometimes deadlocks during a build (seen in thread samples: a Fusion title load vs. its media cache).
+    Every scripting call then blocks forever and holds Python's lock, so a thread can't watch it: a separate watcher
+    process does. If the build isn't done in time it prints the 'Resolve froze' error on our stdout and kills us."""
     sys.stdout.flush()
-    w = subprocess.Popen([sys.executable, "-c", _WATCH, str(os.getpid()), str(IMPORT_TIMEOUT),
-                          json.dumps({"type": "error", "msg": FROZE_MSG, "froze": True})])
+    return subprocess.Popen([sys.executable, "-c", _WATCH, str(os.getpid()), str(seconds),
+                             json.dumps({"type": "error", "msg": FROZE_MSG, "froze": True})])
+
+
+def stop_guard(w):
     try:
-        return p.GetMediaPool().ImportTimelineFromFile(path, {"importSourceClips": False})
-    finally:
-        try:
-            w.kill()
-            w.wait(2)
-        except Exception:
-            pass
+        w.kill()
+        w.wait(2)
+    except Exception:
+        pass
 
 
 _WATCH = ("import sys, time, os, signal\n"
@@ -787,6 +790,26 @@ _WATCH = ("import sys, time, os, signal\n"
           "time.sleep(t)\n"
           "print(msg, flush=True)\n"
           "os.kill(pid, signal.SIGKILL)\n")
+
+
+def cached_styles(key, names):
+    """Caption style elements saved by an earlier build (styles.drt), so a build doesn't have to insert Fusion titles
+    through the API (the step that seems to set off Resolve's deadlock). {name: (start, element)} for the ones found."""
+    f = os.path.join(CACHE, key, "styles.drt")
+    if not os.path.exists(f):
+        return {}
+    try:
+        _, _, sx = drt_seq(f)
+    except Exception:
+        return {}
+    out = {}
+    for e in clip_elements(sx):
+        for n in names:
+            tag = "<Name>%s</Name>" % n.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            m = re.search(r"<Start>(\d+)</Start>", e)
+            if tag in e and m and n not in out:
+                out[n] = (int(m.group(1)), e)
+    return out
 
 
 def _build(p, src, plan, temps):
@@ -838,6 +861,12 @@ def _build(p, src, plan, temps):
 
     # styles not on the timeline yet: insert them into an empty scratch timeline (never touches the edit)
     missing = [s for s in styles if s not in src_start]
+    if missing and os.environ.get("FLOW_REUSE_STYLES") == "1":
+        got = cached_styles(plan["key"], missing)
+        if got:
+            log("Reusing %d saved caption style(s), no title inserts." % len(got))
+            style_el.update(got)
+            missing = [s for s in missing if s not in got]
     if missing:
         mp = p.GetMediaPool()
         sname = free_name(p, "FLOW styles tmp %d" % int(time.time()))
@@ -927,7 +956,7 @@ def _build(p, src, plan, temps):
 
     log("Importing the new timeline…")
     name = next_name(p, src.GetName())
-    nt = import_or_freeze(p, out)
+    nt = p.GetMediaPool().ImportTimelineFromFile(out, {"importSourceClips": False})
     if not nt or same_timeline(nt, src):
         fail("Resolve couldn't import the built timeline. Nothing was changed.")
     if not nt.SetName(name):
