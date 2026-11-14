@@ -62,6 +62,7 @@ header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{displa
 #lpCap,#lpPill,#lpHook{position:absolute;left:4%;right:4%;text-align:center;pointer-events:none;line-height:1.05;white-space:pre-line}
 #lpCap,#lpHook{font-family:Poppins,"Arial Black",sans-serif;font-weight:900;transform:translateY(-50%)}
 #lpHook{color:#fff;text-transform:uppercase}
+#lpHook:not(:empty)::before{content:'HOOK \00b7  animates after Build';display:block;font:700 10px/1.4 -apple-system,sans-serif;letter-spacing:.06em;color:#000;background:#ffd400;border-radius:4px;padding:1px 6px;width:max-content;margin:0 auto 4px;text-shadow:none}
 #lpCap.pop{animation:lpPop .32s ease-out}
 @keyframes lpPop{0%{transform:translateY(-50%) scale(.75)}45%{transform:translateY(-50%) scale(1.12)}100%{transform:translateY(-50%) scale(1)}}
 #lpPill{transform:translateY(-50%)}
@@ -428,7 +429,7 @@ function lpFrame(){if(!plan)return;const v=$('lpVid'),fps=plan.fps,f=(pvInfo?pvI
   else{box.textContent='';box.dataset.i='';box.dataset.t=''}
   // picked hook: show its words as they are spoken (a plain stand-in; the animated version appears after Build)
   const hb=$('lpHook'),hk=plan.hook;let ht='';
-  if(hk&&hk.words&&hk.words.length&&f>=hk.range[0]&&f<hk.range[1]+Math.round(fps)){ht=hk.words.filter(w=>w[1]<=f).map(w=>w[0]).join(' ')}
+  if(hk&&hk.words&&hk.words.length&&f>=hk.range[0]&&f<hk.range[1]+Math.round(fps)){ht=hk.words.filter(w=>w[1]<=f).map(w=>w[0]).join(' ').replace(/^[-–—\s]+/,'')}
   if(ht){const fit=fitFont(ht,'FLOW Hook Big',stage.clientWidth,1);hb.textContent=fit.text;applyLook(hb,'FLOW Hook Big',fit.px);hb.style.top=(100*(1-placeY('FLOW Hook Big',plan.y)))+'%'}else hb.textContent='';
   const pt=plan.pill&&(plan.pill.text||'');
   if(pt&&/\S/.test(pt)){pill.style.top='13.5%';pill.style.fontSize=(stage.clientWidth*.046)+'px';if(pill.textContent!==pt){pill.innerHTML='<span></span>';pill.firstChild.textContent=pt}}else pill.innerHTML='';
