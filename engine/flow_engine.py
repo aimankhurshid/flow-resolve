@@ -2748,6 +2748,10 @@ def cmd_hook_apply(args):
         t = tt
     if not t:
         fail("Open the captioned timeline first.")
+    if args.get("key") and not args.get("timeline"):    # the word times belong to the analysed clip: refuse a different one
+        b = flow_base(p, t) or t
+        if tl_key(p, b) != args["key"] and tl_key(p, t) != args["key"]:
+            fail("The timeline open in Resolve (%s) isn't the clip these words come from. Open that clip, then try again." % t.GetName())
     words = [w for w in (args.get("words") or []) if str(w[0]).strip()]
     meta = hook_meta_of(args.get("preset") or 0)
     layers = sorted(meta["layers"], key=lambda l: l[0])
