@@ -1,6 +1,38 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
-## Resume here — 2026-11-16
+## Resume here — 2026-11-16 (late, Claude Code → Codex)
+
+**Goal now:** fresh end-to-end run on ONE video (George washington.mp4): find clips → make timelines → captions → hooks.
+Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)` (he deleted some himself).
+
+**Done this session (all pushed to main, installed):**
+| Commit | What | Tested |
+|---|---|---|
+| d2b7347 | every Resolve call watched (`Watched` proxy + heartbeat `freezes/beat_<pid>`, `flow_freeze.py --calls`), per-call limits `SLOW_CALLS`, default 90 s | **live**: caught `SetCurrentFolder` stuck 90.1 s during a build import, sampled, logged, killed engine |
+| 3c54927 | `FlowTools/bugs.jsonl` bug log (fail/crash/freeze/resolve_gone/engine_signal), crash dumps `freezes/crash_<ts>/`, Resolve-died check, disk check (`FLOW_MIN_FREE_GB`), panel reports engine signal exits | signal message live (SIGTERM); rest mock |
+| dd7d0c1 | **cross-process Resolve lock** `flock FlowTools/resolve.lock` (`resolve_lock`): polls (`status`,`tl_video`) emit `{"type":"busy"}` and exit 0, jobs wait `FLOW_LOCK_WAIT` (20 s) then fail naming holder. Cause: panel `tl_video` poll (GetClipProperty→MediaPropCache) ran during a terminal build import → Resolve deadlock | mock + live runs since: no freezes |
+| 4846f81 | Review list drops timelines deleted in Resolve (`_alive_made`, made.json NOT rewritten); Refresh/Find tab re-read; freeze tests set `FLOW_FREEZE_SAMPLE=0` (were sampling live Resolve → flaky) | **live**: list shows exactly 4 |
+| 06fa98a | engine leaves via `hard_exit()` (flush, atexit, `os._exit`): fusionscript thread segfaulted in `RemoteApp::FindLocalObject` during Python teardown = the "Python quit unexpectedly" popups | live: 5 status runs, 0 crash reports |
+
+**Live pipeline state (Resolve 21.1, project MajlakRebel_Campaign, ~04:58):**
+1. Step 1 done: Find again → Claude 2 picks (S01 0:22–1:18 56 s, S02 0:49–1:18 29 s). Old picks in smart.json.bak.
+2. Step 2 done: Make timelines → 4 in `FLOW clips/To review` (S01 Spoken; S02 Spoken / With context / Reordered), 1080x1920.
+3. Step 3 done: S01 → "George washington 0m22 - Mike Majlak meets George - Spoken FLOW v1", 228/228 captions (look "My pack",
+   1 word each), key 94f4d2622427, original untouched.
+4. **Step 4 NEXT: hooks on S01 FLOW v1.** Asked Aiman which words; no answer yet. Options: "Who are you guys dressed as?"
+   (1.1–1.9 s, recommended), "Thank you for being the first president" (9.3–10.5 s), "People being mad at you pays" (46.5 s).
+   Panel flow: Captions tab → word strip → select words → Hook ↑ → pick style (hook_suggest → hook_apply). Hook library
+   timelines (`FLOW hook #N`) were moved to Old bin: check hook_apply still finds/creates its bin and presets.
+
+**Notes for next agent:**
+- Drive the panel (Electron window, bundle com.github.Electron), not terminal engine runs, for live tests; if you run the engine
+  from a terminal the lock now protects Resolve, but ad-hoc scripts must call `E.resolve_lock("tidy")` and exit with `os._exit`.
+- Leftover `freezes/beat_<pid>`/`fault_<pid>.log` from killed engines aren't cleaned (small TODO: clear dead pids on start).
+- bugs.jsonl lines 1 (04:21 fake freeze from an old test) can be ignored; Aiman may move freezes 040551–042101 to Bin.
+- bugs.jsonl: main.js writes `at` in UTC ISO, engine writes local time: unify (small TODO).
+- Backlog after hooks: "Hey" own space, captions redesign step 4 (bug #6), bug #9, Apply rewrites every caption.
+
+## Older notes — 2026-11-16
 
 - **Captions redesign step 1 done, Live OK from a script** (hook removes the captions under it). Bugs fixed live: clean timeline
   gone → no plan found (now falls back to the clip key); `SetInput` returns None even when it works (now reads text back).
