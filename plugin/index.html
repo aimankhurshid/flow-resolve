@@ -152,8 +152,8 @@ body{padding-bottom:26px}
     <div class="row"><span class="lbl">Words</span><div class="pills" data-k="words"><button data-v="auto">Auto</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
     <div class="row"><span class="lbl">Size</span><div class="pills" data-k="size"><button data-v="small">Small</button><button data-v="medium">Medium</button><button data-v="bold">Bold</button></div></div>
     <div class="row"><label class="hint" style="white-space:nowrap"><input type="checkbox" id="pillOn"> Title pill</label><input id="pillText" style="flex:1" placeholder="Guess the fake millionaire 💀 (empty = story hook)"></div>
-    <div class="row" style="margin-top:8px"><button class="pri" id="plan" style="flex:1">Build captioned timeline</button></div>
-    <div class="hint">Makes the captions and a new timeline in one go. Your original isn't touched.</div>
+    <div class="row" style="margin-top:8px"><button class="pri" id="plan" style="flex:1">Build captioned timeline</button><button id="startOver" title="Throw away this clip's captions and your edits, and make new ones">Start over</button></div>
+    <div class="hint">Makes the captions once per clip, then a new timeline. Your edits are kept every time; only Start over makes new captions. Your original isn't touched.</div>
     <details id="capAdv" style="margin-top:8px" ontoggle="document.body.classList.toggle('adv',this.open)"><summary class="hint">Advanced (pacing, per-role styles, punch words, Neo hook presets)</summary>
       <div class="row"><span class="lbl">Pacing</span><div class="pills" data-k="pacing"><button data-v="smooth">Smooth</button><button data-v="balanced">Balanced</button><button data-v="snappy">Snappy</button></div></div>
       <div id="roles"></div>
@@ -395,18 +395,25 @@ async function analyze(force){$('analyze').disabled=true;$('anBar').style.width=
     punchLoad();$('storyCard').style.display='none';$('anInfo').textContent=r.timeline+' · '+r.words.length+' words'+(r.cached?' (saved)':'');log('Transcript ready.')}else log('Analyze failed.')}
 $('analyze').onclick=()=>analyze(false);$('reanalyze').onclick=()=>analyze(true);
 
-async function makePlan(){if(!await ensureAnalysis(true))return;
+async function makePlan(fresh){if(!await ensureAnalysis(true))return;
   // no automatic hook: hooks are the NeoEdit styles you put on picked words with Hook ↑ (kept across re-plans of the same clip)
   const hook=(plan&&plan.key===analysis.key&&plan.hook&&plan.hook.picked)?plan.hook:null;
-  const params={key:analysis.key,pacing:prefs.pacing,words:prefs.words,size:prefs.size,rulebook:prefs.rulebook,
+  const params={key:analysis.key,reuse:!fresh,pacing:prefs.pacing,words:prefs.words,size:prefs.size,rulebook:prefs.rulebook,
     punch:$('punch').value.split(',').map(s=>s.trim()).filter(Boolean),hook,disable_old_titles:$('disOld').checked,
     look:prefs.look||'viral',y:(plan&&plan.key===analysis.key&&plan.y!=null)?plan.y:(((prefs.place||{})[analysis.key]||{}).y??null),scale:(((prefs.place||{})[analysis.key]||{}).scale)||1,pill:$('pillOn').checked?$('pillText').value.trim():''};
   if($('pillOn').checked&&!params.pill){const h=($('sHookText')&&$('sHookText').value||'').trim();if(h){params.pill=h;$('pillText').value=h}}
   punchSave();
-  const r=await runJob('plan',params);if(r&&r.type==='planned'){plan=r;restorePlace();renderPlan();$('build').disabled=false}else log('Plan failed.')}
+  const r=await runJob('plan',params);if(r&&r.type==='planned'){plan=r;restorePlace();renderPlan();$('build').disabled=false;
+    log(r.saved?'Using this clip\'s saved captions (your edits are kept). Start over makes new ones.':'New captions made for this clip.')}else log('Plan failed.')}
 // one click: make the captions, then build straight away (the list stays below for fixes + Rebuild)
-async function planAndBuild(){$('plan').disabled=true;try{await makePlan();if(plan&&analysis&&plan.key===analysis.key&&!((prefs.place||{})[plan.key]))await autoPlace();if(plan&&analysis&&plan.key===analysis.key)await build()}finally{$('plan').disabled=false}}
+async function planAndBuild(){$('plan').disabled=true;try{if(!(plan&&analysis&&plan.key===analysis.key))await makePlan();if(plan&&analysis&&plan.key===analysis.key&&!((prefs.place||{})[plan.key]))await autoPlace();if(plan&&analysis&&plan.key===analysis.key)await build()}finally{$('plan').disabled=false}}
 $('plan').onclick=planAndBuild;
+// Start over = the only way to re-plan a clip (throws its edits away), so it asks first: press twice within 4 s
+let soArm=0;$('startOver').onclick=async()=>{if(!soArm){$('startOver').textContent='Sure? Edits are lost (press again)';
+    log('Press Start over again to make new captions for this clip. Your caption edits will be lost.');
+    soArm=setTimeout(()=>{soArm=0;$('startOver').textContent='Start over'},4000);return}
+  clearTimeout(soArm);soArm=0;$('startOver').textContent='Start over';$('startOver').disabled=true;
+  try{await makePlan(true);if(plan)log('New captions made. Check them in the preview, then press Build captioned timeline.')}finally{$('startOver').disabled=false}};
 
 function fmt(f){return ((f-plan.start)/plan.fps).toFixed(1)}
 // ---- live preview: FLOW draws the captions over a cached low-res video, so every edit shows at once

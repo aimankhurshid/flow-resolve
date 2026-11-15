@@ -22,9 +22,10 @@ class Item:
 class Timeline:
     def GetTrackCount(self, kind): return 3
     def GetItemListInTrack(self, kind, track):
-        return {2: [partial, full], 3: [unrelated]}.get(track, [])
+        return {2: [prev, partial, full], 3: [unrelated]}.get(track, [])
 
 
+prev = Item("Glow Pop Up", 0, 10, "to meet you.")
 partial = Item("Glow Pop Up", 10, 30, "Hey, thank you")
 full = Item("Glow Pop Up", 30, 50, "first president")
 unrelated = Item("Glow Pop Up", 30, 50, "first president")
@@ -32,6 +33,7 @@ with tempfile.TemporaryDirectory() as root:
     os.mkdir(os.path.join(root, "key"))
     with open(os.path.join(root, "key", "plan.json"), "w") as f:
         json.dump({"captions": [
+            {"start": 0, "end": 10, "style": prev.name, "text": prev.text},
             {"start": 10, "end": 30, "style": partial.name, "text": partial.text,
              "words": [["Hey,", 10, 15], ["thank", 15, 22], ["you", 22, 30]]},
             {"start": 30, "end": 50, "style": full.name, "text": full.text}]}, f)
@@ -39,15 +41,16 @@ with tempfile.TemporaryDirectory() as root:
     with patch.object(fe, "CACHE", root), patch.object(fe, "flow_base", return_value=base), \
          patch.object(fe, "tl_key", return_value="key"), patch.object(fe, "text_tool", side_effect=lambda it: it):
         gone, edits = fe.hook_captions(None, Timeline(), 15, 50)
-        assert gone == [full]
-        assert edits == [(partial, "Hey,")]
+        # the half-covered caption goes (it would sit on top of the hook); its outside word moves to the caption before
+        assert gone == [partial, full], gone
+        assert edits == [(prev, "to meet you. Hey,")], edits
         full.text = "User changed this"
-        assert fe.hook_captions(None, Timeline(), 15, 50)[0] == []
+        assert fe.hook_captions(None, Timeline(), 15, 50)[0] == [partial]
         full.text = "first president"
     # clean timeline deleted: the clip key the panel sends still finds the plan
     with patch.object(fe, "CACHE", root), patch.object(fe, "flow_base", return_value=None), \
          patch.object(fe, "text_tool", side_effect=lambda it: it):
         assert fe.hook_captions(None, Timeline(), 15, 50) == ([], [])
         gone, edits = fe.hook_captions(None, Timeline(), 15, 50, "key")
-        assert gone == [full] and edits == [(partial, "Hey,")]
+        assert gone == [partial, full] and edits == [(prev, "to meet you. Hey,")]
 print("hook caption ownership and partial words ok")

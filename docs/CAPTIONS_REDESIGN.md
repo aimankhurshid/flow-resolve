@@ -49,6 +49,8 @@ More ▾     old Tighten / Story / Advanced tools
 3. Click another style → **swap in place** (remove the last placed hook's items + its `used` copy, place the new one), play again.
    Arrow keys = next/previous style. Keep = stop swapping. Undo = remove.
 4. Per-line ± nudge (frames) for hook lines.
+   Rule (his feedback 2026-11-16): nothing may show on top of a hook. A caption half under it is removed; its outside words
+   join the touching caption.
 5. Verify live first: Codex's caption-removal fix (`61ecdf8`) on a test duplicate (HANDOFF "Resume here").
 
 ## Per-word styles inside one caption ("Split styles") — he said "yes maybe", confirm with a mock first
@@ -77,7 +79,7 @@ numeric timing, no silent neighbour shifts), Descript Word Bar.
 
 ## Suggested build order
 1. ~~Live-verify `61ecdf8` hook caption removal~~ done 2026-11-16 (2 live bugs fixed, see HANDOFF Resume here).
-2. Plan-once + edits stick + Start over (fixes #1, #2).
+2. Plan-once + edits stick + Start over (fixes #1, #2). Built 2026-11-16, mock-tested; live panel test pending.
 3. Apply changes in place (fixes #3 for non-timing edits).
 4. New numbered layout + caption cards + word menu (#4, #5).
 5. Hook previews + try/swap live (#6).

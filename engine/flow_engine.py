@@ -462,6 +462,16 @@ def cmd_plan(params):
     wf = os.path.join(CACHE, key, "words.json")
     if not os.path.exists(wf):
         fail("No transcript for this timeline yet. Press Analyze first.")
+    pf = os.path.join(CACHE, key, "plan.json")
+    if params.get("reuse") and os.path.exists(pf):   # plan once per clip: the saved plan holds his edits; Start over re-plans
+        try:
+            saved = json.load(open(pf))
+        except ValueError:
+            saved = None
+        if saved and saved.get("key") == key and saved.get("captions"):
+            saved["saved"] = True
+            emit("planned", **saved)
+            return
     data = json.load(open(wf))
     W = data["words"]
     fixes = params.get("fixes", {})  # {"old": "new"} text fixes
@@ -737,12 +747,25 @@ def plan_timeline(p, key):
     return None
 
 
+def save_plan(plan):
+    """The plan he built (with his edits) becomes the clip's saved plan, so the next Build and the panel reopening keep it."""
+    d = os.path.join(CACHE, plan["key"])
+    if not os.path.isdir(d):
+        return
+    keep = {k: v for k, v in plan.items() if k not in ("type", "saved")}
+    tmp = os.path.join(d, "plan.json.tmp")
+    with open(tmp, "w") as f:
+        json.dump(keep, f)
+    os.replace(tmp, os.path.join(d, "plan.json"))    # never leave a half-written plan
+
+
 def cmd_build(plan):
+    save_plan(plan)
     p = project()
     src = plan_timeline(p, plan["key"])
     if not src:
         fail("The timeline changed since this caption plan was made (edited, renamed or deleted). "
-             "Open the timeline you want and press Make caption plan again.")
+             "Open the timeline you want and press Start over.")
     b = flow_base(p, src)
     if b:   # a plan made on a FLOW build (an old plan): same cuts and frames, so build from the clean timeline instead
         log("%s is a FLOW build, so building from the clean timeline %s instead." % (src.GetName(), b.GetName()))
@@ -2759,27 +2782,44 @@ def hook_captions(p, t, a, b, key=None):
                    for it in items):
                 track = n
                 break
+    def owned(it, n):
+        c = legacy.get(it.GetStart()) if n == track else None
+        x = text_tool(it) if c else None
+        ok = (c and x and it.GetEnd() == c["end"] and it.GetName() == c["style"]
+              and (x.GetInput("StyledText") or "").replace("\n", " ") == c["text"])
+        return (c, x) if ok else (None, None)
+
     found, edits = [], []
     for n in range(2, t.GetTrackCount("video") + 1):
-        for it in t.GetItemListInTrack("video", n) or []:
+        items = sorted(t.GetItemListInTrack("video", n) or [], key=lambda i: i.GetStart())
+        for i, it in enumerate(items):
             if it.GetStart() >= b or it.GetEnd() <= a:
                 continue
             marked = any(m.get("customData") == "flow:caption"
                          for m in (it.GetMarkers() or {}).values())
-            c = legacy.get(it.GetStart()) if n == track else None
-            x = text_tool(it) if c else None
-            matches = (c and x and it.GetEnd() == c["end"]
-                       and it.GetName() == c["style"]
-                       and (x.GetInput("StyledText") or "").replace("\n", " ") == c["text"])
+            c, x = owned(it, n)
             if it.GetStart() >= a and it.GetEnd() <= b:
-                if marked or matches:
+                if marked or c:
                     found.append(it)
-            elif matches and c.get("words"):
-                keep = [w[0] for w in c["words"] if w[2] <= a or w[1] >= b]
-                if keep:
-                    edits.append((x, " ".join(keep)))
-                else:
-                    found.append(it)
+            elif c and c.get("words"):
+                # A caption can't be shortened through the API, so one that runs into the hook would show on top of it.
+                # It goes; its words outside the hook move onto the touching caption before/after (else they're dropped).
+                found.append(it)
+                for side, keep in ((-1, [w[0] for w in c["words"] if w[2] <= a]),
+                                   (1, [w[0] for w in c["words"] if w[1] >= b])):
+                    j = i + side
+                    if not keep or not 0 <= j < len(items):
+                        continue
+                    nb = items[j]
+                    if (nb.GetEnd() if side < 0 else nb.GetStart()) != (it.GetStart() if side < 0 else it.GetEnd()):
+                        continue
+                    nc, nx = owned(nb, n)
+                    if not nc or nb in found:
+                        continue
+                    extra = " ".join(keep)
+                    if nc["text"].isupper():
+                        extra = extra.upper()
+                    edits.append((nx, nc["text"] + " " + extra if side < 0 else extra + " " + nc["text"]))
     return found, edits
 
 

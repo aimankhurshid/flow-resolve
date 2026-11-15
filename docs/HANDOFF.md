@@ -2,17 +2,19 @@
 
 ## Resume here — 2026-11-16
 
-- **Done (Claude Code): captions redesign step 1 = hook caption removal, Live OK from a script.** Test copy
-  `HOOKTEST George Spoken v1 copy` (dup of Spoken FLOW v1, its old hook deleted). `hook_apply` #6 on "thank … president,"
-  (108278–108333): removed 2 captions (291–310, 310–333), partial caption 273–291 "Hey, thank you" → "Hey,", 333+ untouched,
-  V2 78 → 76 items, 3 hook lines at 276/294/308 on new top tracks, ~2.5 s, no freeze.
-- **Two bugs found live and fixed:** (1) the clean timeline `George … Spoken` is gone from the project, so `flow_base` found no
-  plan → 0 removed (that was the original George failure). Now `hook_captions` falls back to the clip key the panel sends.
-  (2) Resolve's `SetInput` returns None even when it works → partial-caption edit always failed; now reads the text back.
-- **Not checked:** playback look (between 276 and 291 "Hey," still shows under the first hook line), the panel button path
-  (only the engine CLI was run), gold ↑ marks in the word strip. A failed run leaves an orphan copy in `FLOW hooks / used`
-  (`… president 2`), harmless.
-- **Next:** captions redesign step 2 (plan once + edits stick + Start over), see docs/CAPTIONS_REDESIGN.md.
+- **Captions redesign step 1 done, Live OK from a script** (hook removes the captions under it). Bugs fixed live: clean timeline
+  gone → no plan found (now falls back to the clip key); `SetInput` returns None even when it works (now reads text back).
+- **His feedback on HOOKTEST, now a rule:** "Hey," (half-covered caption) overlapped the hook. Resolve can't shorten a title and
+  Fusion `Blend` can't be keyframed from a script (tried live: ConnectInput False). So a caption that runs into the hook is
+  removed and its outside words move onto the touching caption before/after (else dropped). Live on `HOOKTEST2 George Spoken v1
+  copy`: removed 3, "to meet you." → "to meet you. Hey,", hook alone from 276, "by the way." kept. Long joined text may need a
+  size check (title size isn't recomputed).
+- **Step 2 built (mock-tested only):** plan once per clip. `build` saves the plan it gets to `cache/<key>/plan.json` (atomic);
+  `plan` with `reuse:true` returns that saved plan (`saved:true`). Main button: reuses the in-memory plan, else the saved one.
+  **Start over** (press twice in 4 s) = fresh plan, shown in the preview, no auto build. Tests: `plan_once_test.js`,
+  `plan_once_engine_test.py`. Not live yet: Build from the panel on a clip with a saved plan.
+- Test copies to delete later (Bin, by him): `HOOKTEST …`, `HOOKTEST2 …`, orphan `FLOW hook 6 … president 2` in FLOW hooks/used.
+- **Next:** live-test step 2 in the panel, then step 3 (apply changes in place), see docs/CAPTIONS_REDESIGN.md.
 
 ## Previous session evidence
 
