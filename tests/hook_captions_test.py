@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory() as root:
         gone, edits = fe.hook_captions(None, Timeline(), 15, 50)
         # the half-covered caption goes (it would sit on top of the hook); its outside word moves to the caption before
         assert gone == [partial, full], gone
-        assert edits == [(prev, "to meet you. Hey,")], edits
+        assert edits == [(prev, "to meet you. Hey,", 0)], edits
         full.text = "User changed this"
         assert fe.hook_captions(None, Timeline(), 15, 50)[0] == [partial]
         full.text = "first president"
@@ -52,5 +52,5 @@ with tempfile.TemporaryDirectory() as root:
          patch.object(fe, "text_tool", side_effect=lambda it: it):
         assert fe.hook_captions(None, Timeline(), 15, 50) == ([], [])
         gone, edits = fe.hook_captions(None, Timeline(), 15, 50, "key")
-        assert gone == [partial, full] and edits == [(prev, "to meet you. Hey,")]
+        assert gone == [partial, full] and edits == [(prev, "to meet you. Hey,", 0)]
 print("hook caption ownership and partial words ok")

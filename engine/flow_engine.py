@@ -747,6 +747,19 @@ def plan_timeline(p, key):
     return None
 
 
+def cap_text_size(c, base, plan):
+    """Caption text (split into lines) and its title size: the style's own size x size setting x his scale x the line's
+    own bigger/smaller, capped so the longest line fits a 9:16 frame. Same numbers for a build and an in-place apply."""
+    st = c["style"]
+    txt = split_lines(c["text"])
+    L = max(len(s) for s in txt.split("\n"))
+    if caps_style(st):
+        L = max(width_units(s) for s in txt.split("\n"))
+    cap = CAP_FLOW if caps_style(st) else CAP
+    mul = SIZE_MUL.get(plan.get("size", "medium"), 1.0)
+    return txt, round(min(base * mul * clamp_scale(plan.get("scale")) * clamp_mul(c.get("mul")), cap / max(L, 1)), 4)
+
+
 def save_plan(plan):
     """The plan he built (with his edits) becomes the clip's saved plan, so the next Build and the panel reopening keep it."""
     d = os.path.join(CACHE, plan["key"])
@@ -1004,12 +1017,7 @@ def _build(p, src, plan, temps):
         st = c["style"]
         if st not in base_size:
             base_size[st] = float(x.GetInput("Size") or 0.12)
-        txt = split_lines(c["text"])
-        L = max(len(s) for s in txt.split("\n"))
-        if caps_style(st):
-            L = max(width_units(s) for s in txt.split("\n"))
-        cap = CAP_FLOW if caps_style(st) else CAP
-        size = round(min(base_size[st] * mul * plan_scale * clamp_mul(c.get("mul")), cap / max(L, 1)), 4)
+        txt, size = cap_text_size(c, base_size[st], plan)
         it.AddMarker(0, "Blue", "FLOW caption", "", 1, "flow:caption")
         x.SetInput("StyledText", txt)
         x.SetInput("Size", size)
@@ -1066,8 +1074,122 @@ def _build(p, src, plan, temps):
         if archived:
             log("Moved %d older FLOW version(s) to '%s / %s'." % (len(archived), CLIPS_BIN, OLD_BIN))
     save()
-    emit("built", timeline=name, captions=len(caps), verified=ok, hook_layers=len(hook_items), problems=bad,
+    plan["base_size"] = dict(plan.get("base_size") or {}, **base_size)   # lets Apply resize lines in place later
+    plan["built"] = name
+    save_plan(plan)
+    emit("built", timeline=name, key=plan["key"], captions=len(caps), verified=ok, hook_layers=len(hook_items), problems=bad,
          caption_track=cap_track, hook_tracks=hook_tracks, pill=pill_ok, archived=archived)
+
+
+# ---------------------------------------------------------------- apply edits in place (no rebuild, no import)
+# FLOW's own Viral styles are one template in different colours, so a colour change is three inputs on the Text+ tool.
+STYLE_RGB = {"FLOW Viral White": (1, 1, 1), "FLOW Viral Yellow": (1, 0.84, 0.0), "FLOW Viral Red": (1, 0.18, 0.18),
+             "FLOW Viral Green": (0.25, 1, 0.35), "FLOW Viral Glow": (1, 1, 1), "FLOW Viral Glow Red": (1, 0.18, 0.18)}
+STYLE_FAMILY = {"FLOW Viral White": "flat", "FLOW Viral Yellow": "flat", "FLOW Viral Red": "flat", "FLOW Viral Green": "flat",
+                "FLOW Viral Glow": "glow", "FLOW Viral Glow Red": "glow"}
+
+
+def caption_items(t, old):
+    """{start: item} for FLOW's captions on a built timeline: marked flow:caption, or (older builds) the track whose
+    clips line up exactly with the saved plan."""
+    marked, track = {}, None
+    for n in range(2, t.GetTrackCount("video") + 1):
+        for it in t.GetItemListInTrack("video", n) or []:
+            if any(m.get("customData") == "flow:caption" for m in (it.GetMarkers() or {}).values()):
+                marked[it.GetStart()] = it
+    if marked:
+        return marked
+    by = {c["start"]: c for c in (old or {}).get("captions", [])}
+    for n in range(2, t.GetTrackCount("video") + 1):
+        items = t.GetItemListInTrack("video", n) or []
+        if items and all(it.GetStart() in by and it.GetEnd() == by[it.GetStart()]["end"] for it in items):
+            track = n
+            break
+    return {it.GetStart(): it for it in t.GetItemListInTrack("video", track) or []} if track else {}
+
+
+def apply_changes(t, new, old):
+    """Write the plan's caption edits onto the built timeline's own title clips. Returns (done, need_rebuild, removed)."""
+    items = caption_items(t, old)
+    if not items:
+        fail("Can't find FLOW's captions on %s. Press Rebuild with my edits once." % t.GetName())
+    olds = {c["start"]: c for c in (old or {}).get("captions", [])}
+    base = dict((old or {}).get("base_size") or {})
+    caps = fix_caption_times(new["captions"])
+    want = {c["start"] for c in caps}
+    done, rebuild, writes = 0, [], []
+    for c in caps:
+        it = items.get(c["start"])
+        x = text_tool(it) if it else None
+        if not x or it.GetEnd() != c["end"]:
+            rebuild.append({"start": c["start"], "why": "timing"})
+            continue
+        o = olds.get(c["start"]) or {}
+        ost = o.get("style") or it.GetName()
+        if c["style"] != ost and not (STYLE_FAMILY.get(c["style"]) and STYLE_FAMILY.get(c["style"]) == STYLE_FAMILY.get(ost)):
+            rebuild.append({"start": c["start"], "why": "style"})
+            continue
+        writes.append((it, x, c, o, ost))
+    for it, x, c, o, ost in writes:
+        st = c["style"]
+        b = base.get(st) or base.get(ost)
+        if b:
+            txt, size = cap_text_size(c, b, new)
+        else:   # build older than the saved sizes: keep its size, shrink only if the line got longer
+            txt = split_lines(c["text"])
+            size = float(x.GetInput("Size") or 0.12)
+            lo = max([len(s) for s in split_lines(o.get("text") or c["text"]).split("\n")] or [1])
+            ln = max(len(s) for s in txt.split("\n"))
+            if ln > lo:
+                size = round(size * lo / ln, 4)
+        x.SetInput("StyledText", txt)
+        x.SetInput("Size", size)
+        if st in STYLE_RGB:
+            r, g, bl = STYLE_RGB[st]
+            x.SetInput("Red1", r)
+            x.SetInput("Green1", g)
+            x.SetInput("Blue1", bl)
+        if st in FLOW_Y:
+            x.SetInput("Center", {1: 0.5, 2: place_y(st, new.get("y"))})
+        if not any(m.get("customData") == "flow:caption" for m in (it.GetMarkers() or {}).values()):
+            it.AddMarker(0, "Blue", "FLOW caption", "", 1, "flow:caption")
+        if (x.GetInput("StyledText") or "") != txt:     # SetInput returns None even when it works: read back
+            fail("Resolve didn't take the new text at %s. Nothing else was changed after it." % c["start"])
+        done += 1
+    gone = [it for st0, it in items.items() if st0 not in want]
+    if gone and not t.DeleteClips(gone):
+        fail("Resolve couldn't remove the hidden captions.")
+    return done, rebuild, len(gone)
+
+
+def cmd_apply(args):
+    """Put caption edits (text, size, colour within FLOW's styles, height, hide) straight onto the built timeline.
+    No new timeline, no import, no title inserts: the steps that set off Resolve's build freeze are never run.
+    Timing changes and switches to another kind of style are reported: those still need Rebuild."""
+    plan = args["plan"]
+    p = project()
+    t = timeline_by_name(p, args["timeline"]) if args.get("timeline") else p.GetCurrentTimeline()
+    if args.get("timeline") and not t:
+        emit("apply_missing", timeline=args["timeline"])   # its build is gone (deleted/renamed): the panel builds instead
+        return
+    if not t or not FLOW_SUFFIX.search(t.GetName()):
+        fail("Open the captioned timeline (the one called … FLOW vN) first, or press Build.")
+    b = flow_base(p, t)
+    if b and tl_key(p, b) != plan["key"]:
+        fail("%s was built from another clip. Open this clip's FLOW timeline." % t.GetName())
+    pf = os.path.join(CACHE, plan["key"], "plan.json")
+    old = json.load(open(pf)) if os.path.exists(pf) else None
+    if old and old.get("built") and old["built"] != t.GetName():
+        log("Applying to %s (last build was %s)." % (t.GetName(), old["built"]))
+    guard = freeze_guard(BUILD_TIMEOUT)
+    try:
+        done, rebuild, removed = apply_changes(t, plan, old)
+    finally:
+        stop_guard(guard)
+    keep = dict(plan, base_size=(old or {}).get("base_size") or plan.get("base_size"), built=t.GetName())
+    save_plan(keep)
+    save()
+    emit("applied", timeline=t.GetName(), key=plan["key"], done=done, removed=removed, rebuild=rebuild)
 
 
 # ---------------------------------------------------------------- live preview source
@@ -2819,7 +2941,7 @@ def hook_captions(p, t, a, b, key=None):
                     extra = " ".join(keep)
                     if nc["text"].isupper():
                         extra = extra.upper()
-                    edits.append((nx, nc["text"] + " " + extra if side < 0 else extra + " " + nc["text"]))
+                    edits.append((nx, nc["text"] + " " + extra if side < 0 else extra + " " + nc["text"], nb.GetStart()))
     return found, edits
 
 
@@ -2873,7 +2995,8 @@ def cmd_hook_apply(args):
             x.SetInput("StyledText", texts[k])
             x.SetInput("Size", round(sz, 4))
         gone, edits = hook_captions(p, t, a, hend, args.get("key"))
-        for tool, text in edits:                # SetInput returns None even when it works: read the text back
+        gone_at = [it.GetStart() for it in gone]
+        for tool, text, _ in edits:                # SetInput returns None even when it works: read the text back
             tool.SetInput("StyledText", text)
             if (tool.GetInput("StyledText") or "") != text:
                 fail("Resolve couldn't preserve the caption words outside the hook.")
@@ -2895,7 +3018,18 @@ def cmd_hook_apply(args):
             placed.append({"track": top + 1 + k, "start": st, "end": st + dur, "text": texts[k]})
     finally:
         stop_guard(guard)
-    emit("hook_applied", timeline=t.GetName(), preset=meta["id"], copy=name, removed=len(gone), lines=placed, range=[a, hend])
+    texts_at = {str(st0): text for _, text, st0 in edits}
+    pf = os.path.join(CACHE, args.get("key") or "", "plan.json")
+    if args.get("key") and os.path.exists(pf):   # the saved plan follows the timeline, so a later Apply matches it
+        try:
+            sp = json.load(open(pf))
+            sp["captions"] = [dict(c, text=texts_at.get(str(c["start"]), c["text"])) for c in sp.get("captions", [])
+                              if c["start"] not in gone_at]
+            save_plan(sp)
+        except (ValueError, KeyError):
+            pass
+    emit("hook_applied", timeline=t.GetName(), preset=meta["id"], copy=name, removed=len(gone), lines=placed, range=[a, hend],
+         removed_at=gone_at, texts=texts_at)
 
 
 # ---------------------------------------------------------------- smart pass in one click (Claude Code on this Mac)
@@ -3020,7 +3154,7 @@ def cmd_tl_video(args):
          smart=os.path.exists(os.path.join(EPI, key, "smart.json")))
 
 
-COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"

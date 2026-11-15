@@ -406,14 +406,27 @@ async function makePlan(fresh){if(!await ensureAnalysis(true))return;
   const r=await runJob('plan',params);if(r&&r.type==='planned'){plan=r;restorePlace();renderPlan();$('build').disabled=false;
     log(r.saved?'Using this clip\'s saved captions (your edits are kept). Start over makes new ones.':'New captions made for this clip.')}else log('Plan failed.')}
 // one click: make the captions, then build straight away (the list stays below for fixes + Rebuild)
-async function planAndBuild(){$('plan').disabled=true;try{if(!(plan&&analysis&&plan.key===analysis.key))await makePlan();if(plan&&analysis&&plan.key===analysis.key&&!((prefs.place||{})[plan.key]))await autoPlace();if(plan&&analysis&&plan.key===analysis.key)await build()}finally{$('plan').disabled=false}}
+// after the first build the main button applies edits ON the built timeline (no rebuild = no Resolve build freeze)
+async function applyNow(){const tl=(built&&built.key===plan.key&&built.timeline)||plan.built;
+  $('bBar').style.width='10%';log('Applying your changes to '+tl+'…');
+  const r=await runJob('apply',{timeline:tl,plan});$('bBar').style.width='100%';
+  if(r&&r.type==='apply_missing'){log(tl+' is gone, so FLOW builds a new captioned timeline.');plan.built=null;built=null;await build();return}
+  if(!r||r.type!=='applied'){log('Apply failed'+(r&&r.msg?': '+r.msg:'.'));return}
+  built=Object.assign(built||{},{timeline:r.timeline,key:r.key});plan.built=r.timeline;
+  const later=new Set(r.rebuild.map(x=>x.start));
+  origCaps=plan.captions.filter(c=>!later.has(c.start)).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));
+  plan.captions.forEach(c=>{c.edited=later.has(c.start)});chgCount();
+  log('Applied '+r.done+' caption'+(r.done===1?'':'s')+' on '+r.timeline+(r.removed?', '+r.removed+' hidden':'')+'. No rebuild.'+
+    (r.rebuild.length?' '+r.rebuild.length+' change'+(r.rebuild.length>1?'s':'')+' (new timing or another kind of style) need Rebuild with my edits.':''))}
+async function planAndBuild(){$('plan').disabled=true;try{if(!(plan&&analysis&&plan.key===analysis.key))await makePlan();
+    if(plan&&analysis&&plan.key===analysis.key&&((built&&built.key===plan.key)||plan.built)){await applyNow();return}if(plan&&analysis&&plan.key===analysis.key&&!((prefs.place||{})[plan.key]))await autoPlace();if(plan&&analysis&&plan.key===analysis.key)await build()}finally{$('plan').disabled=false}}
 $('plan').onclick=planAndBuild;
 // Start over = the only way to re-plan a clip (throws its edits away), so it asks first: press twice within 4 s
 let soArm=0;$('startOver').onclick=async()=>{if(!soArm){$('startOver').textContent='Sure? Edits are lost (press again)';
     log('Press Start over again to make new captions for this clip. Your caption edits will be lost.');
     soArm=setTimeout(()=>{soArm=0;$('startOver').textContent='Start over'},4000);return}
   clearTimeout(soArm);soArm=0;$('startOver').textContent='Start over';$('startOver').disabled=true;
-  try{await makePlan(true);if(plan)log('New captions made. Check them in the preview, then press Build captioned timeline.')}finally{$('startOver').disabled=false}};
+  try{await makePlan(true);if(plan){built=null;plan.built=null;chgCount()}if(plan)log('New captions made. Check them in the preview, then press Build captioned timeline.')}finally{$('startOver').disabled=false}};
 
 function fmt(f){return ((f-plan.start)/plan.fps).toFixed(1)}
 // ---- live preview: FLOW draws the captions over a cached low-res video, so every edit shows at once
@@ -504,7 +517,9 @@ $('lpLoad').onclick=lpLoad;
 function chgCount(){let n=0;const om=new Map(origCaps.map(o=>[o.id,o]));
   document.querySelectorAll('#tbl tr').forEach((tr,i)=>{const c=plan.captions[i],o=om.get(c.id);const ch=!!(c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1))));tr.classList.toggle('chg',ch);if(ch)n++});
   n+=origCaps.filter(o=>!plan.captions.some(c=>c.id===o.id)).length;   // captions that were hidden
-  $('chgInfo').textContent=n?(n+' line'+(n>1?'s':'')+' changed (orange bar). Press Rebuild to put them on the timeline.'):'Edit text, tap a colour dot to change it, click a time to jump there.'}
+  $('chgInfo').textContent=n?(n+' line'+(n>1?'s':'')+' changed (orange bar). Press Apply to put them on the timeline.'):'Edit text, tap a colour dot to change it, click a time to jump there.';
+  const has=plan&&((built&&built.key===plan.key)||plan.built);
+  $('plan').textContent=has?(n?'Apply '+n+' change'+(n>1?'s':''):'Apply changes'):'Build captioned timeline'}
 function renderPlan(keep){const T=$('tbl');T.innerHTML='';$('planInfo').textContent=plan.captions.length+' captions';
   plan.captions.forEach((c,i)=>{if(c.id==null)c.id=i});ws.nid=Math.max(ws.nid,...plan.captions.map(c=>c.id+1));
   if(!keep){origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));ws.a=ws.b=-1;ws.hist=[]}
@@ -608,6 +623,7 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
   const a=W[0][1],b=Math.max(...W.map(w=>w[2])),hend=Math.max(b,a+opt.plen);
   const o=wsOp(plan.captions,ws.tok,r,'hide',null,plan.fps,ws.nid);
   if(o.err){$('wsHint').textContent=o.err;return}
+  const pre=plan.captions.map(c=>Object.assign({},c));
   const keep=o.caps.filter(c=>c.end<=a||c.start>=hend);               // nothing is left under the hook while it plays
   if(!keep.length){$('wsHint').textContent='Keep at least one caption.';return}
   ws.hist.push(JSON.stringify({c:plan.captions,h:plan.hook||null}));if(ws.hist.length>40)ws.hist.shift();
@@ -621,6 +637,10 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
   $('wsHint').textContent='Putting hook #'+opt.id+' onto '+(tgt||'the open timeline')+'…';
   const r2=await runJob('hook_apply',Object.assign({preset:opt.id,key:plan.key,words:W.map(w=>[w[0],w[1],w[2]])},tgt?{timeline:tgt}:{}));
   if(r2&&r2.type==='hook_applied'){plan.hook.placed=true;
+    if(r2.removed_at){const gone=new Set(r2.removed_at),tx=r2.texts||{},fix=c=>tx[c.start]!=null?Object.assign({},c,{text:tx[c.start]}):c;
+      plan.captions=pre.filter(c=>!gone.has(c.start)).map(fix);   // the engine's result is the truth (it may keep words the panel dropped)
+      origCaps=origCaps.filter(o=>pre.some(c=>c.id===o.id&&!gone.has(c.start))).map(o=>{const c=pre.find(k=>k.id===o.id);return tx[c.start]!=null?Object.assign({},o,{text:tx[c.start]}):o});
+      renderPlan(true);chgCount();lpFrame()}
     $('wsHint').textContent='Hook #'+opt.id+' is on '+r2.timeline+' ('+r2.lines.length+' lines, '+r2.removed+' caption'+(r2.removed===1?'':'s')+' removed). Cmd+Z in Resolve undoes it.';log($('wsHint').textContent)}
   else $('wsHint').textContent='The hook was not placed'+(r2&&r2.msg?': '+r2.msg:'.')}
 (()=>{const S=$('wsStrip'),idx=e=>{const t=e.target.closest&&e.target.closest('.w');return t?+t.dataset.i:-1};
