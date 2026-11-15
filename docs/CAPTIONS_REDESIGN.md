@@ -12,7 +12,7 @@ Build in small steps, test each live in Resolve with him, commit + push after ea
 | 4 | Word strip is hard to use | One long run of words; no line grouping, no clear selection vs playing state, no per-word menu |
 | 5 | No order / unclear buttons | Build, Rebuild, Make clip, Tighten, Story, Analyze story all at one level, no steps |
 | 6 | Hooks not live/previewable | Picker shows text chips only; real animation only visible in Resolve after placing |
-| 7 | Hook didn't remove captions under it (George test, 0 removed) | Codex fix `61ecdf8` (flow:caption markers) — **untested live** |
+| 7 | Hook didn't remove captions under it (George test, 0 removed) | Fixed: `61ecdf8` + key fallback + SetInput read-back, **Live OK from a script** 2026-11-16 |
 | 8 | Glow too strong | Panel preview glow (CSS) too heavy vs Resolve. He wants the **NeoEditFX glow as the default look** |
 
 ## Rules
@@ -76,7 +76,7 @@ hover-to-preview + saved styles, OpusClip retype/select-many, subtitle-timing UX
 numeric timing, no silent neighbour shifts), Descript Word Bar.
 
 ## Suggested build order
-1. Live-verify `61ecdf8` hook caption removal (pending from Codex).
+1. ~~Live-verify `61ecdf8` hook caption removal~~ done 2026-11-16 (2 live bugs fixed, see HANDOFF Resume here).
 2. Plan-once + edits stick + Start over (fixes #1, #2).
 3. Apply changes in place (fixes #3 for non-timing edits).
 4. New numbered layout + caption cards + word menu (#4, #5).

@@ -2735,16 +2735,19 @@ def hook_library(p, meta):
     return t
 
 
-def hook_captions(p, t, a, b):
-    """Identify owned captions, retaining words outside the hook selection."""
+def hook_captions(p, t, a, b, key=None):
+    """Identify owned captions, retaining words outside the hook selection. Old builds have no flow:caption markers: their
+    captions are matched against the saved plan, found through the clean timeline or, if that one is gone, the clip key."""
     base = flow_base(p, t)
     legacy = {}
     track = None
-    if base:
-        path = os.path.join(CACHE, tl_key(p, base), "plan.json")
+    keys = [k for k in ((tl_key(p, base) if base else None), key) if k]
+    for k in keys:
+        path = os.path.join(CACHE, k, "plan.json")
         if os.path.exists(path):
             with open(path) as f:
                 legacy = {c["start"]: c for c in json.load(f).get("captions", [])}
+            break
     if legacy:
         for n in range(2, t.GetTrackCount("video") + 1):
             items = t.GetItemListInTrack("video", n) or []
@@ -2829,9 +2832,10 @@ def cmd_hook_apply(args):
             sz *= min(1.0, max(1, len((l[4] or "").strip())) / max(1, len(texts[k])) * 1.15)
             x.SetInput("StyledText", texts[k])
             x.SetInput("Size", round(sz, 4))
-        gone, edits = hook_captions(p, t, a, hend)
-        for tool, text in edits:
-            if not tool.SetInput("StyledText", text):
+        gone, edits = hook_captions(p, t, a, hend, args.get("key"))
+        for tool, text in edits:                # SetInput returns None even when it works: read the text back
+            tool.SetInput("StyledText", text)
+            if (tool.GetInput("StyledText") or "") != text:
                 fail("Resolve couldn't preserve the caption words outside the hook.")
         if gone and not t.DeleteClips(gone):
             fail("Resolve couldn't remove the captions under the hook. Nothing was placed.")

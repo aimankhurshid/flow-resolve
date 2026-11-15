@@ -43,4 +43,11 @@ with tempfile.TemporaryDirectory() as root:
         assert edits == [(partial, "Hey,")]
         full.text = "User changed this"
         assert fe.hook_captions(None, Timeline(), 15, 50)[0] == []
+        full.text = "first president"
+    # clean timeline deleted: the clip key the panel sends still finds the plan
+    with patch.object(fe, "CACHE", root), patch.object(fe, "flow_base", return_value=None), \
+         patch.object(fe, "text_tool", side_effect=lambda it: it):
+        assert fe.hook_captions(None, Timeline(), 15, 50) == ([], [])
+        gone, edits = fe.hook_captions(None, Timeline(), 15, 50, "key")
+        assert gone == [full] and edits == [(partial, "Hey,")]
 print("hook caption ownership and partial words ok")

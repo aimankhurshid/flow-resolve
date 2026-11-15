@@ -1,14 +1,18 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
-## Resume here — 2026-11-15
+## Resume here — 2026-11-16
 
-- **Goal:** finish live verification of hook caption replacement and hook-word marking from `61ecdf8`.
-- **Resume blocker:** at the latest check the Mac was locked, Resolve's main process was absent, and its UI was inaccessible. A status engine had been stuck for over 22 minutes alongside stale `fuscript -s`; sent TERM to those two processes. Unlock the Mac, open Resolve and load MajlakRebel_Campaign before attempting live checks.
-- **Installed state:** SHA-256 comparisons confirmed installed `flow_engine.py` and `index.html` match the repo. The panel loading this version remains unverified.
-- **Repository:** main, all intended changes pushed through `86f6def` before this checkpoint update. Only `.codex-attachments/` was untracked; user screenshots remain uncommitted.
-- **Next action:** inspect the current timeline and existing hooks before changing anything. Use a test duplicate, prepare a fresh caption plan, then apply one hook. Confirm the word strip retains words in order with gold ↑ markers, selected normal caption words disappear underneath the hook, and outside words survive. Inspect the existing George Spoken FLOW v2 test copy before creating another.
-- **Handoff verification:** a fresh read of this file and Git recovered the implementation commit, pending test, test-copy warning and offline/live distinction. Installed files matched. Actual cross-app takeover and sudden quota cutoff have not been tested end to end.
-- **User workflow:** keep one active FLOW chat per app. “Hand off to Claude/Codex” saves a checkpoint; “Continue FLOW” resumes from it. Archiving is optional. Chat messages require an explicit source-chat read when their details are absent here.
+- **Done (Claude Code): captions redesign step 1 = hook caption removal, Live OK from a script.** Test copy
+  `HOOKTEST George Spoken v1 copy` (dup of Spoken FLOW v1, its old hook deleted). `hook_apply` #6 on "thank … president,"
+  (108278–108333): removed 2 captions (291–310, 310–333), partial caption 273–291 "Hey, thank you" → "Hey,", 333+ untouched,
+  V2 78 → 76 items, 3 hook lines at 276/294/308 on new top tracks, ~2.5 s, no freeze.
+- **Two bugs found live and fixed:** (1) the clean timeline `George … Spoken` is gone from the project, so `flow_base` found no
+  plan → 0 removed (that was the original George failure). Now `hook_captions` falls back to the clip key the panel sends.
+  (2) Resolve's `SetInput` returns None even when it works → partial-caption edit always failed; now reads the text back.
+- **Not checked:** playback look (between 276 and 291 "Hey," still shows under the first hook line), the panel button path
+  (only the engine CLI was run), gold ↑ marks in the word strip. A failed run leaves an orphan copy in `FLOW hooks / used`
+  (`… president 2`), harmless.
+- **Next:** captions redesign step 2 (plan once + edits stick + Start over), see docs/CAPTIONS_REDESIGN.md.
 
 ## Previous session evidence
 
@@ -78,6 +82,7 @@ pick one → `hook_apply` puts it **straight onto the open/built timeline, no re
 | Shape 9:16 setting (SetSetting width/height) | **Live OK** directly; his last Make had Shape set to 16:9 by mistake |
 | Make timelines from the panel at 9:16 + Fill (George S01: Spoken 55.8 s / With context 62 s, both 1080x1920 custom, Scaling=Fill, 3 red Cut? markers, 2 review rows, ~12 s) | **Live OK** 2026-11-15. Reordered skipped (no `order` in that pick) |
 | `hook_apply` (#13 on George FLOW v5, 3 lines at spoken times, 2 captions removed, 2 s) | **Live OK from a script**; panel wiring mock-tested |
+| Hook caption removal on an old build with Glow pack captions + partial caption keeps outside words (2026-11-16, HOOKTEST copy) | **Live OK from a script** |
 | Live-follow panel (George -> Bonnie blue switch, list followed in ~5 s; header now refreshes too) | **Live OK** 2026-11-15 (needs Cmd+R after install) |
 | One-button Find best clips, hide C picks, HOOK label in preview | mock-tested only |
 | Word editor / Keep un-select | mock-tested only |
