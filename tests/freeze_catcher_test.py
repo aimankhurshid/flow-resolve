@@ -9,6 +9,7 @@ import os, sys
 os.environ["FLOW_TOOLS"] = %r
 sys.path.insert(0, %r)
 import flow_engine as E
+os.environ["FLOW_FREEZE_SAMPLE"] = "0"   # never sample the live Resolve from a test (slow, and it is not a real freeze)
 E.log("Preparing a working copy…"); E.note(step="import", captions=223)
 E.log("Importing the new timeline…")
 g = E.freeze_guard(1)

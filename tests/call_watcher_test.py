@@ -7,6 +7,7 @@ tools = tempfile.mkdtemp()
 os.environ["FLOW_TOOLS"] = tools
 sys.path.insert(0, ENG)
 import flow_engine as E
+os.environ["FLOW_FREEZE_SAMPLE"] = "0"   # never sample the live Resolve from a test (slow, and it is not a real freeze)
 
 
 class Remote(object):            # stands in for Resolve's PyRemoteObject

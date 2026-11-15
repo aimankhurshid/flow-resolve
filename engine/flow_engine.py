@@ -205,7 +205,8 @@ def resolve_lock(cmd, wait=None):
 _R = None
 
 
-def R():
+def R(strict=True):
+    """The (watched) Resolve app. strict=False returns None instead of failing the job when Resolve can't be reached."""
     global _R
     if _R:
         return _R
@@ -215,9 +216,13 @@ def R():
     try:
         import DaVinciResolveScript as d
     except ImportError:
+        if not strict:
+            return None
         fail("Resolve's scripting module wasn't found. Is DaVinci Resolve Studio installed in /Applications?")
     raw = d.scriptapp("Resolve")
     if not raw:
+        if not strict:
+            return None
         fail("Can't reach Resolve. Open Resolve Studio and set Preferences > General > External scripting to Local.")
     _R = watched(raw)
     return _R
@@ -2538,12 +2543,29 @@ def _smart(key):
     return out
 
 
+def _alive_made(made):
+    """Only the made timelines that still exist in the open project (the user deletes or moves them in Resolve; the
+    Review list showed deleted ones, 2026-11-16). Only the list sent to the panel is filtered: made.json keeps every
+    record, so going back to the project brings them back. Resolve unreachable: nothing is filtered."""
+    if not made:
+        return made
+    try:        # never fail() here: a missing Resolve must not break loading the list
+        r = R(strict=False) if (_R or resolve_alive()) else None
+        p = r and r.GetProjectManager().GetCurrentProject()
+        if not p:
+            return made
+        names = {p.GetTimelineByIndex(k).GetName() for k in range(1, p.GetTimelineCount() + 1)}
+    except Exception:
+        return made
+    return [m for m in made if m.get("timeline") in names]
+
+
 def _episode_payload(key):
     ep = _jload(os.path.join(EPI, key, "episode.json"), None)
     if not ep:
         fail("No episode pack yet. Press Analyze episode first.")
     ep["clips"] = _smart(key) + ep["clips"]
-    ep["made"] = _jload(os.path.join(EPI, key, "made.json"), [])
+    ep["made"] = _alive_made(_jload(os.path.join(EPI, key, "made.json"), []))
     ep["smart"] = len([c for c in ep["clips"] if c.get("smart")])
     return ep
 

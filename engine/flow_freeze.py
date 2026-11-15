@@ -41,7 +41,7 @@ def catch(pid, steps, ctx, base):
     out = os.path.join(base, time.strftime("%Y%m%d_%H%M%S"))
     os.makedirs(out, exist_ok=True)
     rp = subprocess.run(["pgrep", "-x", "Resolve"], capture_output=True, text=True).stdout.split()
-    if rp:
+    if rp and os.environ.get("FLOW_FREEZE_SAMPLE", "1") != "0":     # tests set 0: never sample the live Resolve
         subprocess.run(["sample", rp[0], "3", "-file", os.path.join(out, "sample.txt")],
                        capture_output=True, timeout=30)
     for f, name in ((steps, "steps.log"), (ctx, "context.json")):

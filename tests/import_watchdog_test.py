@@ -13,6 +13,7 @@ import flow_engine as E
 print("fast", flush=True)
 g = E.freeze_guard(0.5); E.stop_guard(g)        # a quick build: the guard is stopped, nothing happens
 import time; time.sleep(1.0); print("still alive", flush=True)
+os.environ["FLOW_FREEZE_SAMPLE"] = "0"   # never sample the live Resolve from a test (slow, and it is not a real freeze)
 g = E.freeze_guard(1)
 while True: pass    # busy, like a Resolve call that never returns
 ''' % (TMP_TOOLS, ENG)

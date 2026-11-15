@@ -393,7 +393,7 @@ async function ensureAnalysis(sync){if(sync||!analysis)await status();
   if(!curTl){log('Open a timeline in Resolve first.');return false}
   log((analysis?'Timeline changed to '+curTl+'. ':'')+'Loading '+curTl+(curCached?' (saved transcript)…':' (first time: a few minutes)…'));
   await analyze(false);await status();return !!analysis&&analysis.key===curKey}
-$('refresh').onclick=status;
+$('refresh').onclick=()=>{status();if($('findView').style.display!=='none')fdNow(true)};
 
 async function analyze(force){$('analyze').disabled=true;$('anBar').style.width='5%';log('Analyzing…');
   const r=await runJob('analyze',{force});$('analyze').disabled=false;$('anBar').style.width='100%';
@@ -1040,11 +1040,12 @@ const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%
 const fbn=f=>String(f).split('/').pop();
 function fdProg(ev){if(ev.stage==='signals'||(ev.stage==='transcribe'&&fd.busy==='an')){const n=fd.nFiles||1,i=fd.iFile||0;$('fdBar').style.width=Math.min(100,100*(i+(ev.pct||0)/100)/n)+'%';return true}
   if(ev.stage==='timelines'){$('fdMkBar').style.width=(ev.pct||0)+'%';return true}return false}
-async function fdNow(){const r=await runJob('tl_video',{});if(r&&r.type==='busy')return null;const T=$('fdNowT');if(!r||r.type!=='tl_video'){T.textContent='Could not read the open timeline.';return null}
+async function fdNow(force){const r=await runJob('tl_video',{});if(r&&r.type==='busy')return null;const T=$('fdNowT');if(!r||r.type!=='tl_video'){T.textContent='Could not read the open timeline.';return null}
   if(r.timeline!==curTl)await status();  // keep the header + curTl/curKey in step with the timeline Resolve has open
   if(!r.file){T.textContent=(r.timeline?('"'+r.timeline+'" has no video on V1. '):'No timeline is open. ')+'Put the video on a timeline first.';$('fdFind').disabled=true;if(fd.ep&&!fd.files.length)fdClear();fd.now=r;return r}
   $('fdFind').disabled=false;fd.now=r;T.textContent=fbn(r.file)+(r.analysed?(' · analysed'+(r.smart?' · Claude\'s picks ready':' · no Claude picks yet')):' · not analysed yet');
-  if(r.analysed&&(!fd.ep||!(fd.ep.keys||[]).includes(r.key)||(r.smart&&!fd.ep.smart))){const e=await runJob('episode_load',{key:r.key});if(e&&e.type==='episode'){fd.files=[];fdSetAll([e])}}
+  if(r.analysed&&(force||!fd.ep||!(fd.ep.keys||[]).includes(r.key)||(r.smart&&!fd.ep.smart))){   // force: re-read made timelines (some may be gone)
+  const e=await runJob('episode_load',{key:r.key});if(e&&e.type==='episode'){fd.files=[];fdSetAll([e])}}
   else if(!r.analysed&&fd.ep&&!(fd.ep.keys||[]).includes(r.key))fdClear();
   if(!fd.armed)$('fdFind').textContent=r.analysed?(r.smart?'Find again':'Get Claude\'s picks'):'Find best clips';return r}
 // "Find again" re-asks Claude and the picks can change: first press asks, second press (within 4 s) runs
@@ -1060,7 +1061,7 @@ $('fdFind').onclick=async()=>{if($('fdFind').textContent==='Find again'&&!fd.arm
   finally{$('fdFind').disabled=false;await fdNow()}};
 // only the video on the open timeline is shown: nothing from the last video or campaign carries over
 function fdClear(){fd.ep=null;fd.eps={};fd.sel=new Set();$('fdList').innerHTML='';$('fdCount').textContent='';$('fdChips').innerHTML='';$('fdMake').disabled=true;$('fdStats').textContent='';$('fdSmartS').textContent=''}
-function fdShow(){status();fdNow();if(fd.ep)fdProxy()}
+function fdShow(){status();fdNow(true);if(fd.ep)fdProxy()}
 // live: follow whatever timeline is open in Resolve (every 5 s while the Find clips tab is showing, and when the panel gets focus).
 // Never while a job runs, and not in the manual several-videos mode.
 async function fdTick(){if(jobsPending||document.hidden||fd.files.length||$('findView').style.display==='none'||fd.ticking)return;fd.ticking=true;try{await fdNow()}finally{fd.ticking=false}}
