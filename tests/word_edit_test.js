@@ -86,11 +86,11 @@ ok(ha&&ha.timeline==='T1 FLOW v1'&&ha.preset===13&&ha.words.length===3,'picking 
 ok((await p.textContent('#wsHint')).includes('Cmd+Z'),'the hint says it is placed and how to undo');
 ok((await p.textContent('#hookSummary')).includes('Hook #13'),'the plan shows the picked hook');
 ok((await W()).join(' ')==='HEY MIKE HOW ARE YOU 100K DOLLARS','hook words remain visible in speech order: '+await W());
-ok(await p.$$eval('#wsStrip .w.hk',s=>s.map(x=>x.textContent).join(' '))==='HEY MIKE HOW ARE YOU','words covered by the hook have a visible hook marker');
+ok(await p.$$eval('#wsStrip .w.hk',s=>s.map(x=>x.textContent).join(' '))==='HEY MIKE HOW','only the picked words get the hook marker (ARE YOU stays a caption): '+await p.$$eval('#wsStrip .w.hk',s=>s.map(x=>x.textContent).join(' ')));
 ok(await p.$eval('#wsHooks',e=>getComputedStyle(e).display==='none'),'the picker closes');
 await p.click('#build');await p.waitForTimeout(300);
 let hk=await p.evaluate(()=>window.__built.hook);
-ok(hk&&hk.preset===13&&hk.mode==='adapt'&&hk.timing==='speech'&&hk.range[0]===90002&&hk.range[1]===90049,'build gets the hook on those words, ending with them (not the style length): '+JSON.stringify(hk));
+ok(hk&&hk.preset===13&&hk.mode==='adapt'&&hk.timing==='speech'&&hk.range[0]===90002&&hk.range[1]===90034,'build gets the hook on those words, ending when the next word ARE starts: '+JSON.stringify(hk));
 ok(hk.words.map(x=>x[0]).join(' ')==='HEY MIKE HOW','the hook carries the selected words with their frames');
 await p.click('#wsUndo');await p.waitForTimeout(100);
 ok((await W()).join(' ')==='HEY MIKE HOW ARE YOU 100K DOLLARS'&&!(await p.evaluate(()=>plan.hook)),'undo takes the hook back with the words');

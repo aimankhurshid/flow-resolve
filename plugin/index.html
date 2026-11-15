@@ -625,7 +625,8 @@ async function wsHookOpen(){const r=wsRange();if(!r||!plan)return;
 function bindHk(W,opts){document.querySelectorAll('#wsHooks .hkc').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(i<0){wsHooksClose();wsApply('hook')}else wsApplyHook(opts[i],W)})}
 async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
   if(ws.tok.slice(r[0],r[1]+1).some(t=>t.ci<0)){$('wsHint').textContent='Undo the current hook before replacing its words.';return}
-  const a=W[0][1],b=Math.max(...W.map(w=>w[2])),fr=plan.fps||30,hend=Math.max(b+Math.round(0.6*fr),W[W.length-1][1]+Math.round(fr));   // same as engine hook_end: ends with his words
+  const a=W[0][1],b=Math.max(...W.map(w=>w[2])),fr=plan.fps||30,nx=ws.tok.slice(r[1]+1).find(t=>t.s>W[W.length-1][1]),
+    hend=Math.max(b,Math.min(Math.max(b+Math.round(0.6*fr),W[W.length-1][1]+Math.round(fr)),nx?Math.max(nx.s,b):Infinity));   // = engine hook_end: ends with his words, never over the next word   // same as engine hook_end: ends with his words
   const o=wsOp(plan.captions,ws.tok,r,'hide',null,plan.fps,ws.nid);
   if(o.err){$('wsHint').textContent=o.err;return}
   const pre=plan.captions.map(c=>Object.assign({},c));

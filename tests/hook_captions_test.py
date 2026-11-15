@@ -59,3 +59,7 @@ print("hook caption ownership and partial words ok")
 w = [["Thank", 1000, 1005], ["you,", 1006, 1012], ["sir.", 1012, 1020]]
 assert fe.hook_end(w, 30) == max(1020 + 18, 1012 + 30), fe.hook_end(w, 30)
 print("hook ends with its words ok")
+# ...and it never runs into the next spoken word ("who this is," then "bro? God bless." right after)
+assert fe.hook_end(w, 30, next_start=1025) == 1025
+assert fe.hook_end(w, 30, next_start=1018) == 1020, "never ends before the picked words do"
+print("hook stops at the next word ok")

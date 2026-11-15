@@ -984,7 +984,8 @@ def _build(p, src, plan, temps):
         else:
             chunks = split_for_layers(hook.get("words", []), [l[4] or "" for l in layers])
             texts = [" ".join(w[0] for w in ch) for ch in chunks]
-        hend = hook_end(hook["words"], fps) if hook.get("words") and hook.get("mode") != "neo" else max(b, a + plen)
+        hend = (hook_end(hook["words"], fps, next_word_start(plan["key"], int(hook["words"][-1][1])))
+                if hook.get("words") and hook.get("mode") != "neo" else max(b, a + plen))
         for k, l in enumerate(layers):
             if not texts[k].strip():
                 continue
@@ -2934,11 +2935,26 @@ def hook_library(p, meta):
 HOOK_HOLD_S, HOOK_LAST_S = 0.6, 1.0
 
 
-def hook_end(words, fps):
+def hook_end(words, fps, next_start=None):
     """A hook stays up only around the words picked for it: until 0.6 s after the last word, and at least 1 s after the
-    last word starts (so its line can animate in). Not the preset's own length: that hid the next sentence's captions."""
+    last word starts (so its line can animate in). Not the preset's own length: that hid the next sentence's captions.
+    It never runs into the next spoken word (that word would vanish under it): it ends when that word starts."""
     fps = fps or 30.0
-    return max(int(words[-1][2]) + int(round(HOOK_HOLD_S * fps)), int(words[-1][1]) + int(round(HOOK_LAST_S * fps)))
+    b = max(int(w[2]) for w in words)
+    e = max(b + int(round(HOOK_HOLD_S * fps)), int(words[-1][1]) + int(round(HOOK_LAST_S * fps)))
+    if next_start is not None:
+        e = min(e, max(int(next_start), b))
+    return max(e, b)
+
+
+def next_word_start(key, after):
+    """Start frame of the first transcript word that starts after frame `after` (the last picked word's start)."""
+    try:
+        W = json.load(open(os.path.join(CACHE, key, "words.json")))["words"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    nxt = [int(w[1]) for w in W if int(w[1]) > after]
+    return min(nxt) if nxt else None
 
 
 def hook_captions(p, t, a, b, key=None):
@@ -3032,7 +3048,7 @@ def cmd_hook_apply(args):
     chunks = split_for_layers(words, [l[4] or "" for l in layers])
     texts = [" ".join(w[0] for w in ch) for ch in chunks]
     a, b = int(words[0][1]), int(words[-1][2])
-    hend = hook_end(words, fps_of(t))
+    hend = hook_end(words, fps_of(t), next_word_start(args.get("key"), int(words[-1][1])) if args.get("key") else None)
     guard = freeze_guard(BUILD_TIMEOUT)
     try:
         lib = hook_library(p, meta)
