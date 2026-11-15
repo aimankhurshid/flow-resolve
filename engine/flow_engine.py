@@ -851,23 +851,37 @@ _WATCH = ("import sys, time, os, signal\n"
 
 
 def cached_styles(key, names):
-    """Caption style elements saved by an earlier build (styles.drt), so a build doesn't have to insert Fusion titles
-    through the API (the step that seems to set off Resolve's deadlock). {name: (start, element)} for the ones found."""
-    f = os.path.join(CACHE, key, "styles.drt")
-    if not os.path.exists(f):
-        return {}
-    try:
-        _, _, sx = drt_seq(f)
-    except Exception:
-        return {}
+    """Caption style elements saved by earlier builds (styles.drt of this clip first, then of any clip, newest first),
+    so a build doesn't insert Fusion titles through the API: that insert is where Resolve's build deadlock hits
+    (thread samples 2026-11-15/16: SyncProjectSettings vs LoadDocScriptVal vs MediaPropCache::QueryProps).
+    {name: (start, element)} for the ones found."""
+    own = os.path.join(CACHE, key, "styles.drt")
+    files = ([own] if os.path.exists(own) else []) + sorted(
+        (f for f in glob.glob(os.path.join(CACHE, "*", "styles.drt")) if f != own), key=os.path.getmtime, reverse=True)
     out = {}
-    for e in clip_elements(sx):
-        for n in names:
-            tag = "<Name>%s</Name>" % n.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-            m = re.search(r"<Start>(\d+)</Start>", e)
-            if tag in e and m and n not in out:
-                out[n] = (int(m.group(1)), e)
+    for f in files:
+        if all(n in out for n in names):
+            break
+        try:
+            _, _, sx = drt_seq(f)
+        except Exception:
+            continue
+        for e in clip_elements(sx):
+            low = e.lower()
+            for n in names:
+                tag = "<Name>%s</Name>" % n.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                m = re.search(r"<Start>(\d+)</Start>", e)
+                if m and n not in out and (tag in e or style_blob_tag(n) in low):
+                    out[n] = (int(m.group(1)), e)
     return out
+
+
+def style_blob_tag(name):
+    """Inserted titles are all called "Fusion Title" in a .drt; the style's own name sits in the clip's FieldsBlob as a
+    length-prefixed field (0x22, length, UTF-8 name). Matching that exact field keeps "Slide Up" from matching
+    "Minimal Word Slide Up"."""
+    b = name.encode("utf-8")
+    return ("22%02x" % len(b) + b.hex()) if len(b) < 128 else b.hex()
 
 
 def _build(p, src, plan, temps):
@@ -919,7 +933,7 @@ def _build(p, src, plan, temps):
 
     # styles not on the timeline yet: insert them into an empty scratch timeline (never touches the edit)
     missing = [s for s in styles if s not in src_start]
-    if missing and os.environ.get("FLOW_REUSE_STYLES") == "1":
+    if missing and os.environ.get("FLOW_REUSE_STYLES", "1") != "0":   # default on: no title inserts when a saved copy exists
         got = cached_styles(plan["key"], missing)
         if got:
             log("Reusing %d saved caption style(s), no title inserts." % len(got))
