@@ -80,7 +80,7 @@ numeric timing, no silent neighbour shifts), Descript Word Bar.
 ## Suggested build order
 1. ~~Live-verify `61ecdf8` hook caption removal~~ done 2026-11-16 (2 live bugs fixed, see HANDOFF Resume here).
 2. Plan-once + edits stick + Start over (fixes #1, #2). Built 2026-11-16, mock-tested; live panel test pending.
-3. Apply changes in place (fixes #3 for non-timing edits).
+3. Apply changes in place (fixes #3 for non-timing edits). Built + live from a script 2026-11-16; panel test pending.
 4. New numbered layout + caption cards + word menu (#4, #5).
 5. Hook previews + try/swap live (#6).
 6. NeoEditFX default look + glow switch (#8).

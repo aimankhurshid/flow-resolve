@@ -1115,6 +1115,15 @@ def apply_changes(t, new, old):
         fail("Can't find FLOW's captions on %s. Press Rebuild with my edits once." % t.GetName())
     olds = {c["start"]: c for c in (old or {}).get("captions", [])}
     base = dict((old or {}).get("base_size") or {})
+    for st0, it in items.items():   # older builds didn't save the style sizes: work them back out from an uncapped line
+        o = olds.get(st0)
+        x = text_tool(it) if o and o["style"] not in base else None
+        if x:
+            cur = float(x.GetInput("Size") or 0)
+            k = SIZE_MUL.get((old or {}).get("size", "medium"), 1.0) * clamp_scale((old or {}).get("scale")) * clamp_mul(o.get("mul"))
+            _, capped = cap_text_size(o, 99.0, old or {})
+            if cur and k and cur < capped * 0.98:
+                base[o["style"]] = round(cur / k, 4)
     caps = fix_caption_times(new["captions"])
     want = {c["start"] for c in caps}
     done, rebuild, writes = 0, [], []
@@ -1129,37 +1138,52 @@ def apply_changes(t, new, old):
         if c["style"] != ost and not (STYLE_FAMILY.get(c["style"]) and STYLE_FAMILY.get(c["style"]) == STYLE_FAMILY.get(ost)):
             rebuild.append({"start": c["start"], "why": "style"})
             continue
+        if o and all(o.get(k) == c.get(k) for k in ("text", "style", "mul")) and (old or {}).get("y") == new.get("y") \
+                and (old or {}).get("size") == new.get("size") and (old or {}).get("scale") == new.get("scale"):
+            continue    # unchanged: don't touch it (every Fusion edit is a chance for Resolve's render threads to trip)
         writes.append((it, x, c, o, ost))
     for it, x, c, o, ost in writes:
-        st = c["style"]
-        b = base.get(st) or base.get(ost)
-        if b:
-            txt, size = cap_text_size(c, b, new)
-        else:   # build older than the saved sizes: keep its size, shrink only if the line got longer
-            txt = split_lines(c["text"])
-            size = float(x.GetInput("Size") or 0.12)
-            lo = max([len(s) for s in split_lines(o.get("text") or c["text"]).split("\n")] or [1])
-            ln = max(len(s) for s in txt.split("\n"))
-            if ln > lo:
-                size = round(size * lo / ln, 4)
-        x.SetInput("StyledText", txt)
-        x.SetInput("Size", size)
-        if st in STYLE_RGB:
-            r, g, bl = STYLE_RGB[st]
-            x.SetInput("Red1", r)
-            x.SetInput("Green1", g)
-            x.SetInput("Blue1", bl)
-        if st in FLOW_Y:
-            x.SetInput("Center", {1: 0.5, 2: place_y(st, new.get("y"))})
-        if not any(m.get("customData") == "flow:caption" for m in (it.GetMarkers() or {}).values()):
-            it.AddMarker(0, "Blue", "FLOW caption", "", 1, "flow:caption")
-        if (x.GetInput("StyledText") or "") != txt:     # SetInput returns None even when it works: read back
-            fail("Resolve didn't take the new text at %s. Nothing else was changed after it." % c["start"])
+        comp = it.GetFusionCompByIndex(1)
+        if comp:
+            comp.Lock()     # batch the edits: Fusion re-renders once on Unlock instead of mid-change
+        try:
+            write_one(it, x, c, o, ost, base, new)
+        finally:
+            if comp:
+                comp.Unlock()
         done += 1
     gone = [it for st0, it in items.items() if st0 not in want]
     if gone and not t.DeleteClips(gone):
         fail("Resolve couldn't remove the hidden captions.")
     return done, rebuild, len(gone)
+
+
+def write_one(it, x, c, o, ost, base, new):
+    """One caption onto its own title clip: text, size, colour (FLOW styles), height, ownership marker."""
+    st = c["style"]
+    b = base.get(st) or base.get(ost)
+    if b:
+        txt, size = cap_text_size(c, b, new)
+    else:   # build older than the saved sizes: keep its size, shrink only if the line got longer
+        txt = split_lines(c["text"])
+        size = float(x.GetInput("Size") or 0.12)
+        lo = max([len(s) for s in split_lines(o.get("text") or c["text"]).split("\n")] or [1])
+        ln = max(len(s) for s in txt.split("\n"))
+        if ln > lo:
+            size = round(size * lo / ln, 4)
+    x.SetInput("StyledText", txt)
+    x.SetInput("Size", size)
+    if st in STYLE_RGB:
+        r, g, bl = STYLE_RGB[st]
+        x.SetInput("Red1", r)
+        x.SetInput("Green1", g)
+        x.SetInput("Blue1", bl)
+    if st in FLOW_Y:
+        x.SetInput("Center", {1: 0.5, 2: place_y(st, new.get("y"))})
+    if not any(m.get("customData") == "flow:caption" for m in (it.GetMarkers() or {}).values()):
+        it.AddMarker(0, "Blue", "FLOW caption", "", 1, "flow:caption")
+    if (x.GetInput("StyledText") or "") != txt:     # SetInput returns None even when it works: read back
+        fail("Resolve didn't take the new text at %s. Nothing else was changed after it." % c["start"])
 
 
 def cmd_apply(args):
@@ -1182,10 +1206,14 @@ def cmd_apply(args):
     if old and old.get("built") and old["built"] != t.GetName():
         log("Applying to %s (last build was %s)." % (t.GetName(), old["built"]))
     guard = freeze_guard(BUILD_TIMEOUT)
+    page = R().GetCurrentPage()
     try:
+        R().OpenPage("media")      # the viewer stops drawing titles while they change (crash seen mid-render otherwise)
         done, rebuild, removed = apply_changes(t, plan, old)
     finally:
         stop_guard(guard)
+        if page and R().GetCurrentPage() != page:
+            R().OpenPage(page)
     keep = dict(plan, base_size=(old or {}).get("base_size") or plan.get("base_size"), built=t.GetName())
     save_plan(keep)
     save()

@@ -20,6 +20,13 @@ class Item:
     def GetEnd(self): return self.b
     def GetMarkers(self): return self.m
     def AddMarker(self, *a): self.m[0] = {"customData": a[-1]}; return True
+    def GetFusionCompByIndex(self, i): return Comp()
+
+
+class Comp:
+    locks = 0
+    def Lock(self): Comp.locks += 1
+    def Unlock(self): Comp.locks -= 1
 
 
 class TL:
@@ -49,6 +56,11 @@ assert items[0].tool.v["StyledText"].replace("\n", " ") == "HEY YOU", items[0].t
 assert (items[1].tool.v["Green1"], items[1].tool.v["Blue1"]) == (0.84, 0.0), items[1].tool.v
 assert {r["why"] for r in rebuild} == {"timing"} and len(rebuild) == 2, rebuild
 assert done == 2 and items[2] in t.deleted, (done, t.deleted)
+assert Comp.locks == 0, "every comp unlocked again"
+# an unchanged caption isn't touched at all
+t4 = TL([Item(W, 0, 10, "HEY")])
+same = {"captions": [{"start": 0, "end": 10, "style": W, "text": "HEY"}]}
+assert E.apply_changes(t4, dict(same, key="k"), same)[0] == 0 and "Green1" not in t4.items[0].tool.v
 # kind-of-style change on an unchanged slot is reported, not faked
 t2 = TL([Item(W, 0, 10, "HEY")])
 d2, r2, _ = E.apply_changes(t2, {"key": "k", "captions": [{"start": 0, "end": 10, "style": "FLOW Viral Glow", "text": "HEY"}]},
