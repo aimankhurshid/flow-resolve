@@ -4,6 +4,9 @@ what FLOW knew about Resolve at that moment. Then it prints the "Resolve froze" 
 the engine (the stuck scripting call holds Python's lock, so the engine can't do this itself).
 
 usage: flow_freeze.py <engine pid> <seconds> <error event json> <steps file> <context file> <freezes dir>
+       flow_freeze.py --calls <engine pid> <heartbeat file> <error event json> <steps file> <context file> <freezes dir>
+The --calls mode watches the engine's heartbeat ("<start> <limit> <call>" while a Resolve call runs) for the whole
+job and fires when one single call runs past its limit.
 """
 import json
 import os
@@ -58,22 +61,61 @@ def catch(pid, steps, ctx, base):
     return out, info
 
 
-def main():
-    pid, secs, msg, steps, ctx, base = int(sys.argv[1]), float(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6]
-    time.sleep(secs)
+def alive(pid):
     try:
         os.kill(pid, 0)
+        return True
     except OSError:
-        return          # the engine already finished
+        return False
+
+
+def read_beat(path):
+    """(start, limit, call) of the Resolve call running now, or None when idle."""
+    try:
+        parts = open(path).read().split()
+        return float(parts[0]), float(parts[1]), parts[2]
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def fire(pid, msg, steps, ctx, base, extra=None):
     ev = json.loads(msg)
+    ev.update(extra or {})
     try:
         out, info = catch(pid, steps, ctx, base)
+        if extra:
+            info.update(extra)
+            with open(os.path.join(out, "summary.json"), "w") as f:
+                json.dump(info, f, indent=1)
         ev["msg"] += " (Freeze details saved: %s)" % out
         ev["freeze_dir"], ev["stuck_at"] = out, info.get("stuck_at")
     except Exception as e:     # catching must never keep the error from reaching the panel
         ev["catch_error"] = str(e)
     print(json.dumps(ev), flush=True)
-    os.kill(pid, signal.SIGKILL)
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
+def watch_calls(pid, beat, msg, steps, ctx, base, poll=0.5):
+    while alive(pid):
+        b = read_beat(beat)
+        if b and time.time() - b[0] > b[1]:
+            if alive(pid) and read_beat(beat) == b:     # still the same call: not one that just returned
+                fire(pid, msg, steps, ctx, base, {"stuck_call": b[2], "stuck_for": round(time.time() - b[0], 1)})
+            return
+        time.sleep(poll)
+
+
+def main():
+    if sys.argv[1] == "--calls":
+        a = sys.argv[2:]
+        return watch_calls(int(a[0]), a[1], a[2], a[3], a[4], a[5])
+    pid, secs, msg, steps, ctx, base = int(sys.argv[1]), float(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6]
+    time.sleep(secs)
+    if alive(pid):      # else the engine already finished
+        fire(pid, msg, steps, ctx, base)
 
 
 if __name__ == "__main__":

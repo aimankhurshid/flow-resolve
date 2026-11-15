@@ -82,7 +82,7 @@ def note(**kw):
 
 
 def _clean_steps():
-    for f in (STEPS, CTX):
+    for f in (STEPS, CTX, os.path.join(FREEZES, "beat_%d" % os.getpid())):
         try:
             os.remove(f)
         except OSError:
@@ -113,10 +113,124 @@ def R():
         import DaVinciResolveScript as d
     except ImportError:
         fail("Resolve's scripting module wasn't found. Is DaVinci Resolve Studio installed in /Applications?")
-    _R = d.scriptapp("Resolve")
-    if not _R:
+    raw = d.scriptapp("Resolve")
+    if not raw:
         fail("Can't reach Resolve. Open Resolve Studio and set Preferences > General > External scripting to Local.")
+    _R = watched(raw)
     return _R
+
+
+# ---------------------------------------------------------------- call watcher
+# Every Resolve call goes through Watched: it writes "<start> <limit> <call>" to a heartbeat file before the call and
+# clears it after. flow_freeze.py --calls watches that file for the whole job, so a hang in ANY command (not only
+# build) is caught at the call that hung, with a thread sample, instead of the panel spinning forever.
+CALL_LIMIT = float(os.environ.get("FLOW_CALL_TIMEOUT", "90"))
+SLOW_CALLS = {"ImportTimelineFromFile": 300, "ImportMedia": 300, "SaveProject": 180, "DuplicateTimeline": 180,
+              "CreateTimelineFromClips": 180, "AppendToTimeline": 180, "ExportTimeline": 180, "LoadProject": 300,
+              "ImportFusionComp": 120, "CreateCompoundClip": 180, "DeleteTimelines": 120, "DeleteClips": 120}
+BEAT = os.path.join(FREEZES, "beat_%d" % os.getpid())
+_beat = None
+_RT = None        # the type of Resolve's remote objects (PyRemoteObject); results of that type get wrapped too
+
+
+def beat(text):
+    global _beat
+    try:
+        if _beat is None:
+            os.makedirs(FREEZES, exist_ok=True)
+            _beat = open(BEAT, "w")
+        _beat.seek(0)
+        _beat.write(text[:200].ljust(200))   # fixed width: no truncate, the watcher never reads half a line
+        _beat.flush()
+    except OSError:
+        pass
+
+
+def _wrap(x):
+    if _RT is not None and type(x) is _RT:
+        return Watched(x)
+    if isinstance(x, list):
+        return [_wrap(v) for v in x]
+    if isinstance(x, tuple):
+        return tuple(_wrap(v) for v in x)
+    if isinstance(x, dict):
+        return {k: _wrap(v) for k, v in x.items()}
+    return x
+
+
+def _unwrap(x):
+    if isinstance(x, Watched):
+        return x._o
+    if isinstance(x, list):
+        return [_unwrap(v) for v in x]
+    if isinstance(x, tuple):
+        return tuple(_unwrap(v) for v in x)
+    if isinstance(x, dict):
+        return {k: _unwrap(v) for k, v in x.items()}
+    return x
+
+
+class Watched(object):
+    __slots__ = ("_o",)
+
+    def __init__(self, o):
+        object.__setattr__(self, "_o", o)
+
+    def __getattr__(self, name):
+        a = getattr(self._o, name)
+        if not callable(a):
+            return _wrap(a)
+
+        def call(*args, **kw):
+            beat("%.3f %g %s" % (time.time(), SLOW_CALLS.get(name, CALL_LIMIT), name))
+            try:
+                return _wrap(a(*_unwrap(list(args)), **_unwrap(kw)))
+            finally:
+                beat("")
+        return call
+
+    def __setattr__(self, name, v):
+        setattr(self._o, name, _unwrap(v))
+
+    def __eq__(self, other):
+        return self._o == (other._o if isinstance(other, Watched) else other)
+
+    def __ne__(self, other):
+        return not self.__eq__(other)
+
+    def __hash__(self):
+        return hash(self._o)
+
+    def __bool__(self):
+        return bool(self._o)
+
+    def __repr__(self):
+        return repr(self._o)
+
+
+def watched(raw):
+    global _RT
+    _RT = type(raw)
+    return Watched(raw)
+
+
+def call_watch(cmd):
+    """One watcher process per job (flow_freeze.py --calls). Never stops the job if it can't start."""
+    catcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "flow_freeze.py")
+    if not os.path.exists(catcher):
+        return None
+    ev = json.dumps({"type": "error", "froze": True, "cmd": cmd,
+                     "msg": "Resolve stopped responding (%s). This is a Resolve bug. Force-quit Resolve "
+                            "(Cmd+Option+Esc), open it again, then try again. Your original timeline is not changed."
+                            % cmd.replace("_", " ")})
+    try:
+        beat("")
+        sys.stdout.flush()
+        w = subprocess.Popen([sys.executable, catcher, "--calls", str(os.getpid()), BEAT, ev, STEPS, CTX, FREEZES])
+    except OSError:
+        return None
+    atexit.register(stop_guard, w)   # it holds our stdout: the panel's job ends only once it's gone too
+    return w
 
 
 def project():
@@ -3476,6 +3590,8 @@ def cmd_tl_video(args):
 
 COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
+OFFLINE = {"selftest", "mtranscribe", "moments", "story"}   # never touch Resolve: no call watcher
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     arg = {}
@@ -3487,6 +3603,7 @@ if __name__ == "__main__":
             fail("Unknown command '%s'. The panel and the engine are different versions: run scripts/install.sh." % cmd)
         if cmd != "status" and not os.path.isdir(TOOLS):
             fail("The FLOW folder isn't there (%s). Is the SSD connected?" % TOOLS)
+        _watch = call_watch(cmd) if cmd not in OFFLINE else None
         COMMANDS[cmd](arg)
     except SystemExit:
         raise
