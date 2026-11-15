@@ -30,5 +30,6 @@ with zipfile.ZipFile(os.path.join(d, "k1", "styles.drt"), "w") as z:
     z.writestr("SeqContainer/1.xml", seq); z.writestr("project.xml", "<p/>")
 got = E.cached_styles("k1", ["FLOW Viral White", "FLOW Viral Red", "FLOW Viral Yellow"])
 assert set(got) == {"FLOW Viral White", "FLOW Viral Red"} and got["FLOW Viral Red"][0] == 86525, got
-assert E.cached_styles("nope", ["FLOW Viral White"]) == {}
+assert E.cached_styles("nope", ["FLOW Viral White"])["FLOW Viral White"][0] == 86400   # borrowed from another clip's styles.drt
+assert E.cached_styles("nope", ["FLOW Viral Yellow"]) == {}
 print("import watchdog ok")
