@@ -54,8 +54,43 @@ def emit(kind, **kw):
     print(json.dumps({"type": kind, **kw}), flush=True)
 
 
+FREEZES = os.path.join(TOOLS, "freezes")
+STEPS = os.path.join(FREEZES, "steps_%d.log" % os.getpid())
+CTX = os.path.join(FREEZES, "ctx_%d.json" % os.getpid())
+_ctx = {}
+
+
 def log(msg):
     emit("log", msg=msg)
+    try:   # the freeze catcher reads where we were (flow_freeze.py)
+        os.makedirs(FREEZES, exist_ok=True)
+        with open(STEPS, "a") as f:
+            f.write("%s %s\n" % (time.strftime("%H:%M:%S"), msg))
+    except OSError:
+        pass
+
+
+def note(**kw):
+    """What FLOW knows about Resolve right before a risky call, for the freeze catcher."""
+    _ctx.update(kw, at=time.strftime("%H:%M:%S"))
+    try:
+        os.makedirs(FREEZES, exist_ok=True)
+        with open(CTX, "w") as f:
+            json.dump(_ctx, f, indent=1)
+    except OSError:
+        pass
+
+
+def _clean_steps():
+    for f in (STEPS, CTX):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+
+
+import atexit
+atexit.register(_clean_steps)
 
 
 def fail(msg):
@@ -902,8 +937,11 @@ def freeze_guard(seconds):
     Every scripting call then blocks forever and holds Python's lock, so a thread can't watch it: a separate watcher
     process does. If the build isn't done in time it prints the 'Resolve froze' error on our stdout and kills us."""
     sys.stdout.flush()
-    return subprocess.Popen([sys.executable, "-c", _WATCH, str(os.getpid()), str(seconds),
-                             json.dumps({"type": "error", "msg": FROZE_MSG, "froze": True})])
+    catcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "flow_freeze.py")
+    ev = json.dumps({"type": "error", "msg": FROZE_MSG, "froze": True})
+    if os.path.exists(catcher):   # records why Resolve is stuck (thread sample, last step, context) before stopping us
+        return subprocess.Popen([sys.executable, catcher, str(os.getpid()), str(seconds), ev, STEPS, CTX, FREEZES])
+    return subprocess.Popen([sys.executable, "-c", _WATCH, str(os.getpid()), str(seconds), ev])
 
 
 def stop_guard(w):
@@ -1098,6 +1136,13 @@ def _build(p, src, plan, temps):
         o.writestr(n, xml if n == seq else z.read(n))
     o.close()
 
+    try:
+        mp0 = p.GetMediaPool()
+        note(step="import", page=R().GetCurrentPage(), bin=(mp0.GetCurrentFolder().GetName() if mp0.GetCurrentFolder() else None),
+             captions=len(caps), styles=styles,
+             hook_layers=len(hook_items), timelines=p.GetTimelineCount(), drt_kb=os.path.getsize(out) // 1024)
+    except Exception as e:
+        note(step="import", note_error=str(e))
     log("Importing the new timeline…")
     name = next_name(p, src.GetName())
     nt = p.GetMediaPool().ImportTimelineFromFile(out, {"importSourceClips": False})

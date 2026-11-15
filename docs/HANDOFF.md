@@ -69,6 +69,7 @@
   | 8 | Hook picker said "covers 0.8 s of the next captions" (stale since hook_end) | Fixed |
   | 9 | While a hook is being placed the counter briefly says "3 lines changed, press Apply" | Open, minor |
   | 10 | Build froze again at 03:55 (after Start over). Freezes at 03:32 and 03:55 both started seconds after a preview render (pvsource); the 03:39 build with no render before it went through. Sample: main thread in libFusionPage on a mutex | Hypothesis fix: `settle_after_render` (build waits until the last render is FLOW_SETTLE_S=8 s old) + build parks Resolve on the Media page. Untested live |
+  | 11 | Froze again 04:03 at "Importing the new timeline…" (styles reused, no inserts, settled, Media page). So the trigger is `ImportTimelineFromFile` of built.drt (223 Fusion titles), not the style insert | Freeze catcher added: `engine/flow_freeze.py` (watchdog samples Resolve BEFORE stopping, saves steps + context + summary to `FlowTools/freezes/<time>/`, error names the folder). Next freeze = exact data |
   Note: a placement/size change makes Apply rewrite every caption (many Fusion edits = crash risk, rule 5). Watch it.
 - **Next:** live-test steps 2+3 in the panel (Build once → edit → Apply), then "Hey," own space (move leftover caption clear of
   the hook instead of joining it, his choice), then step 4.
