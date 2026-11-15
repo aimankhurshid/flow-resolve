@@ -1387,10 +1387,7 @@ def _build(p, src, plan, temps):
             mp.SetCurrentFolder(was)
     if not nt or same_timeline(nt, src):
         fail("Resolve couldn't import the built timeline. Nothing was changed.")
-    if ib and was:
-        mpi = nt.GetMediaPoolItem()
-        if mpi:
-            mp.MoveClips([mpi], was)
+    place_next_to(mp, nt, src)
     if not nt.SetName(name):
         log("Couldn't rename the new timeline, it is called %s." % nt.GetName())
         name = nt.GetName()
@@ -1984,6 +1981,7 @@ def cmd_tighten(args):
     nt = t.DuplicateTimeline(name)
     if not nt or same_timeline(nt, t):
         fail("Couldn't duplicate the timeline.")
+    place_next_to(mp, nt, t)
     p.SetCurrentTimeline(nt)
     cur = p.GetCurrentTimeline()
     if not cur or cur.GetName() != name:   # never clear the user's own timeline
@@ -2101,6 +2099,7 @@ def cmd_reorder(args):
     nt = t.DuplicateTimeline(name)
     if not nt or same_timeline(nt, t):
         fail("Couldn't duplicate the timeline.")
+    place_next_to(mp, nt, t)
     p.SetCurrentTimeline(nt)
     cur = p.GetCurrentTimeline()
     if not cur or cur.GetName() != name:   # never clear the user's own timeline
@@ -2241,6 +2240,38 @@ def find_folder(parent, name):
         if f.GetName() == name:
             return f
     return None
+
+
+def folder_of(mp, tl):
+    """The media pool folder holding timeline tl (by the media pool item's unique id), or None."""
+    mpi = tl.GetMediaPoolItem() if tl else None
+    uid = mpi.GetUniqueId() if mpi else None
+    if not uid:
+        return None
+    stack = [mp.GetRootFolder()]
+    while stack:
+        f = stack.pop()
+        for c in f.GetClipList() or []:
+            if c.GetUniqueId() == uid:
+                return f
+        stack.extend(f.GetSubFolderList() or [])
+    return None
+
+
+def place_next_to(mp, nt, src):
+    """Put a new FLOW timeline in its source's bin, never in whatever folder happens to be current (bug 2026-11-16: a
+    build landed in 'Old (delete me)', another in 'FLOW hooks'). A source in the Old bin sends it to To review.
+    Read back: returns the bin name it is in."""
+    dest = folder_of(mp, src)
+    if not dest or dest.GetName() == OLD_BIN:
+        dest = _clips_bin(mp, "To review")
+    mpi = nt.GetMediaPoolItem()
+    if mpi:
+        mp.MoveClips([mpi], dest)      # a move into the bin it is already in is a no-op
+    got = folder_of(mp, nt)
+    if not got or got.GetName() != dest.GetName():
+        log("Couldn't move %s into the '%s' bin; it is in '%s'." % (nt.GetName(), dest.GetName(), got.GetName() if got else "?"))
+    return got.GetName() if got else None
 
 
 def cmd_scratch(args):

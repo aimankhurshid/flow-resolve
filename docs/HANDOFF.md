@@ -26,10 +26,7 @@ Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)`
 5. **S02 Reordered captioned (live, engine run with lock, ~05:10):** "George washington 0m49 - George Washington people
    being - Reordered FLOW v1", key 8abd25a5e62e, 45/45 verified (plan args look "pack", words 1, size small; 45 caps for 31 s:
    check words-per-caption matches the panel's "My pack" prefs). No hook yet.
-6. **BUG (fix first, needs regression test):** `build` puts the new "FLOW vN" timeline in whatever Media Pool folder is current
-   (S01 FLOW v1 landed in `FLOW clips/Old (delete me)`, S02 in `FLOW hooks` after hook_apply left that folder current). Fix:
-   build (and apply/tighten/reorder) must MoveClips the new timeline into a fixed bin (next to its source, e.g.
-   `FLOW clips/To review`, or `FLOW scratch`) and read it back. Both were moved to `To review` by hand (05:15).
+6. **Bin bug FIXED (live):** `place_next_to` puts build/tighten/reorder output in the source's bin (Old bin source → To review), read back. Live: S02 rebuilt as Reordered FLOW v2 with FLOW hooks current → landed in To review; v1 archived to Old. Test tests/build_bin_test.py.
 7. **Aiman checked by eye (05:20): captions + hook on the open FLOW v1 timeline look correct before and after the hook.**
 8. **NEXT:** Aiman watches S01 FLOW v1 (hook) + S02 Reordered FLOW v1; hook for S02 on "People being mad at you pays"; then
    Review (Keep/Skip/Fix). Hook via the panel UI (word strip → Hook ↑) is still untested live this run.
