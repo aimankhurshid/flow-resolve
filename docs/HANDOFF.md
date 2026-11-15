@@ -68,6 +68,7 @@
   | 7 | Placement hint said "Press Rebuild" though Apply does it | Fixed |
   | 8 | Hook picker said "covers 0.8 s of the next captions" (stale since hook_end) | Fixed |
   | 9 | While a hook is being placed the counter briefly says "3 lines changed, press Apply" | Open, minor |
+  | 10 | Build froze again at 03:55 (after Start over). Freezes at 03:32 and 03:55 both started seconds after a preview render (pvsource); the 03:39 build with no render before it went through. Sample: main thread in libFusionPage on a mutex | Hypothesis fix: `settle_after_render` (build waits until the last render is FLOW_SETTLE_S=8 s old) + build parks Resolve on the Media page. Untested live |
   Note: a placement/size change makes Apply rewrite every caption (many Fusion edits = crash risk, rule 5). Watch it.
 - **Next:** live-test steps 2+3 in the panel (Build once → edit → Apply), then "Hey," own space (move leftover caption clear of
   the hook instead of joining it, his choice), then step 4.

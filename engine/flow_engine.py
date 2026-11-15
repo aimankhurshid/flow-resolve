@@ -214,6 +214,35 @@ def tl_key(p, t):
     return hashlib.sha1(json.dumps(sig).encode()).hexdigest()[:12]
 
 
+RENDER_MARK = os.path.join(CACHE, ".last_render")
+SETTLE_S = float(os.environ.get("FLOW_SETTLE_S", "8"))
+
+
+def mark_render():
+    """Note when Resolve last rendered (renders switch to the Deliver page and back)."""
+    try:
+        os.makedirs(CACHE, exist_ok=True)
+        with open(RENDER_MARK, "w") as f:
+            f.write(str(time.time()))
+    except OSError:
+        pass
+
+
+def settle_after_render():
+    """Builds that started seconds after a render froze Resolve (03:32 and 03:55 on 2026-11-16, main thread stuck in
+    libFusionPage on a mutex); the build with no render before it went through. Wait until the last render is
+    SETTLE_S seconds old before touching Fusion titles."""
+    try:
+        age = time.time() - float(open(RENDER_MARK).read().strip() or 0)
+    except (OSError, ValueError):
+        return 0.0
+    wait = max(0.0, SETTLE_S - age)
+    if wait > 0:
+        log("Letting Resolve settle after the preview render (%d s)…" % math.ceil(wait))
+        time.sleep(wait)
+    return wait
+
+
 def _render_once(p, t, out_dir, name, mark=None, w=270, h=480, audio=True, video=True, limit=900):
     """Render with FLOW's settings, then go back to the page the user was on.
     Saving/loading a render preset to restore the Deliver settings was tried (2026-11-12) and dropped:
@@ -231,6 +260,7 @@ def _render_once(p, t, out_dir, name, mark=None, w=270, h=480, audio=True, video
                 R().OpenPage(page)
         except Exception:
             pass
+        mark_render()   # a build waits SETTLE_S after this (settle_after_render)
 
 
 def _start_render(p, job, wait=60):
@@ -840,14 +870,26 @@ def cmd_build(plan):
         log("Building from %s (the timeline this plan was made for), not the one that is open." % src.GetName())
         p.SetCurrentTimeline(src)
     temps = []
+    settle_after_render()
+    try:
+        page = R().GetCurrentPage()
+    except Exception:
+        page = None
     guard = freeze_guard(BUILD_TIMEOUT)
     try:
+        if page:
+            R().OpenPage("media")     # keep Resolve's Fusion/Edit viewers out of it while titles are made (Apply does the same)
         _build(p, src, plan, temps)
     except BaseException:
         drop_temp(p, temps, src)   # a failed build leaves no temp timelines behind and your timeline open
         raise
     finally:
         stop_guard(guard)
+        try:
+            if page and R().GetCurrentPage() != page:
+                R().OpenPage(page)
+        except Exception:
+            pass
 
 
 BUILD_TIMEOUT = float(os.environ.get("FLOW_BUILD_TIMEOUT", "120"))

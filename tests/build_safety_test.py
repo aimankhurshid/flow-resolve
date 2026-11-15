@@ -61,6 +61,9 @@ class Proj:
 
 class Res:
     EXPORT_DRT = 1
+    pages = []
+    def GetCurrentPage(s): return "edit"
+    def OpenPage(s, p): Res.pages.append(p); return True
 
 
 def build(P, key=None):
