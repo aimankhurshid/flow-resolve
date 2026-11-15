@@ -60,7 +60,7 @@
   | # | Bug | State |
   |---|---|---|
   | 1 | Old timeline's word strip + hook tag stayed after switching clips | Fixed (61cc75d) |
-  | 2 | This clip's transcript has no capitals/punctuation ("who this is george george"): raw captions, auto-word can't see sentence ends | Open: check which transcriber made it (wcpp.json vs words.json) |
+  | 2 | This clip's transcript has no capitals/punctuation ("who this is george george") | Fixed: whisper itself wrote it that way (it copies the style it starts in). Every whisper run now gets `--prompt` (WHISPER_PROMPTS[0], no question marks: a question prompt made it write "- " dialogue dashes), retries once with prompt 2 if `punctuated()` says no, and `clean_word` strips dashes. Live: George 0m22 re-analyzed in 27 s, 223 words in sentences. Saved plan of that clip is still lowercase: Start over to re-plan |
   | 3 | "Build failed." without the reason | Fixed: shows the engine's message |
   | 4 | Build froze Resolve again at "Collecting 1 caption styles" (same deadlock signature, sample saved) | Mitigated: `cached_styles` finds saved styles from ANY clip by the name in FieldsBlob (`style_blob_tag`, exact); was never matching before (titles are all "Fusion Title" in a .drt). Default on. 1 clean build so far |
   | 5 | Live preview empty after a build when captions came from the saved plan | Fixed: preview loads after build |

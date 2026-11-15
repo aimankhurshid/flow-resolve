@@ -20,6 +20,25 @@ HOOKS_CAT = TOOLS + "/hooks_catalog.json"
 FFMPEG = os.environ.get("FLOW_FFMPEG", "/opt/homebrew/bin/ffmpeg")
 WHISPER = os.environ.get("FLOW_WHISPER", "/opt/homebrew/bin/whisper-cli")
 WMODEL = TOOLS + "/models/ggml-large-v3-turbo-q5_0.bin"
+# Whisper copies the style of the text it was given: started without punctuation, it writes a whole clip in lowercase
+# with no full stops ("who this is george george", George 0m22, 2026-11-16). A plain spoken example keeps it in sentences.
+# (A prompt with questions in it made it write dialogue dashes "- Who are you…".) Second one is the retry.
+WHISPER_PROMPTS = ["Yeah, I think so. That's what I said.", "Okay. So, here's the thing, right?"]
+
+
+def punctuated(texts):
+    """Does a transcript read like sentences? False for long lowercase runs without full stops or commas."""
+    ws = " ".join(texts).split()
+    if len(ws) < 20:
+        return True
+    marks = sum(1 for w in ws if w[-1:] in ".?!,")
+    caps = sum(1 for w in ws if w[:1].isupper())
+    return marks / len(ws) > 0.03 or caps / len(ws) > 0.08
+
+
+def clean_word(t):
+    """A spoken word as a caption shows it: no dialogue dashes whisper sometimes puts in front ("- Who")."""
+    return str(t).strip().lstrip("-\u2013\u2014").strip()
 UUID_RE = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 CLIP_RE = r'<Element>\s*<Sm2TiVideoClip .*?</Sm2TiVideoClip>\s*</Element>'
 
@@ -330,8 +349,17 @@ def cmd_analyze(args):
         fail("The rendered audio is almost silent. Check that the audio tracks are on and not muted.")
     log("Transcribing (whisper.cpp, GPU)…")
     emit("progress", stage="transcribe", pct=0)
-    subprocess.run([WHISPER, "-m", WMODEL, "-f", wav, "-l", "en", "-bs", "5", "-ojf", "-of", os.path.join(d, "wcpp")],
-                   capture_output=True, check=True)
+    for k, prompt in enumerate(WHISPER_PROMPTS):
+        subprocess.run([WHISPER, "-m", WMODEL, "-f", wav, "-l", "en", "-bs", "5", "--prompt", prompt,
+                        "-ojf", "-of", os.path.join(d, "wcpp")], capture_output=True, check=True)
+        segs = [x.get("text", "") for x in json.load(open(os.path.join(d, "wcpp.json"), encoding="utf-8",
+                                                          errors="replace")).get("transcription", [])]
+        if punctuated(segs):
+            break
+        if k + 1 < len(WHISPER_PROMPTS):
+            log("The transcript came back without punctuation, transcribing once more…")
+        else:
+            log("The transcript still has no punctuation. Captions will be lowercase; check them before posting.")
     log("Aligning words (WhisperX)…")
     emit("progress", stage="align", pct=50)
     envv = dict(os.environ, HF_HOME=ENV + "/cache/hf", TORCH_HOME=ENV + "/cache/torch",
@@ -341,9 +369,9 @@ def cmd_analyze(args):
     words = []
     if r.returncode == 0:
         for x in json.load(open(os.path.join(d, "aligned.json")))["words"]:
-            if x[1] is None:
+            if x[1] is None or not clean_word(x[0]):
                 continue
-            words.append([x[0], t0 + round(x[1] * fps), t0 + round(x[2] * fps)])
+            words.append([clean_word(x[0]), t0 + round(x[1] * fps), t0 + round(x[2] * fps)])
     else:
         log("Alignment failed, falling back to whisper.cpp timing.")
         for s in json.load(open(os.path.join(d, "wcpp.json")))["transcription"]:
@@ -357,6 +385,7 @@ def cmd_analyze(args):
                 else:
                     words[-1][0] += txt.strip()
                     words[-1][2] = t0 + round(b * fps)
+        words = [[clean_word(w[0])] + w[1:] for w in words if clean_word(w[0])]
     cuts = sorted(set(it.GetStart() for it in t.GetItemListInTrack("video", 1) or []))[1:]
     data = {"fps": fps, "start": t0, "end": t.GetEndFrame(), "cuts": cuts, "words": words, "proxy": proxy}
     json.dump(data, open(wf, "w"))
@@ -1997,6 +2026,7 @@ def wcpp_words(js):
             else:
                 words[-1][0] += txt.strip()
                 words[-1][2] = b
+    words = [[clean_word(w[0])] + w[1:] for w in words if clean_word(w[0])]
     return words, [x for x in segs if x[0]]
 
 
@@ -2021,7 +2051,7 @@ def cmd_mtranscribe(args):
     wav = os.path.join(d, "audio.wav")
     subprocess.run([FFMPEG, "-v", "error", "-y", "-i", path, "-vn", "-ar", "16000", "-ac", "1", wav], check=True)
     log("Transcribing the whole video (whisper.cpp). This takes a few minutes…")
-    cmd = [WHISPER, "-m", WMODEL, "-f", wav, "-l", "en", "-bs", "5", "-mc", "64", "-pp",
+    cmd = [WHISPER, "-m", WMODEL, "-f", wav, "-l", "en", "-bs", "5", "-mc", "64", "-pp", "--prompt", WHISPER_PROMPTS[0],
            "-ojf", "-of", os.path.join(d, "wcpp")]
     if os.path.exists(VADMODEL):
         cmd += ["--vad", "-vm", VADMODEL]
