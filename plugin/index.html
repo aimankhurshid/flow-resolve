@@ -396,7 +396,7 @@ async function analyze(force){$('analyze').disabled=true;$('anBar').style.width=
 // the panel can reload (FLOW update, reopen): bring back this clip's saved captions + edits instead of an empty list
 async function loadSavedPlan(){if(!analysis||(plan&&plan.key===analysis.key))return;
   const r=await runJob('plan',{key:analysis.key,reuse:true,only_saved:true,timeline:analysis.timeline});
-  if(r&&r.type==='planned'&&analysis&&r.key===analysis.key&&!(plan&&plan.key===r.key)){plan=r;restorePlace();renderPlan();$('build').disabled=false;
+  if(r&&r.type==='planned'&&analysis&&r.key===analysis.key&&!(plan&&plan.key===r.key)){plan=r;restorePlace();renderPlan(true);$('build').disabled=false;   // keep=true: no auto preview (Load preview asks for it)
     log('Loaded this clip\'s saved captions'+(r.built?' (on '+r.built+')':'')+'. Your edits are kept.')}}
 $('analyze').onclick=()=>analyze(false);$('reanalyze').onclick=()=>analyze(true);
 
