@@ -913,7 +913,7 @@ def cmd_build(plan):
     guard = freeze_guard(BUILD_TIMEOUT)
     try:
         if page:
-            R().OpenPage("media")     # keep Resolve's Fusion/Edit viewers out of it while titles are made (Apply does the same)
+            R().OpenPage(BUILD_PAGE)  # no viewers / bin thumbnails drawing the timeline while its titles load
         _build(p, src, plan, temps)
     except BaseException:
         drop_temp(p, temps, src)   # a failed build leaves no temp timelines behind and your timeline open
@@ -928,6 +928,10 @@ def cmd_build(plan):
 
 
 BUILD_TIMEOUT = float(os.environ.get("FLOW_BUILD_TIMEOUT", "120"))
+IMPORT_BIN = "FLOW import"
+# Fairlight shows no video viewers and no media pool thumbnails by default: nothing for Resolve to draw from the
+# timeline while its titles load (the Media page showed the landing bin at the 04:03 freeze)
+BUILD_PAGE = os.environ.get("FLOW_BUILD_PAGE", "fairlight")
 FROZE_MSG = ("Resolve stopped responding during the build. This is a Resolve bug (it happens now and then). "
              "Force-quit Resolve (Cmd+Option+Esc), open it again, then press Build again. Your original timeline is not changed.")
 
@@ -1145,9 +1149,26 @@ def _build(p, src, plan, temps):
         note(step="import", note_error=str(e))
     log("Importing the new timeline…")
     name = next_name(p, src.GetName())
-    nt = p.GetMediaPool().ImportTimelineFromFile(out, {"importSourceClips": False})
+    # Import into an empty bin of its own: the deadlock samples always have MediaPropCache::QueryProps (the media pool
+    # fetching a clip's props/thumbnail) racing the import's Fusion title loads; at the 04:03 freeze the bin on screen
+    # was the one the new timeline lands in. Moved back to the bin he had afterwards.
+    mp = p.GetMediaPool()
+    was = mp.GetCurrentFolder()
+    root = mp.GetRootFolder()
+    ib = find_folder(root, IMPORT_BIN) or mp.AddSubFolder(root, IMPORT_BIN)
+    if ib:
+        mp.SetCurrentFolder(ib)
+    try:
+        nt = mp.ImportTimelineFromFile(out, {"importSourceClips": False})
+    finally:
+        if was:
+            mp.SetCurrentFolder(was)
     if not nt or same_timeline(nt, src):
         fail("Resolve couldn't import the built timeline. Nothing was changed.")
+    if ib and was:
+        mpi = nt.GetMediaPoolItem()
+        if mpi:
+            mp.MoveClips([mpi], was)
     if not nt.SetName(name):
         log("Couldn't rename the new timeline, it is called %s." % nt.GetName())
         name = nt.GetName()
