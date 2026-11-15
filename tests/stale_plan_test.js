@@ -22,6 +22,8 @@ ok(await p.evaluate(()=>window.__calls.filter(c=>c==='build').length)===1,'one c
 await p.evaluate(()=>{window.__tl={name:'T2',key:'k2'}});
 await p.click('#analyze');await p.waitForTimeout(400);
 ok(await p.$$eval('#tbl tr',r=>r.length)===0,'old plan rows must be cleared');
+ok(await p.$$eval('#wsStrip .w',r=>r.length)===0&&(await p.textContent('#wsHookList')).trim()==='','the word strip and hook tags of the old timeline are cleared too');
+ok((await p.textContent('#plan'))==='Build captioned timeline','main button goes back to Build for the new timeline');
 ok(await p.$eval('#build',e=>e.disabled),'Rebuild must be disabled until a new plan is made');
 const before=await p.evaluate(()=>window.__calls.filter(c=>c==='build').length);
 await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(200);
