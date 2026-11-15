@@ -3717,6 +3717,23 @@ COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "hook_sugges
 
 OFFLINE = {"selftest", "mtranscribe", "moments", "story"}   # never touch Resolve: no call watcher
 
+def hard_exit(code):
+    """Leave without Python's teardown. Resolve's fusionscript keeps a network thread that can still dispatch a packet
+    while the interpreter frees objects, and then segfaults in RemoteApp::FindLocalObject (crash report 2026-11-16
+    04:55, a macOS "Python quit unexpectedly" popup). So: flush, run the atexit cleanup ourselves, then os._exit."""
+    import atexit
+    for f in (sys.stdout, sys.stderr):
+        try:
+            f.flush()
+        except Exception:
+            pass
+    try:
+        atexit._run_exitfuncs()
+    except Exception:
+        pass
+    os._exit(code)
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     arg = {}
@@ -3741,8 +3758,8 @@ if __name__ == "__main__":
         _watch = call_watch(cmd) if cmd not in OFFLINE else None
         _began = time.time()
         COMMANDS[cmd](arg)
-    except SystemExit:
-        raise
+    except SystemExit as e:
+        hard_exit(e.code if isinstance(e.code, int) else (0 if e.code is None else 1))
     except Exception as e:
         import traceback
         tr = traceback.format_exc()
@@ -3756,4 +3773,5 @@ if __name__ == "__main__":
         bug("resolve_gone" if gone else "crash", msg, dir=d, error=str(e)[:300])
         emit("error", msg=msg + (" (Details saved: %s)" % d if d else ""), trace=tr[-1500:], crash_dir=d,
              resolve_gone=gone)
-        sys.exit(1)
+        hard_exit(1)
+    hard_exit(0)
