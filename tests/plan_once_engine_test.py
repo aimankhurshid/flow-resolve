@@ -31,3 +31,11 @@ os.remove(os.path.join(d, "plan.json"))
 assert run(E.cmd_plan, {"key": "k1", "reuse": True, "only_saved": True})["type"] == "no_plan"
 assert not os.path.exists(os.path.join(d, "plan.json"))
 print("panel reopen plan ok")
+# panel opened on the FLOW build itself (another key): it finds the plan whose build is this timeline
+E.save_plan(dict(fresh, built="Clip FLOW v2"))
+os.makedirs(os.path.join(E.CACHE, "k2"))
+json.dump(json.load(open(os.path.join(d, "words.json"))), open(os.path.join(E.CACHE, "k2", "words.json"), "w"))
+got = run(E.cmd_plan, {"key": "k2", "reuse": True, "only_saved": True, "timeline": "Clip FLOW v2"})
+assert got["type"] == "planned" and got["key"] == "k2" and got["captions"][0]["text"] == "MY EDIT" and got["adopted_from"] == "k1", got
+assert run(E.cmd_plan, {"key": "k2", "reuse": True, "only_saved": True, "timeline": "Other FLOW v1"})["key"] == "k2"
+print("plan adopted on the build ok")

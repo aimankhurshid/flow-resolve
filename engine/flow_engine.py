@@ -457,12 +457,32 @@ def caps_style(style):
     return style.startswith("FLOW ") and style != PILL_STYLE
 
 
+def adopt_built_plan(key, name, pf):
+    """The open timeline is a FLOW build: its key (name + V1 cuts) differs from the clip it was built from, but its
+    captions and his edits live in that clip's plan (marked built=<this name>). Copy it under this key so the panel
+    shows his edits and Apply works here. Same V1 media and cuts, so the frames match."""
+    best = None
+    for f in glob.glob(os.path.join(CACHE, "*", "plan.json")):
+        try:
+            d = json.load(open(f))
+        except (ValueError, OSError):
+            continue
+        if d.get("built") == name and (not best or os.path.getmtime(f) > best[0]):
+            best = (os.path.getmtime(f), d)
+    if best:
+        d = dict(best[1], key=key, built=name, adopted_from=best[1].get("key"))
+        save_plan(d)
+        log("Found the captions you made for %s (built from another copy of this clip)." % name)
+
+
 def cmd_plan(params):
     key = params["key"]
     wf = os.path.join(CACHE, key, "words.json")
     if not os.path.exists(wf):
         fail("No transcript for this timeline yet. Press Analyze first.")
     pf = os.path.join(CACHE, key, "plan.json")
+    if params.get("reuse") and not os.path.exists(pf) and params.get("timeline"):
+        adopt_built_plan(key, params["timeline"], pf)
     if params.get("reuse") and os.path.exists(pf):   # plan once per clip: the saved plan holds his edits; Start over re-plans
         try:
             saved = json.load(open(pf))
