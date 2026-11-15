@@ -491,7 +491,8 @@ function setPlace(y,keep){if(!plan)return;plan.y=y==null?null:Math.min(.78,Math.
   if($('lpVid').paused)lpFrame();if(!keep)noteEdit()}
 function setScale(sc){if(!plan)return;plan.scale=sc;$('lpSizeV').textContent=Math.round(sc*100)+'%';$('lpSize').value=Math.round(sc*100);
   prefs.place=prefs.place||{};prefs.place[plan.key]={y:plan.y==null?null:plan.y,scale:sc};savePrefs();lpFrame();noteEdit()}
-function noteEdit(){plan.framed=true;$('chgInfo').textContent='Placement or size changed. Press Rebuild to put it on the timeline.'}
+function noteEdit(){plan.framed=true;const has=(built&&built.key===plan.key)||plan.built;   // Apply moves/resizes in place: no rebuild needed
+  $('chgInfo').textContent='Placement or size changed. Press '+(has?'Apply':'Build captioned timeline')+' to put it on the timeline.'}
 (()=>{const st=$('lpStage');let drag=false;
   const at=e=>{const r=st.getBoundingClientRect();let y=1-(e.clientY-r.top)/r.height;if(Math.abs(y-.5)<.025)y=.5;
     const g=$('lpGuide');g.style.display=y===.5?'block':'none';g.style.top='50%';return y};
@@ -645,7 +646,7 @@ async function wsHookOpen(again){let r=wsRange();if(!r||!plan)return;
   const plain='';   // hooks are the animated NeoEdit styles only
   if(!o||o.type!=='hook_suggest'||!o.options.length){wsHooksShow('<span class="hint">'+esc((o&&o.msg)||'No animated hook fits these words (a style needs at least as many words as it has lines).')+'</span>'+plain);bindHk(W,[]);return}
   const addBtn=added.length?'<button class="hkx" id="hkNoAuto" title="Use only the words you picked">Don\'t add "'+esc(added.join(' '))+'"</button>':'';
-  wsHooksShow('<span class="hint">Pick a hook style. It animates the words as they are said and replaces the captions under it.'+(added.length?' <b class="autoW">+ '+esc(added.join(' '))+'</b> added by FLOW.':'')+'</span>'+addBtn+o.options.map((x,k)=>'<button class="hkc" data-i="'+k+'"><b>#'+x.id+' '+esc(x.family)+'</b><span>'+esc(x.texts.join(' / '))+'</span><i>'+x.secs+' s · fits '+x.fit+'%'+(x.hidden>0.2?' · covers '+x.hidden+' s of the next captions':'')+'</i></button>').join('')+plain);
+  wsHooksShow('<span class="hint">Pick a hook style. It animates the words as they are said and replaces the captions under it.'+(added.length?' <b class="autoW">+ '+esc(added.join(' '))+'</b> added by FLOW.':'')+'</span>'+addBtn+o.options.map((x,k)=>'<button class="hkc" data-i="'+k+'"><b>#'+x.id+' '+esc(x.family)+'</b><span>'+esc(x.texts.join(' / '))+'</span><i>'+x.secs+' s · fits '+x.fit+'%'+'</i></button>').join('')+plain);
   bindHk(W,o.options)}
 function bindHk(W,opts){const na=$('hkNoAuto');if(na)na.onclick=()=>{if(ws.auto){ws.a=ws.auto.orig[0];ws.b=ws.auto.orig[1]}ws.auto=null;ws.noAuto=true;wsPaint();wsHookOpen()};
   document.querySelectorAll('#wsHooks .hkc').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(i<0){wsHooksClose();wsApply('hook')}else wsApplyHook(opts[i],W)})}
@@ -696,7 +697,7 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
 
 async function build(){if(!plan)return;$('build').disabled=true;$('bBar').style.width='10%';log('Building…');
   const r=await runJob('build',plan);$('build').disabled=false;$('bBar').style.width='100%';
-  if(r&&r.type==='built'){built=r;log('Built '+r.timeline+': '+r.verified+'/'+r.captions+' captions verified, '+r.hook_layers+' hook layers'+(r.problems.length?' · problems at '+r.problems.join(','):'')+(r.archived&&r.archived.length?' · '+r.archived.length+' older version(s) moved to Old (delete me)':''));
+  if(r&&r.type==='built'){built=r;if(!pvInfo||pvInfo.key!==plan.key)setTimeout(()=>lpLoad(),0);log('Built '+r.timeline+': '+r.verified+'/'+r.captions+' captions verified, '+r.hook_layers+' hook layers'+(r.problems.length?' · problems at '+r.problems.join(','):'')+(r.archived&&r.archived.length?' · '+r.archived.length+' older version(s) moved to Old (delete me)':''));
     $('preview').disabled=false;$('pvHook').disabled=!plan.hook;origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));plan.captions.forEach(c=>{c.edited=false});chgCount();if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed'+(r&&r.msg?': '+r.msg:'.'))}
 $('build').onclick=build;
 

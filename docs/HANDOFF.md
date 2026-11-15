@@ -52,5 +52,22 @@
   engine's `range` (panel uses it); `hook_applied.range` overrides the panel's; Apply hides by switching off and un-hide
   switches back on (never the captions a hook switched off). Live (script): suggest range ends at "This" (108115); hide
   "George." → off, un-hide → on, no rebuild; hook #10 untouched.
+- **Full panel run 2026-11-16 03:28–03:45 (Claude drove the panel), all 4 steps passed live:** Make timelines (George 0m22
+  S01, 1 clean timeline) → Build captioned timeline (215/215, ~5 s, styles reused, no title insert) → edit + Apply 1 change
+  (Resolve viewer shows THAT'S, no rebuild) → Hook ↑ #1 on "who are you" (3 off, "guys" kept) → ✕ Remove (3 back on, tracks
+  deleted) → Hook ↑ #4 (ends at frame 43 = "guys" start). Resolve stayed up after the style-cache fix.
+  Bug log from that run:
+  | # | Bug | State |
+  |---|---|---|
+  | 1 | Old timeline's word strip + hook tag stayed after switching clips | Fixed (61cc75d) |
+  | 2 | This clip's transcript has no capitals/punctuation ("who this is george george"): raw captions, auto-word can't see sentence ends | Open: check which transcriber made it (wcpp.json vs words.json) |
+  | 3 | "Build failed." without the reason | Fixed: shows the engine's message |
+  | 4 | Build froze Resolve again at "Collecting 1 caption styles" (same deadlock signature, sample saved) | Mitigated: `cached_styles` finds saved styles from ANY clip by the name in FieldsBlob (`style_blob_tag`, exact); was never matching before (titles are all "Fusion Title" in a .drt). Default on. 1 clean build so far |
+  | 5 | Live preview empty after a build when captions came from the saved plan | Fixed: preview loads after build |
+  | 6 | "Rebuild with my edits" big blue next to Apply: easy to hit, freeze-prone | Open (step 4 layout) |
+  | 7 | Placement hint said "Press Rebuild" though Apply does it | Fixed |
+  | 8 | Hook picker said "covers 0.8 s of the next captions" (stale since hook_end) | Fixed |
+  | 9 | While a hook is being placed the counter briefly says "3 lines changed, press Apply" | Open, minor |
+  Note: a placement/size change makes Apply rewrite every caption (many Fusion edits = crash risk, rule 5). Watch it.
 - **Next:** live-test steps 2+3 in the panel (Build once → edit → Apply), then "Hey," own space (move leftover caption clear of
   the hook instead of joining it, his choice), then step 4.

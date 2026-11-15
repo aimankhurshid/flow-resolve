@@ -2859,7 +2859,7 @@ def suggest_hooks(words, fps, cat, limit=4):
             close.append(max(0.0, 1 - abs(math.log(r)) / math.log(3)))
         fit = sum(close) / len(close)
         plen = hook_end(words, fps) - words[0][1]                # the hook ends with the picked words now
-        hidden = max(0, plen - span) / fps                      # seconds of the next captions this hook would cover
+        hidden = 0.0    # it never runs over the next spoken word any more (hook_end stops there), so it hides nothing
         score = fit - 0.18 * hidden
         out.append({"id": h["id"], "family": h.get("family", ""), "layers": len(layers), "texts": ct, "plen": plen,
                     "secs": round(max(plen, span) / fps, 1), "hidden": round(hidden, 1), "fit": int(round(100 * fit)),
