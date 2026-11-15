@@ -33,6 +33,7 @@
   old ones (V2, switched off). Works, but messy: build from a clean copy.
 - **Reopen on the build itself:** `tl_key` includes the timeline name, so `X FLOW v2` has another key than the clip it was
   built from, where the plan lives. `adopt_built_plan`: no plan for this key → copy the plan whose `built` == this timeline name.
-  Live-checked on his cache (ad747c… adopted 209 captions from f67b20…).
+  Live-checked on his cache (ad747c… adopted 209 captions from f67b20…). **Panel Live OK** 2026-11-16 (captions show after
+  reload; auto preview no longer fires on reload).
 - **Next:** live-test steps 2+3 in the panel (Build once → edit → Apply), then "Hey," own space (move leftover caption clear of
   the hook instead of joining it, his choice), then step 4.
