@@ -23,8 +23,11 @@ Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)`
    dressed as?" (frames 108032–108074), preset 15 (top score 0.83). Read back: V3 108030–108074 "who are you guys", V4
    108044–108074 "dressed as?", 6 captions under it disabled (222/228 enabled). Copy "FLOW hook 15 - who are you guys dressed
    as" in `FLOW hooks`. No freeze, bugs.jsonl unchanged. Undo = hook_remove.
-5. **NEXT:** Aiman to watch S01 FLOW v1 in Resolve and judge the hook; then same pipeline for S02 (Reordered/With context),
-   then Review (Keep/Skip/Fix). Hook via the panel UI (word strip → Hook ↑) is still untested live this run.
+5. **S02 Reordered captioned (live, engine run with lock, ~05:10):** "George washington 0m49 - George Washington people
+   being - Reordered FLOW v1", key 8abd25a5e62e, 45/45 verified (plan args look "pack", words 1, size small; 45 caps for 31 s:
+   check words-per-caption matches the panel's "My pack" prefs). No hook yet.
+6. **NEXT:** Aiman watches S01 FLOW v1 (hook) + S02 Reordered FLOW v1; hook for S02 on "People being mad at you pays"; then
+   Review (Keep/Skip/Fix). Hook via the panel UI (word strip → Hook ↑) is still untested live this run.
 
 **Notes for next agent:**
 - Drive the panel (Electron window, bundle com.github.Electron), not terminal engine runs, for live tests; if you run the engine
