@@ -9,6 +9,7 @@ Commands (JSON events are printed one per line on stdout):
   status                 -> environment check
 """
 import sys, os, json, re, glob, zipfile, uuid, subprocess, hashlib, time, shutil, math
+from datetime import datetime, timezone
 
 TOOLS = os.environ.get("FLOW_TOOLS", "/Volumes/AimanTB/Resolve_Work/FlowTools")
 ENV = os.environ.get("FLOW_ENV", "/Volumes/FlowEnv")
@@ -134,7 +135,7 @@ def bug(kind, msg, **kw):
     """One line per problem in FlowTools/bugs.jsonl (full runs leave a record even when nobody reads the panel)."""
     try:
         with open(BUGS, "a") as f:
-            f.write(json.dumps(dict(at=time.strftime("%Y-%m-%d %H:%M:%S"), cmd=CMD, kind=kind, msg=str(msg)[:500], **kw)) + "\n")
+            f.write(json.dumps(dict(at=datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"), cmd=CMD, kind=kind, msg=str(msg)[:500], **kw)) + "\n")
     except OSError:
         pass
 

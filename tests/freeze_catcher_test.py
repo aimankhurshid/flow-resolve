@@ -1,6 +1,6 @@
 """When a call hangs, the catcher saves the steps up to it + the context, prints the froze error naming that folder,
 and stops the engine; a call that finishes in time leaves nothing behind."""
-import json, os, subprocess, sys, tempfile, time
+import json, os, re, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENG = os.path.join(HERE, "..", "engine")
 tools = tempfile.mkdtemp()
@@ -18,6 +18,8 @@ while True: pass
 r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
 ev = json.loads([l for l in r.stdout.splitlines() if '"froze"' in l][-1])
 assert ev["type"] == "error" and ev["froze"] and "Freeze details saved" in ev["msg"], ev
+entry = json.loads(open(os.path.join(tools, "bugs.jsonl")).read().splitlines()[-1])
+assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z", entry["at"]), entry
 d = ev["freeze_dir"]
 assert ev["stuck_at"].endswith("Importing the new timeline…"), ev
 assert "Importing" in open(os.path.join(d, "steps.log")).read()

@@ -16,10 +16,16 @@ import signal
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 
 # frames seen in the Resolve deadlock (thread samples 2026-11-15/16)
 KNOWN = ["SyncProjectSettings", "LoadDocScriptVal", "MediaPropCache::QueryProps", "FuAction::Trigger",
          "ImportTimeline", "InsertFusionTitle", "libFusionPage", "psynch_mutexwait", "GetBlurSupport"]
+
+
+def bug_timestamp():
+    """Match the UTC ISO-8601 millisecond format used by the panel."""
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def summarize(sample_txt):
@@ -93,7 +99,7 @@ def fire(pid, msg, steps, ctx, base, extra=None):
         ev["catch_error"] = str(e)
     try:   # the bug log (FlowTools/bugs.jsonl, next to the freezes folder)
         with open(os.path.join(os.path.dirname(base), "bugs.jsonl"), "a") as f:
-            f.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "cmd": ev.get("cmd"), "kind": "freeze",
+            f.write(json.dumps({"at": bug_timestamp(), "cmd": ev.get("cmd"), "kind": "freeze",
                                 "msg": ev.get("msg", "")[:500], "dir": ev.get("freeze_dir"),
                                 "stuck_call": ev.get("stuck_call"), "stuck_at": ev.get("stuck_at")}) + "\n")
     except OSError:
