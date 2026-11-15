@@ -142,8 +142,8 @@ r = run(E.cmd_hook_suggest, {"words": W4, "fps": 30})
 assert r["type"] == "hook_suggest" and r["options"] and r["options"][0]["texts"], r
 assert run(E.cmd_hook_suggest, {"words": [["w%d" % i, 1000 + i * 5, 1004 + i * 5] for i in range(12)], "fps": 30})["type"] == "error"
 assert run(E.cmd_hook_suggest, {"words": []})["type"] == "error"
-# a style that runs on long after the words were said ranks below one that fits the span
+# every hook now ends with the picked words (hook_end), whatever the preset's own length: same span for all styles
 short = [["go", 1000, 1008], ["now", 1009, 1015]]
 o2 = {o["id"]: o for o in E.suggest_hooks(short, 30, CAT, limit=6)}
-assert o2[1]["hidden"] < o2[15]["hidden"] and o2[1]["score"] > o2[15]["score"], o2
+assert len({o["plen"] for o in o2.values()}) == 1 and o2[1]["plen"] == E.hook_end(short, 30) - 1000, o2
 print("hook suggestions ok")
