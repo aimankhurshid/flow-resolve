@@ -3,8 +3,11 @@
 import os, sys, subprocess, json, time, zipfile, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENG = os.path.join(HERE, "..", "engine")
+TMP_TOOLS = tempfile.mkdtemp()   # never the real FlowTools: a test must not sample the live Resolve or log fake bugs
+os.environ["FLOW_TOOLS"] = TMP_TOOLS
 code = r'''
 import sys, os
+os.environ["FLOW_TOOLS"] = %r
 sys.path.insert(0, %r)
 import flow_engine as E
 print("fast", flush=True)
@@ -12,7 +15,7 @@ g = E.freeze_guard(0.5); E.stop_guard(g)        # a quick build: the guard is st
 import time; time.sleep(1.0); print("still alive", flush=True)
 g = E.freeze_guard(1)
 while True: pass    # busy, like a Resolve call that never returns
-''' % ENG
+''' % (TMP_TOOLS, ENG)
 t0 = time.time()
 r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20)
 lines = r.stdout.strip().splitlines()

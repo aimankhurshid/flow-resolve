@@ -22,7 +22,7 @@ const ok = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exit(1); } }
 
   // 2. engine there, Python missing: used to hang forever and block every later job
   const tools = path.join(tmp, 'tools'); fs.mkdirSync(path.join(tools, 'app'), { recursive: true });
-  fs.writeFileSync(path.join(tools, 'app', 'flow_engine.py'), 'import sys,json\ncmd=sys.argv[1]\nif cmd=="boom": raise SystemExit(3)\nif cmd=="tb": raise ValueError("kaput")\nsys.stdout.write(json.dumps({"type":"log","msg":"caf\\u00e9 \\u2026"})+"\\n"+json.dumps({"type":"done","cmd":cmd}))\n');
+  fs.writeFileSync(path.join(tools, 'app', 'flow_engine.py'), 'import sys,json\ncmd=sys.argv[1]\nif cmd=="boom": raise SystemExit(3)\nif cmd=="tb": raise ValueError("kaput")\nif cmd=="segv":\n import os,signal; os.kill(os.getpid(),signal.SIGTERM)\nsys.stdout.write(json.dumps({"type":"log","msg":"caf\\u00e9 \\u2026"})+"\\n"+json.dumps({"type":"done","cmd":cmd}))\n');
   load({ FLOW_TOOLS: tools, FLOW_PY: '/no/such/python' });
   r = await run('status', {});
   ok(r !== 'HUNG', 'missing Python left the job hanging');
@@ -44,6 +44,12 @@ const ok = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exit(1); } }
   ok(r && r.type === 'error' && /kaput/.test(r.msg), 'traceback text must reach the panel: ' + JSON.stringify(r));
   r = await run('hello', {});
   ok(r && r.type === 'done', 'next job after a failure');
+  // 4b. engine killed by a signal (segfault inside Resolve's library): clear error + a line in bugs.jsonl
+  r = await run('segv', {});
+  ok(r && r.type === 'error' && /crashed \(SIGTERM\)/.test(r.msg) && r.crash === 'SIGTERM', 'segfault must be named: ' + JSON.stringify(r));
+  ok(/engine_signal/.test(fs.readFileSync(path.join(tools, 'bugs.jsonl'), 'utf8')), 'segfault logged in bugs.jsonl');
+  r = await run('hello', {});
+  ok(r && r.type === 'done', 'next job after a crash');
 
   // 5. settings writes can't throw into the panel
   ok(await handlers['flow:writeJSON']({}, 'campaigns/x.json', { a: 1 }) === true, 'writeJSON');

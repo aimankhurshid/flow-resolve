@@ -83,9 +83,18 @@ ipcMain.handle('flow:run', async (_e, cmd, arg) => {
     });
     p.stderr.on('data', (d) => { err += d; if (err.length > 20000) err = err.slice(-8000); });
     p.on('error', (e) => { finish(problem('Could not start the engine: ' + e.message)); });
-    p.on('close', (code) => {
+    p.on('close', (code, sig) => {
       if (done) return;
       if (buf.trim()) take(buf);
+      if (sig && (!last || last.type !== 'error')) {
+        // killed with no answer (a segfault inside Resolve's scripting library): faulthandler left the Python stack
+        const fault = path.join(TOOLS, 'freezes', 'fault_' + p.pid + '.log');
+        let stack = '';
+        try { stack = fs.readFileSync(fault, 'utf8').slice(-600); } catch (e) {}
+        last = problem('The engine crashed (' + sig + ') during ' + cmd + '. Resolve may have crashed too: check it, then try again.' + (stack ? ' (Details saved: ' + fault + ')' : ''));
+        last.crash = sig;
+        try { fs.appendFileSync(path.join(TOOLS, 'bugs.jsonl'), JSON.stringify({ at: new Date().toISOString(), cmd, kind: 'engine_signal', msg: sig, stack }) + '\n'); } catch (e) {}
+      }
       if (code !== 0 && (!last || last.type !== 'error')) last = problem(err.slice(-800) || ('The engine stopped (exit ' + code + ').'));
       if (!last) last = problem('The engine gave no answer.');
       // a long job ends: Resolve has taken focus meanwhile, so bring the panel back and say so

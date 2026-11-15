@@ -82,7 +82,7 @@ def note(**kw):
 
 
 def _clean_steps():
-    for f in (STEPS, CTX, os.path.join(FREEZES, "beat_%d" % os.getpid())):
+    for f in (STEPS, CTX, os.path.join(FREEZES, "beat_%d" % os.getpid()), os.path.join(FREEZES, "fault_%d.log" % os.getpid())):
         try:
             os.remove(f)
         except OSError:
@@ -93,9 +93,72 @@ import atexit
 atexit.register(_clean_steps)
 
 
+BUGS = os.path.join(TOOLS, "bugs.jsonl")
+CMD = sys.argv[1] if __name__ == "__main__" and len(sys.argv) > 1 else None
+
+
+def bug(kind, msg, **kw):
+    """One line per problem in FlowTools/bugs.jsonl (full runs leave a record even when nobody reads the panel)."""
+    try:
+        with open(BUGS, "a") as f:
+            f.write(json.dumps(dict(at=time.strftime("%Y-%m-%d %H:%M:%S"), cmd=CMD, kind=kind, msg=str(msg)[:500], **kw)) + "\n")
+    except OSError:
+        pass
+
+
 def fail(msg):
+    bug("fail", msg)
     emit("error", msg=msg)
     sys.exit(1)
+
+
+def resolve_alive():
+    try:
+        return bool(subprocess.run(["pgrep", "-x", "Resolve"], capture_output=True, text=True, timeout=5).stdout.strip())
+    except Exception:
+        return True       # can't tell: don't claim it died
+
+
+def crash_report(since):
+    """Newest macOS crash report for Resolve written after `since`, if any."""
+    d = os.path.expanduser("~/Library/Logs/DiagnosticReports")
+    try:
+        fs = [os.path.join(d, f) for f in os.listdir(d) if f.startswith("Resolve")]
+    except OSError:
+        return None
+    fs = [f for f in fs if os.path.getmtime(f) >= since]
+    return max(fs, key=os.path.getmtime) if fs else None
+
+
+def dump_crash(trace, arg_file=None):
+    """Save what we know about an engine crash: traceback, the job's arguments, steps, context."""
+    out = os.path.join(FREEZES, "crash_" + time.strftime("%Y%m%d_%H%M%S"))
+    try:
+        os.makedirs(out, exist_ok=True)
+        with open(os.path.join(out, "trace.txt"), "w") as f:
+            f.write(trace)
+        for src, name in ((STEPS, "steps.log"), (CTX, "context.json"), (arg_file, "args.json")):
+            if src and os.path.exists(src):
+                shutil.copy(src, os.path.join(out, name))
+        return out
+    except OSError:
+        return None
+
+
+HEAVY = {"build", "analyze", "pvsource", "preview", "export", "clips_make", "clip_preview", "tighten", "reorder",
+         "episode", "scratch"}
+MIN_FREE = float(os.environ.get("FLOW_MIN_FREE_GB", "1"))
+
+
+def check_disk(cmd):
+    if cmd not in HEAVY:
+        return
+    try:
+        free = shutil.disk_usage(TOOLS).free / 1e9
+    except OSError:
+        return
+    if free < MIN_FREE:
+        fail("The SSD is almost full (%.1f GB free). Free some space, then try again." % free)
 
 
 # ---------------------------------------------------------------- resolve
@@ -3603,11 +3666,30 @@ if __name__ == "__main__":
             fail("Unknown command '%s'. The panel and the engine are different versions: run scripts/install.sh." % cmd)
         if cmd != "status" and not os.path.isdir(TOOLS):
             fail("The FLOW folder isn't there (%s). Is the SSD connected?" % TOOLS)
+        check_disk(cmd)
+        try:   # a segfault inside Resolve's scripting library kills us with no traceback: faulthandler writes one
+            import faulthandler
+            os.makedirs(FREEZES, exist_ok=True)
+            _fault = open(os.path.join(FREEZES, "fault_%d.log" % os.getpid()), "w")
+            faulthandler.enable(file=_fault)
+        except OSError:
+            pass
         _watch = call_watch(cmd) if cmd not in OFFLINE else None
+        _began = time.time()
         COMMANDS[cmd](arg)
     except SystemExit:
         raise
     except Exception as e:
         import traceback
-        emit("error", msg=str(e), trace=traceback.format_exc()[-1500:])
+        tr = traceback.format_exc()
+        d = dump_crash(tr, sys.argv[2] if len(sys.argv) > 2 and os.path.exists(sys.argv[2]) else None)
+        msg = str(e) if type(e) in (RuntimeError, ValueError) and str(e) else "FLOW bug: %s: %s" % (type(e).__name__, e)
+        gone = cmd not in OFFLINE and not resolve_alive()
+        if gone:    # Resolve died under us: the Python error is only a symptom
+            rep = crash_report(locals().get("_began", time.time()) - 60)
+            msg = ("Resolve quit or crashed during %s. Open Resolve again, then try again. Your original timeline is "
+                   "not changed." % cmd.replace("_", " ")) + (" (Resolve's crash report: %s)" % rep if rep else "")
+        bug("resolve_gone" if gone else "crash", msg, dir=d, error=str(e)[:300])
+        emit("error", msg=msg + (" (Details saved: %s)" % d if d else ""), trace=tr[-1500:], crash_dir=d,
+             resolve_gone=gone)
         sys.exit(1)

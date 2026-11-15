@@ -91,6 +91,13 @@ def fire(pid, msg, steps, ctx, base, extra=None):
         ev["freeze_dir"], ev["stuck_at"] = out, info.get("stuck_at")
     except Exception as e:     # catching must never keep the error from reaching the panel
         ev["catch_error"] = str(e)
+    try:   # the bug log (FlowTools/bugs.jsonl, next to the freezes folder)
+        with open(os.path.join(os.path.dirname(base), "bugs.jsonl"), "a") as f:
+            f.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "cmd": ev.get("cmd"), "kind": "freeze",
+                                "msg": ev.get("msg", "")[:500], "dir": ev.get("freeze_dir"),
+                                "stuck_call": ev.get("stuck_call"), "stuck_at": ev.get("stuck_at")}) + "\n")
+    except OSError:
+        pass
     print(json.dumps(ev), flush=True)
     try:
         os.kill(pid, signal.SIGKILL)
