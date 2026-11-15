@@ -26,3 +26,8 @@ assert "type" not in json.load(open(os.path.join(d, "plan.json")))
 over = run(E.cmd_plan, {"key": "k1", "look": "viral"})   # Start over
 assert over["captions"][0]["text"] != "MY EDIT" and not over.get("saved")
 print("plan once engine ok")
+# panel reopening asks only for a saved plan: none -> no_plan (never a fresh plan behind his back)
+os.remove(os.path.join(d, "plan.json"))
+assert run(E.cmd_plan, {"key": "k1", "reuse": True, "only_saved": True})["type"] == "no_plan"
+assert not os.path.exists(os.path.join(d, "plan.json"))
+print("panel reopen plan ok")

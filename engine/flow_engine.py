@@ -472,6 +472,9 @@ def cmd_plan(params):
             saved["saved"] = True
             emit("planned", **saved)
             return
+    if params.get("only_saved"):        # panel (re)opening: show the saved plan if there is one, never make a new one
+        emit("no_plan", key=key)
+        return
     data = json.load(open(wf))
     W = data["words"]
     fixes = params.get("fixes", {})  # {"old": "new"} text fixes

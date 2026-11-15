@@ -392,7 +392,12 @@ async function analyze(force){$('analyze').disabled=true;$('anBar').style.width=
   if(r&&r.type==='analyzed'){analysis=r;curTl=r.timeline;curKey=r.key;story=null;
     // a caption plan belongs to one timeline: drop it when another timeline is loaded, so Build can't put it on the wrong one
     if(plan&&plan.key!==r.key){plan=null;built=null;$('tbl').innerHTML='';$('planInfo').textContent='';$('hookSummary').textContent='';$('build').disabled=true;$('preview').disabled=true;$('pvHook').disabled=true;pvInfo=null;$('lpVid').removeAttribute('src');$('lpCap').textContent='';$('lpPill').innerHTML='';$('lpEmpty').style.display='';$('lpEmpty').textContent='Press Build captioned timeline to see the clip here.'}
-    punchLoad();$('storyCard').style.display='none';$('anInfo').textContent=r.timeline+' · '+r.words.length+' words'+(r.cached?' (saved)':'');log('Transcript ready.')}else log('Analyze failed.')}
+    punchLoad();$('storyCard').style.display='none';$('anInfo').textContent=r.timeline+' · '+r.words.length+' words'+(r.cached?' (saved)':'');log('Transcript ready.');loadSavedPlan()}else log('Analyze failed.')}
+// the panel can reload (FLOW update, reopen): bring back this clip's saved captions + edits instead of an empty list
+async function loadSavedPlan(){if(!analysis||(plan&&plan.key===analysis.key))return;
+  const r=await runJob('plan',{key:analysis.key,reuse:true,only_saved:true});
+  if(r&&r.type==='planned'&&analysis&&r.key===analysis.key&&!(plan&&plan.key===r.key)){plan=r;restorePlace();renderPlan();$('build').disabled=false;
+    log('Loaded this clip\'s saved captions'+(r.built?' (on '+r.built+')':'')+'. Your edits are kept.')}}
 $('analyze').onclick=()=>analyze(false);$('reanalyze').onclick=()=>analyze(true);
 
 async function makePlan(fresh){if(!await ensureAnalysis(true))return;

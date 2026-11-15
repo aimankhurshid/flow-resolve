@@ -27,5 +27,9 @@
 - **Panel Apply: Live OK** (he applied edits, no freeze). His bug: Hook ↑ #4 on "Thank you, sir." removed 10 captions and
   marked "would you ever consider starting a podcast" yellow: the hook ran for the preset's own length (~4 s). Fixed: `hook_end`
   = last word end + 0.6 s (min last word start + 1 s), same in panel, build and suggest. Mock/offline only.
+- **Panel reload lost his view** (install → auto-reload wipes panel memory + its Undo). Plan was safe on disk. Fix: on Analyze
+  (also at startup) the panel asks `plan` with `only_saved` → shows the clip's saved captions; engine answers `no_plan` if none.
+- Seen on `APPLYTEST2 George FLOW v2`: a Build from a FLOW build whose clean timeline is gone stacks new captions (V6) over the
+  old ones (V2, switched off). Works, but messy: build from a clean copy.
 - **Next:** live-test steps 2+3 in the panel (Build once → edit → Apply), then "Hey," own space (move leftover caption clear of
   the hook instead of joining it, his choice), then step 4.

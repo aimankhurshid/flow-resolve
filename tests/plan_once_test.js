@@ -7,6 +7,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__plans=[];
  window.flow={run:async(c,a)=>{window.__calls.push(c);
    if(c==='status')return{type:'status',resolve:true,project:'P',timeline:'T1',key:'k1',cached:true,env:true};
    if(c==='analyze')return{type:'analyzed',key:'k1',timeline:'T1',cached:true,fps:25,start:90000,end:91000,cuts:[],words:[['hi',90000,90010]],proxy:null};
+   if(c==='plan'&&a&&a.only_saved)return{type:'no_plan',key:a.key};
    if(c==='plan'){window.__plans.push(a);const saved=!!a.reuse;return{type:'planned',key:a.key,fps:25,start:90000,look:a.look,pill:null,hook:null,size:'medium',saved,captions:caps(saved?'MY EDIT':'FRESH')}}
    if(c==='pvsource')return{type:'pvsource',key:'k1',path:'/x/pv.mp4',cached:true,fps:25,start:90000,end:91000};
    if(c==='textscan')return{type:'textscan',key:'k1',text:[],y:.45,moved:false,busy:false};

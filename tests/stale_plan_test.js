@@ -8,6 +8,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__tl={name:'T1',key:'k1'};wi
    if(window.__throw&&c==='analyze')throw new Error('ipc broke');
    if(c==='status')return{type:'status',resolve:true,project:'P',timeline:window.__tl.name,key:window.__tl.key,cached:true,env:true};
    if(c==='analyze')return{type:'analyzed',key:window.__tl.key,timeline:window.__tl.name,cached:true,fps:25,start:90000,end:91000,cuts:[],words:[['hi',90000,90010]],proxy:null};
+   if(c==='plan'&&a.only_saved)return{type:'no_plan',key:a.key};
    if(c==='plan')return{type:'planned',key:a.key,fps:25,start:90000,captions:[{text:'hi',start:90000,end:90020,role:'Normal',style:'S',words:[]}],hook:null,size:'medium'};
    if(c==='build')return{type:'built',timeline:'T1 FLOW v1',captions:1,verified:1,hook_layers:0,problems:[]};
    return{type:'error',msg:'x'}},
