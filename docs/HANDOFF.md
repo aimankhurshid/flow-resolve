@@ -30,7 +30,8 @@ Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)`
    (S01 FLOW v1 landed in `FLOW clips/Old (delete me)`, S02 in `FLOW hooks` after hook_apply left that folder current). Fix:
    build (and apply/tighten/reorder) must MoveClips the new timeline into a fixed bin (next to its source, e.g.
    `FLOW clips/To review`, or `FLOW scratch`) and read it back. Both were moved to `To review` by hand (05:15).
-7. **NEXT:** Aiman watches S01 FLOW v1 (hook) + S02 Reordered FLOW v1; hook for S02 on "People being mad at you pays"; then
+7. **Aiman checked by eye (05:20): captions + hook on the open FLOW v1 timeline look correct before and after the hook.**
+8. **NEXT:** Aiman watches S01 FLOW v1 (hook) + S02 Reordered FLOW v1; hook for S02 on "People being mad at you pays"; then
    Review (Keep/Skip/Fix). Hook via the panel UI (word strip → Hook ↑) is still untested live this run.
 
 **Notes for next agent:**
