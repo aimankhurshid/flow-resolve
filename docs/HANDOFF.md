@@ -2,7 +2,9 @@
 
 ## Resume here — 2026-11-16 (late, Claude Code → Codex)
 
-**In progress (Codex):** S02 Reordered FLOW v2 hook #6 applied via panel to “People being mad at you, pays,” after correcting the saved caption from “Pace,” to “pays,” and Apply. Live readback: 3 hook clips V3–V5; 2 overlapping captions disabled on V2; next caption enabled; plan saved hook #6. Next: dead-PID artifact cleanup (move to archive, preserve fault logs) and UTC bug log timestamps, regression tests, then Review. Do not apply the hook again.
+**Current checkpoint (Codex, 2026-11-16):** S02 Reordered FLOW v2 hook #6 applied through panel to “People being mad at you, pays,” after correcting “Pace,” in one caption and applying. Panel reported 3 lines and 2 captions switched off; locked Resolve readback confirmed V3–V5 hook clips, both V2 captions disabled, following caption enabled, and saved hook #6 in plan. User has not yet reviewed the result by eye. Review list has 4 unreviewed rows; asked Aiman how to mark S01 Spoken and S02 Reordered. Do not infer Keep/Skip/Fix.
+- **Maintenance completed:** `ee26070` archives old dead-PID beat/fault files in `freezes/dead_processes/`, keeps recent/live files, and preserves evidence. Offline checks passed; 28 files observed in archive after install. `ef7afa5` unifies new engine and freeze-catcher bug timestamps with panel UTC ISO milliseconds. Regression and full offline checks passed; both changes installed and pushed. Existing bug log entries were not rewritten.
+- **Next:** await Aiman's review decisions, apply them through the panel, and verify the resulting bins/review state. Ask for decisions on the other two S02 variants if desired. Hook rendering/playback needs Aiman's visual review.
 
 **Goal now:** fresh end-to-end run on ONE video (George washington.mp4): find clips → make timelines → captions → hooks.
 Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)` (he deleted some himself).
@@ -36,9 +38,9 @@ Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)`
 **Notes for next agent:**
 - Drive the panel (Electron window, bundle com.github.Electron), not terminal engine runs, for live tests; if you run the engine
   from a terminal the lock now protects Resolve, but ad-hoc scripts must call `E.resolve_lock("tidy")` and exit with `os._exit`.
-- Leftover `freezes/beat_<pid>`/`fault_<pid>.log` from killed engines aren't cleaned (small TODO: clear dead pids on start).
+- Dead-PID beat/fault files are archived on startup since ee26070 (see current checkpoint).
 - bugs.jsonl lines 1 (04:21 fake freeze from an old test) can be ignored; Aiman may move freezes 040551–042101 to Bin.
-- bugs.jsonl: main.js writes `at` in UTC ISO, engine writes local time: unify (small TODO).
+- New bugs.jsonl timestamps use UTC ISO milliseconds since ef7afa5; older entries retain their original format.
 - Backlog after hooks: "Hey" own space, captions redesign step 4 (bug #6), bug #9, Apply rewrites every caption.
 
 ## Older notes — 2026-11-16
