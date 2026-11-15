@@ -18,6 +18,8 @@ class Item:
     def GetName(self): return self.name
     def GetStart(self): return self.a
     def GetEnd(self): return self.b
+    def GetClipEnabled(self): return getattr(self, 'on', True)
+    def SetClipEnabled(self, v): self.on = v; return True
     def GetMarkers(self): return self.m
     def AddMarker(self, *a): self.m[0] = {"customData": a[-1]}; return True
     def GetFusionCompByIndex(self, i): return Comp()

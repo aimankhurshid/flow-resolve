@@ -10,7 +10,11 @@ await p.addInitScript(()=>{window.__calls=[];
    if(c==='plan'){return{type:'planned',key:a.key,fps:25,start:90000,look:a.look,pill:null,hook:null,size:'medium',
      captions:[{text:'HEY MIKE HOW ARE YOU',start:90000,end:90060,role:'Normal',style:'FLOW Viral White',words:[['HEY',90002,90010],['MIKE',90012,90022],['HOW',90024,90032],['ARE',90034,90042],['YOU',90044,90058]]},
                {text:'100K DOLLARS',start:90070,end:90100,role:'Number',style:'FLOW Viral Red',words:[['100K',90072,90084],['DOLLARS',90086,90098]]}]}}
-   if(c==='hook_apply'){window.__ha=a;return{type:'hook_applied',timeline:a.timeline,preset:a.preset,removed:2,lines:[{},{},{}],range:[90002,90055]}}
+   if(c==='hook_apply'){window.__ha=a;return{type:'hook_applied',timeline:a.timeline,preset:a.preset,removed:2,lines:[{},{},{}],range:[90002,90055],
+     hooks:[{id:'FLOW hook 13 - HEY MIKE HOW',timeline:a.timeline,preset:13,words:a.words,range:[90002,90034],lines:[],off:[90000],texts:[],caps:[]}]}}
+   if(c==='hook_remove'){window.__hr=a;return{type:'hook_removed',timeline:a.timeline,id:a.id,clips:3,restored:1,hooks:[],
+     captions:[{text:'HEY MIKE HOW ARE YOU',start:90000,end:90060,role:'Normal',style:'FLOW Viral White',words:[['HEY',90002,90010],['MIKE',90012,90022],['HOW',90024,90032],['ARE',90034,90042],['YOU',90044,90058]]},
+               {text:'100K DOLLARS',start:90070,end:90100,role:'Number',style:'FLOW Viral Red',words:[['100K',90072,90084],['DOLLARS',90086,90098]]}]}}
    if(c==='hook_suggest')return{type:'hook_suggest',n:a.words.length,options:[{id:13,family:'Inverted',layers:3,texts:['HEY','MIKE','HOW'],plen:53,secs:1.8,hidden:0.7,fit:90,score:.8},{id:15,family:'Inverted',layers:2,texts:['HEY MIKE','HOW'],plen:71,secs:2.4,hidden:1.6,fit:70,score:.5}]};
    if(c==='pvsource')return{type:'pvsource',key:'k1',path:'/x/pv.mp4',cached:true,fps:25,start:90000,end:91000};
    if(c==='textscan')return{type:'textscan',key:'k1',text:[],y:null,moved:false,busy:false};
@@ -83,7 +87,8 @@ ok((await p.textContent('#wsHooks .hkc[data-i="0"]')).includes('#13')&&(await p.
 await p.click('#wsHooks .hkc[data-i="0"]');await p.waitForTimeout(200);
 const ha=await p.evaluate(()=>window.__ha);
 ok(ha&&ha.timeline==='T1 FLOW v1'&&ha.preset===13&&ha.words.length===3,'picking a hook puts it straight onto the built timeline: '+JSON.stringify(ha));
-ok((await p.textContent('#wsHint')).includes('Cmd+Z'),'the hint says it is placed and how to undo');
+ok((await p.textContent('#wsHint')).includes('Remove'),'the hint says it is placed and how to undo');
+ok((await p.textContent('#wsHookList')).includes('Hook #13'),'placed hooks are listed with a Remove button');
 ok((await p.textContent('#hookSummary')).includes('Hook #13'),'the plan shows the picked hook');
 ok((await W()).join(' ')==='HEY MIKE HOW ARE YOU 100K DOLLARS','hook words remain visible in speech order: '+await W());
 ok(await p.$$eval('#wsStrip .w.hk',s=>s.map(x=>x.textContent).join(' '))==='HEY MIKE HOW','only the picked words get the hook marker (ARE YOU stays a caption): '+await p.$$eval('#wsStrip .w.hk',s=>s.map(x=>x.textContent).join(' ')));
@@ -92,7 +97,9 @@ await p.click('#build');await p.waitForTimeout(300);
 let hk=await p.evaluate(()=>window.__built.hook);
 ok(hk&&hk.preset===13&&hk.mode==='adapt'&&hk.timing==='speech'&&hk.range[0]===90002&&hk.range[1]===90034,'build gets the hook on those words, ending when the next word ARE starts: '+JSON.stringify(hk));
 ok(hk.words.map(x=>x[0]).join(' ')==='HEY MIKE HOW','the hook carries the selected words with their frames');
-await p.click('#wsUndo');await p.waitForTimeout(100);
-ok((await W()).join(' ')==='HEY MIKE HOW ARE YOU 100K DOLLARS'&&!(await p.evaluate(()=>plan.hook)),'undo takes the hook back with the words');
+await p.click('#wsHookList button');await p.waitForTimeout(200);
+ok(await p.evaluate(()=>window.__hr&&window.__hr.id==='FLOW hook 13 - HEY MIKE HOW'),'✕ Remove asks the engine to take that hook off the timeline');
+ok((await W()).join(' ')==='HEY MIKE HOW ARE YOU 100K DOLLARS'&&!(await p.evaluate(()=>plan.hook))&&await p.$$eval('#wsStrip .w.hk',s=>s.length)===0,'Remove takes the hook back, captions return');
+ok((await p.textContent('#wsHookList')).trim()==='','no hook listed after Remove');
 ok(!errs.length,errs.join('|'));
 console.log('word editor ok');await b.close()})();

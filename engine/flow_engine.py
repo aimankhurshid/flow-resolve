@@ -1119,17 +1119,19 @@ def caption_items(t, old):
     marked, track = {}, None
     for n in range(2, t.GetTrackCount("video") + 1):
         for it in t.GetItemListInTrack("video", n) or []:
+            if not it.GetClipEnabled():
+                continue    # switched off under a hook: Remove hook brings it back, Apply leaves it alone
             if any(m.get("customData") == "flow:caption" for m in (it.GetMarkers() or {}).values()):
                 marked[it.GetStart()] = it
     if marked:
         return marked
     by = {c["start"]: c for c in (old or {}).get("captions", [])}
     for n in range(2, t.GetTrackCount("video") + 1):
-        items = t.GetItemListInTrack("video", n) or []
+        items = [it for it in t.GetItemListInTrack("video", n) or [] if it.GetClipEnabled()]
         if items and all(it.GetStart() in by and it.GetEnd() == by[it.GetStart()]["end"] for it in items):
             track = n
             break
-    return {it.GetStart(): it for it in t.GetItemListInTrack("video", track) or []} if track else {}
+    return {it.GetStart(): it for it in t.GetItemListInTrack("video", track) or [] if it.GetClipEnabled()} if track else {}
 
 
 def apply_changes(t, new, old):
@@ -2972,7 +2974,7 @@ def hook_captions(p, t, a, b, key=None):
             break
     if legacy:
         for n in range(2, t.GetTrackCount("video") + 1):
-            items = t.GetItemListInTrack("video", n) or []
+            items = [it for it in t.GetItemListInTrack("video", n) or [] if it.GetClipEnabled()]
             if len(items) != len(legacy):
                 continue
             if all(it.GetStart() in legacy
@@ -2990,7 +2992,7 @@ def hook_captions(p, t, a, b, key=None):
 
     found, edits = [], []
     for n in range(2, t.GetTrackCount("video") + 1):
-        items = sorted(t.GetItemListInTrack("video", n) or [], key=lambda i: i.GetStart())
+        items = sorted([it for it in t.GetItemListInTrack("video", n) or [] if it.GetClipEnabled()], key=lambda i: i.GetStart())
         for i, it in enumerate(items):
             if it.GetStart() >= b or it.GetEnd() <= a:
                 continue
@@ -3001,6 +3003,8 @@ def hook_captions(p, t, a, b, key=None):
                 if marked or c:
                     found.append(it)
             elif c and c.get("words"):
+                if not any(w[1] < b and w[2] > a for w in c["words"]):
+                    continue    # it only touches the hook by its lead-in frames: none of its words are under the hook
                 # A caption can't be shortened through the API, so one that runs into the hook would show on top of it.
                 # It goes; its words outside the hook move onto the touching caption before/after (else they're dropped).
                 found.append(it)
@@ -3024,8 +3028,8 @@ def hook_captions(p, t, a, b, key=None):
 
 def cmd_hook_apply(args):
     """Put an animated hook straight onto the open (captioned) timeline: each line at the moment its words are said,
-    on its own top track, with the selected words written in, and the captions under it removed. Nothing is rebuilt.
-    Undo with Cmd+Z in Resolve."""
+    on its own top track, with the selected words written in, and the captions under it switched off. Nothing is rebuilt.
+    Undo with hook_remove (Resolve's Cmd+Z doesn't undo script edits)."""
     p = project()
     t = p.GetCurrentTimeline()
     if args.get("timeline") and (not t or t.GetName() != args["timeline"]):
@@ -3073,12 +3077,17 @@ def cmd_hook_apply(args):
             x.SetInput("Size", round(sz, 4))
         gone, edits = hook_captions(p, t, a, hend, args.get("key"))
         gone_at = [it.GetStart() for it in gone]
-        for tool, text, _ in edits:                # SetInput returns None even when it works: read the text back
+        old_texts = []
+        for tool, text, st0 in edits:              # SetInput returns None even when it works: read the text back
+            old_texts.append({"start": st0, "old": tool.GetInput("StyledText") or "", "new": text})
             tool.SetInput("StyledText", text)
             if (tool.GetInput("StyledText") or "") != text:
                 fail("Resolve couldn't preserve the caption words outside the hook.")
-        if gone and not t.DeleteClips(gone):
-            fail("Resolve couldn't remove the captions under the hook. Nothing was placed.")
+        # switched off, not deleted: Resolve's Cmd+Z doesn't undo script edits, so FLOW's Remove hook turns them back on
+        for it in gone:
+            it.SetClipEnabled(False)
+        if any(it.GetClipEnabled() for it in gone):
+            fail("Resolve couldn't switch off the captions under the hook. Nothing was placed.")
         ratio = (fps_of(lib) or 30.0) / (fps_of(t) or 30.0)   # the library runs at its own frame rate
         top = t.GetTrackCount("video")
         for _ in layers:
@@ -3096,17 +3105,81 @@ def cmd_hook_apply(args):
     finally:
         stop_guard(guard)
     texts_at = {str(st0): text for _, text, st0 in edits}
+    rec = {"id": name, "timeline": t.GetName(), "preset": meta["id"], "words": [[str(w[0]), int(w[1]), int(w[2])] for w in words],
+           "range": [a, hend], "lines": [{"track": x["track"], "start": x["start"]} for x in placed], "off": gone_at,
+           "texts": old_texts, "caps": []}
+    hooks = []
     pf = os.path.join(CACHE, args.get("key") or "", "plan.json")
     if args.get("key") and os.path.exists(pf):   # the saved plan follows the timeline, so a later Apply matches it
         try:
             sp = json.load(open(pf))
+            rec["caps"] = [c for c in sp.get("captions", []) if c["start"] in gone_at]
             sp["captions"] = [dict(c, text=texts_at.get(str(c["start"]), c["text"])) for c in sp.get("captions", [])
                               if c["start"] not in gone_at]
+            sp["hooks"] = [h for h in sp.get("hooks", []) if h.get("id") != name] + [rec]
+            hooks = sp["hooks"]
             save_plan(sp)
         except (ValueError, KeyError):
             pass
     emit("hook_applied", timeline=t.GetName(), preset=meta["id"], copy=name, removed=len(gone), lines=placed, range=[a, hend],
-         removed_at=gone_at, texts=texts_at)
+         removed_at=gone_at, texts=texts_at, hooks=hooks or [rec])
+
+
+def cmd_hook_remove(args):
+    """Take a hook FLOW placed back off: its clips go, the captions it switched off come back on, words it moved go back,
+    and the saved plan gets those captions again. Works after a panel reload (the record lives in the saved plan)."""
+    p = project()
+    key = args.get("key") or ""
+    pf = os.path.join(CACHE, key, "plan.json")
+    sp = json.load(open(pf)) if os.path.exists(pf) else {}
+    hooks = sp.get("hooks", [])
+    rec = next((h for h in hooks if h.get("id") == args.get("id")), None) if args.get("id") else (hooks[-1] if hooks else None)
+    name = args.get("timeline") or (rec or {}).get("timeline")
+    t = timeline_by_name(p, name) if name else p.GetCurrentTimeline()
+    if not t:
+        fail("Can't find the timeline %s." % name)
+    p.SetCurrentTimeline(t)
+    guard = freeze_guard(BUILD_TIMEOUT)
+    try:
+        hook_items, back, empty = [], [], set()
+        for n in range(1, t.GetTrackCount("video") + 1):
+            for it in t.GetItemListInTrack("video", n) or []:
+                nm = it.GetName() or ""
+                if rec and any(l["track"] == n and l["start"] == it.GetStart() for l in rec["lines"]) and nm.startswith("FLOW hook"):
+                    hook_items.append(it)
+                    empty.add(n)
+                elif not rec and nm.startswith("FLOW hook"):     # an older hook with no record: take its clips off
+                    hook_items.append(it)
+                    empty.add(n)
+                elif rec and it.GetStart() in rec["off"] and not it.GetClipEnabled():
+                    back.append(it)
+        if not hook_items and not back:
+            fail("There's no FLOW hook on %s to remove." % t.GetName())
+        if hook_items and not t.DeleteClips(hook_items):
+            fail("Resolve couldn't remove the hook clips.")
+        for it in back:
+            it.SetClipEnabled(True)
+        if rec:
+            for tx in rec.get("texts", []):
+                for n in range(2, t.GetTrackCount("video") + 1):
+                    for it in t.GetItemListInTrack("video", n) or []:
+                        x = text_tool(it) if it.GetStart() == tx["start"] else None
+                        if x and (x.GetInput("StyledText") or "") == tx["new"]:
+                            x.SetInput("StyledText", tx["old"])
+        for n in sorted(empty, reverse=True):     # the tracks the hook added, if nothing else is on them now
+            if not (t.GetItemListInTrack("video", n) or []):
+                t.DeleteTrack("video", n)
+    finally:
+        stop_guard(guard)
+    if sp and rec:
+        old = {str(x["start"]): x["old"] for x in rec.get("texts", [])}
+        caps = [dict(c, text=old.get(str(c["start"]), c["text"]).replace("\n", " ")) for c in sp.get("captions", [])]
+        sp["captions"] = sorted(caps + rec.get("caps", []), key=lambda c: c["start"])
+        sp["hooks"] = [h for h in hooks if h is not rec]
+        save_plan(sp)
+    save()
+    emit("hook_removed", timeline=t.GetName(), id=(rec or {}).get("id"), clips=len(hook_items), restored=len(back),
+         captions=sp.get("captions"), hooks=sp.get("hooks", []), lost=0 if rec else None)
 
 
 # ---------------------------------------------------------------- smart pass in one click (Claude Code on this Mac)
@@ -3231,7 +3304,7 @@ def cmd_tl_video(args):
          smart=os.path.exists(os.path.join(EPI, key, "smart.json")))
 
 
-COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"

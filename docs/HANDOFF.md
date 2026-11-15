@@ -39,5 +39,13 @@
   word's start** (`hook_end(words, fps, next_start)`, panel same math). Before, "who this is," swallowed "bro? God bless.".
 - **Auto word (his idea):** Hook ↑ adds the next word if it finishes the sentence (or a neighbour when only 1 word is picked,
   <0.5 s gap), coloured teal with "+", toast + "added by FLOW" in the picker, "Don't add" button. Mock-tested only.
+- **FLOW's own hook undo (his bug: Cmd+Z did nothing, hook words invisible after reload).** Resolve's Cmd+Z doesn't undo
+  script edits. `hook_apply` now **switches off** (SetClipEnabled False) the captions under a hook instead of deleting them and
+  saves a record in plan.json `hooks` (clips, switched-off starts, moved-word texts, removed caption dicts). `hook_remove`
+  deletes the hook clips + its empty tracks, switches captions back on, restores texts + plan. Panel: yellow hook words and a
+  "Hook #N: words ✕ Remove" tag come from plan.hooks (survive reloads). Apply/hook_captions skip switched-off clips.
+  Captions touching the hook only by lead-in frames are left alone. **Live (script) OK** on APPLYTEST2 v2: place #10 on
+  "who this is?" → 3 off, ends at "This"; remove → 2 clips gone, 4 back on (before lead-in fix), tracks cleaned.
+  Old hooks (deleted captions, no record) are only removable as clips; their captions are gone.
 - **Next:** live-test steps 2+3 in the panel (Build once → edit → Apply), then "Hey," own space (move leftover caption clear of
   the hook instead of joining it, his choice), then step 4.

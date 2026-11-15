@@ -15,6 +15,8 @@ class Item:
     def GetName(self): return self.name
     def GetStart(self): return self.start
     def GetEnd(self): return self.end
+    def GetClipEnabled(self): return getattr(self, 'on', True)
+    def SetClipEnabled(self, v): self.on = v; return True
     def GetMarkers(self): return {}
     def GetInput(self, key): return self.text
 
@@ -63,3 +65,20 @@ print("hook ends with its words ok")
 assert fe.hook_end(w, 30, next_start=1025) == 1025
 assert fe.hook_end(w, 30, next_start=1018) == 1020, "never ends before the picked words do"
 print("hook stops at the next word ok")
+
+# a caption that only touches the hook by its 2 lead-in frames (its word starts after the hook) is left alone
+class T2:
+    def GetTrackCount(self, kind): return 2
+    def GetItemListInTrack(self, kind, track): return [inside, lead] if track == 2 else []
+inside = Item("Glow Pop Up", 100, 113, "is?")
+lead = Item("Glow Pop Up", 113, 120, "This")
+with tempfile.TemporaryDirectory() as root:
+    os.mkdir(os.path.join(root, "k"))
+    json.dump({"captions": [{"start": 100, "end": 113, "style": "Glow Pop Up", "text": "is?", "words": [["is?", 100, 113]]},
+                            {"start": 113, "end": 120, "style": "Glow Pop Up", "text": "This", "words": [["This", 115, 118]]}]},
+              open(os.path.join(root, "k", "plan.json"), "w"))
+    with patch.object(fe, "CACHE", root), patch.object(fe, "flow_base", return_value=None), \
+         patch.object(fe, "text_tool", side_effect=lambda it: it):
+        gone, edits = fe.hook_captions(None, T2(), 100, 115, "k")
+        assert gone == [inside] and edits == [], (gone, edits)
+print("lead-in caption left alone ok")
