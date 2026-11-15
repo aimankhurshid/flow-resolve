@@ -2,6 +2,8 @@
 
 ## Resume here — 2026-11-16 (late, Claude Code → Codex)
 
+**In progress (Codex):** S02 Reordered FLOW v2 hook #6 applied via panel to “People being mad at you, pays,” after correcting the saved caption from “Pace,” to “pays,” and Apply. Live readback: 3 hook clips V3–V5; 2 overlapping captions disabled on V2; next caption enabled; plan saved hook #6. Next: dead-PID artifact cleanup (move to archive, preserve fault logs) and UTC bug log timestamps, regression tests, then Review. Do not apply the hook again.
+
 **Goal now:** fresh end-to-end run on ONE video (George washington.mp4): find clips → make timelines → captions → hooks.
 Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)` (he deleted some himself).
 

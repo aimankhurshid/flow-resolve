@@ -81,6 +81,39 @@ def note(**kw):
         pass
 
 
+def archive_dead_artifacts(now=None):
+    """Move old dead-process heartbeat and fault files aside without losing crash evidence."""
+    import errno
+    import uuid
+    now = time.time() if now is None else now
+    try:
+        entries = list(os.scandir(FREEZES))
+    except OSError:
+        return
+    for entry in entries:
+        match = re.fullmatch(r"(?:beat_(\d+)|fault_(\d+)\.log)", entry.name)
+        if not match:
+            continue
+        try:
+            if not entry.is_file(follow_symlinks=False) or now - entry.stat(follow_symlinks=False).st_mtime < 60:
+                continue
+            pid = int(match.group(1) or match.group(2))
+            if pid <= 0:
+                continue
+            try:
+                os.kill(pid, 0)
+            except OSError as error:
+                if error.errno != errno.ESRCH:
+                    continue
+            else:
+                continue
+            archive = os.path.join(FREEZES, "dead_processes")
+            os.makedirs(archive, exist_ok=True)
+            os.rename(entry.path, os.path.join(archive, entry.name + "." + uuid.uuid4().hex))
+        except OSError:
+            continue
+
+
 def _clean_steps():
     for f in (STEPS, CTX, os.path.join(FREEZES, "beat_%d" % os.getpid()), os.path.join(FREEZES, "fault_%d.log" % os.getpid())):
         try:
@@ -3777,6 +3810,7 @@ if __name__ == "__main__":
         if cmd != "status" and not os.path.isdir(TOOLS):
             fail("The FLOW folder isn't there (%s). Is the SSD connected?" % TOOLS)
         check_disk(cmd)
+        archive_dead_artifacts()
         if cmd not in OFFLINE:
             resolve_lock(cmd)
         try:   # a segfault inside Resolve's scripting library kills us with no traceback: faulthandler writes one
