@@ -19,10 +19,12 @@ Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)`
 2. Step 2 done: Make timelines → 4 in `FLOW clips/To review` (S01 Spoken; S02 Spoken / With context / Reordered), 1080x1920.
 3. Step 3 done: S01 → "George washington 0m22 - Mike Majlak meets George - Spoken FLOW v1", 228/228 captions (look "My pack",
    1 word each), key 94f4d2622427, original untouched.
-4. **Step 4 NEXT: hooks on S01 FLOW v1.** Asked Aiman which words; no answer yet. Options: "Who are you guys dressed as?"
-   (1.1–1.9 s, recommended), "Thank you for being the first president" (9.3–10.5 s), "People being mad at you pays" (46.5 s).
-   Panel flow: Captions tab → word strip → select words → Hook ↑ → pick style (hook_suggest → hook_apply). Hook library
-   timelines (`FLOW hook #N`) were moved to Old bin: check hook_apply still finds/creates its bin and presets.
+4. **Step 4 done (live, ~05:05, via engine hook_suggest/hook_apply with the lock, not the panel UI):** words "who are you guys
+   dressed as?" (frames 108032–108074), preset 15 (top score 0.83). Read back: V3 108030–108074 "who are you guys", V4
+   108044–108074 "dressed as?", 6 captions under it disabled (222/228 enabled). Copy "FLOW hook 15 - who are you guys dressed
+   as" in `FLOW hooks`. No freeze, bugs.jsonl unchanged. Undo = hook_remove.
+5. **NEXT:** Aiman to watch S01 FLOW v1 in Resolve and judge the hook; then same pipeline for S02 (Reordered/With context),
+   then Review (Keep/Skip/Fix). Hook via the panel UI (word strip → Hook ↑) is still untested live this run.
 
 **Notes for next agent:**
 - Drive the panel (Electron window, bundle com.github.Electron), not terminal engine runs, for live tests; if you run the engine
