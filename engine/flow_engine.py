@@ -961,7 +961,7 @@ def _build(p, src, plan, temps):
         else:
             chunks = split_for_layers(hook.get("words", []), [l[4] or "" for l in layers])
             texts = [" ".join(w[0] for w in ch) for ch in chunks]
-        hend = max(b, a + plen)
+        hend = hook_end(hook["words"], fps) if hook.get("words") and hook.get("mode") != "neo" else max(b, a + plen)
         for k, l in enumerate(layers):
             if not texts[k].strip():
                 continue
@@ -2803,7 +2803,7 @@ def suggest_hooks(words, fps, cat, limit=4):
             r = max(1, len(t.strip())) / float(max(1, len(o.strip())))
             close.append(max(0.0, 1 - abs(math.log(r)) / math.log(3)))
         fit = sum(close) / len(close)
-        plen = h["end"] - h["start"]
+        plen = hook_end(words, fps) - words[0][1]                # the hook ends with the picked words now
         hidden = max(0, plen - span) / fps                      # seconds of the next captions this hook would cover
         score = fit - 0.18 * hidden
         out.append({"id": h["id"], "family": h.get("family", ""), "layers": len(layers), "texts": ct, "plen": plen,
@@ -2908,6 +2908,16 @@ def hook_library(p, meta):
     return t
 
 
+HOOK_HOLD_S, HOOK_LAST_S = 0.6, 1.0
+
+
+def hook_end(words, fps):
+    """A hook stays up only around the words picked for it: until 0.6 s after the last word, and at least 1 s after the
+    last word starts (so its line can animate in). Not the preset's own length: that hid the next sentence's captions."""
+    fps = fps or 30.0
+    return max(int(words[-1][2]) + int(round(HOOK_HOLD_S * fps)), int(words[-1][1]) + int(round(HOOK_LAST_S * fps)))
+
+
 def hook_captions(p, t, a, b, key=None):
     """Identify owned captions, retaining words outside the hook selection. Old builds have no flow:caption markers: their
     captions are matched against the saved plan, found through the clean timeline or, if that one is gone, the clip key."""
@@ -2999,7 +3009,7 @@ def cmd_hook_apply(args):
     chunks = split_for_layers(words, [l[4] or "" for l in layers])
     texts = [" ".join(w[0] for w in ch) for ch in chunks]
     a, b = int(words[0][1]), int(words[-1][2])
-    hend = max(b, a + (meta["end"] - meta["start"]))
+    hend = hook_end(words, fps_of(t))
     guard = freeze_guard(BUILD_TIMEOUT)
     try:
         lib = hook_library(p, meta)

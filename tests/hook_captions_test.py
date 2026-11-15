@@ -54,3 +54,8 @@ with tempfile.TemporaryDirectory() as root:
         gone, edits = fe.hook_captions(None, Timeline(), 15, 50, "key")
         assert gone == [partial, full] and edits == [(prev, "to meet you. Hey,", 0)]
 print("hook caption ownership and partial words ok")
+
+# the hook ends with the picked words (+0.6 s), not the preset's own length: "Thank you, sir." must not hide the next line
+w = [["Thank", 1000, 1005], ["you,", 1006, 1012], ["sir.", 1012, 1020]]
+assert fe.hook_end(w, 30) == max(1020 + 18, 1012 + 30), fe.hook_end(w, 30)
+print("hook ends with its words ok")

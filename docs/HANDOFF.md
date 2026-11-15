@@ -24,5 +24,8 @@
   01:56 right after a hook test (logs: `logs/LogArchive/ResolveDebug_C2.txt`). Hardening: touch only changed captions,
   `comp.Lock()/Unlock()` per edit, park Resolve on the Media page during edits. One clean run so far: watch it.
 - Tonight's Resolve problems in its log: mutex hangs (00:52, 01:04, 01:07, 02:21 force-quit) and blur crashes (01:56, 02:22).
+- **Panel Apply: Live OK** (he applied edits, no freeze). His bug: Hook ↑ #4 on "Thank you, sir." removed 10 captions and
+  marked "would you ever consider starting a podcast" yellow: the hook ran for the preset's own length (~4 s). Fixed: `hook_end`
+  = last word end + 0.6 s (min last word start + 1 s), same in panel, build and suggest. Mock/offline only.
 - **Next:** live-test steps 2+3 in the panel (Build once → edit → Apply), then "Hey," own space (move leftover caption clear of
   the hook instead of joining it, his choice), then step 4.
