@@ -1139,6 +1139,12 @@ def apply_changes(t, new, old):
     items = caption_items(t, old)
     if not items:
         fail("Can't find FLOW's captions on %s. Press Rebuild with my edits once." % t.GetName())
+    off = {}    # captions he hid earlier (switched off, never deleted): un-hiding switches them back on
+    for n in range(2, t.GetTrackCount("video") + 1):
+        for it in t.GetItemListInTrack("video", n) or []:
+            if not it.GetClipEnabled() and any(m.get("customData") == "flow:caption" for m in (it.GetMarkers() or {}).values()):
+                off.setdefault(it.GetStart(), it)
+    hook_off = {s0 for h in (new.get("hooks") or (old or {}).get("hooks") or []) for s0 in h.get("off", [])}
     olds = {c["start"]: c for c in (old or {}).get("captions", [])}
     base = dict((old or {}).get("base_size") or {})
     for st0, it in items.items():   # older builds didn't save the style sizes: work them back out from an uncapped line
@@ -1155,6 +1161,11 @@ def apply_changes(t, new, old):
     done, rebuild, writes = 0, [], []
     for c in caps:
         it = items.get(c["start"])
+        if not it and c["start"] in off and c["start"] not in hook_off and off[c["start"]].GetEnd() == c["end"]:
+            it = off[c["start"]]
+            it.SetClipEnabled(True)
+            items[c["start"]] = it
+            done += 1
         x = text_tool(it) if it else None
         if not x or it.GetEnd() != c["end"]:
             rebuild.append({"start": c["start"], "why": "timing"})
@@ -1179,8 +1190,12 @@ def apply_changes(t, new, old):
                 comp.Unlock()
         done += 1
     gone = [it for st0, it in items.items() if st0 not in want]
-    if gone and not t.DeleteClips(gone):
-        fail("Resolve couldn't remove the hidden captions.")
+    for it in gone:     # hidden = switched off (marked first, so it's found again to un-hide), never deleted
+        if not any(m.get("customData") == "flow:caption" for m in (it.GetMarkers() or {}).values()):
+            it.AddMarker(0, "Blue", "FLOW caption", "", 1, "flow:caption")
+        it.SetClipEnabled(False)
+    if any(it.GetClipEnabled() for it in gone):
+        fail("Resolve couldn't switch off the hidden captions.")
     return done, rebuild, len(gone)
 
 
@@ -2855,7 +2870,10 @@ def cmd_hook_suggest(args):
     if not os.path.exists(HOOKS_CAT):
         fail("The hook library file is missing (%s). Run scripts/install.sh." % HOOKS_CAT)
     cat = json.load(open(HOOKS_CAT))
-    emit("hook_suggest", options=suggest_hooks(words, args.get("fps"), cat), n=len(words))
+    # the engine owns the hook's time span (hook_apply uses the same function): the panel shows it, never recomputes it
+    nxt = next_word_start(args["key"], words[-1][1]) if args.get("key") else None
+    emit("hook_suggest", options=suggest_hooks(words, args.get("fps"), cat), n=len(words),
+         range=[words[0][1], hook_end(words, args.get("fps"), nxt)])
 
 
 # ---------------------------------------------------------------- hooks placed straight onto a timeline

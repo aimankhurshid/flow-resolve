@@ -10,6 +10,22 @@ Read `docs/HANDOFF.md` first (current goal, plan, what is and isn't tested), the
 5. Resolve scripting quirks: `SetCurrentRenderFormatAndCodec("mp4","H264")` (codec id, not "H.264"); first render of a fresh timeline can return audio-only (engine retries via `has_video`); keep long jobs under the `running` guard in `main.js`.
 6. Keep one change per commit with a message saying what was verified (offline / live).
 
+## Design rules (learned the hard way, 2026-11-16 — every new feature must follow them)
+1. **Engine decides, panel shows.** Anything about the timeline (which captions a hook covers, how long a hook lasts,
+   what Apply can do in place) is computed once in `engine/flow_engine.py`. The panel uses the engine's answer
+   (`hook_suggest.range`, `hook_applied.removed_at/texts/hooks`, `applied.rebuild`) and never re-derives it.
+   Two copies of one rule drifted apart three times (hook length, lead-in frames, captions to drop).
+2. **Never delete, switch off.** Resolve's Cmd+Z does not undo script edits. FLOW edits are reversible by FLOW:
+   captions under a hook and hidden captions are `SetClipEnabled(False)` (marked `flow:caption`), every hook has a
+   record in plan.json `hooks`, and `hook_remove` undoes it. Clips FLOW placed itself may be deleted on undo.
+3. **Disk is the truth.** The panel's memory dies on every reload (installs reload it). Plan, edits, hooks and built
+   timeline live in `cache/<key>/plan.json`; the panel re-reads them (`plan` with `only_saved`). Keys include the timeline
+   name: a build finds its plan through `built` (`adopt_built_plan`).
+4. **Read back what you wrote.** Resolve setters return None even when they work: verify by reading the value.
+5. **Touch as little as possible in Resolve.** Every Fusion edit can trip Resolve's render threads (segfault seen):
+   skip unchanged items, `comp.Lock()/Unlock()`, park on the Media page while editing. No rebuild/import unless asked.
+6. **Every bug gets a regression test** in `tests/` that fails without the fix, then check.sh.
+
 ## Commands
 - Offline: `bash scripts/check.sh` (py_compile, node --check, UI mock test if Playwright is installed)
 - Deploy (Mac only): `bash scripts/install.sh`

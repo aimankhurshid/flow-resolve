@@ -640,7 +640,7 @@ async function wsHookOpen(again){let r=wsRange();if(!r||!plan)return;
   if(added.length)toast('Added "'+added.join(' ')+'" so the hook says the whole line.');
   const W=[];for(let i=r[0];i<=r[1];i++){const t=ws.tok[i];if(t){const w=t.word||wsWords(plan.captions[t.ci])[t.wi];W.push([w[0],t.s,t.e])}}
   ws.hk=r.join(',');wsHooksShow('<span class="hint">Finding hook styles that fit those '+W.length+' word'+(W.length===1?'':'s')+'…</span>');
-  const o=await runJob('hook_suggest',{words:W,fps:plan.fps});
+  const o=await runJob('hook_suggest',{words:W,fps:plan.fps,key:plan.key});ws.hkRange=o&&o.range||null;
   if(ws.hk!==(wsRange()||[]).join(','))return;                       // the selection changed meanwhile
   const plain='';   // hooks are the animated NeoEdit styles only
   if(!o||o.type!=='hook_suggest'||!o.options.length){wsHooksShow('<span class="hint">'+esc((o&&o.msg)||'No animated hook fits these words (a style needs at least as many words as it has lines).')+'</span>'+plain);bindHk(W,[]);return}
@@ -660,7 +660,7 @@ async function wsRemoveHook(h){if(!plan||!h)return;$('wsHint').textContent='Remo
 async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
   if(ws.tok.slice(r[0],r[1]+1).some(t=>t.ci<0)){$('wsHint').textContent='Undo the current hook before replacing its words.';return}
   const a=W[0][1],b=Math.max(...W.map(w=>w[2])),fr=plan.fps||30,nx=ws.tok.slice(r[1]+1).find(t=>t.s>W[W.length-1][1]),
-    hend=Math.max(b,Math.min(Math.max(b+Math.round(0.6*fr),W[W.length-1][1]+Math.round(fr)),nx?Math.max(nx.s,b):Infinity));   // = engine hook_end: ends with his words, never over the next word   // same as engine hook_end: ends with his words
+    hend=(ws.hkRange&&ws.hkRange[0]===a)?ws.hkRange[1]:Math.max(b,Math.min(Math.max(b+Math.round(0.6*fr),W[W.length-1][1]+Math.round(fr)),nx?Math.max(nx.s,b):Infinity));   // the engine's span (hook_suggest, same function as hook_apply); local math only if none came
   const o=wsOp(plan.captions,ws.tok,r,'hide',null,plan.fps,ws.nid);
   if(o.err){$('wsHint').textContent=o.err;return}
   const pre=plan.captions.map(c=>Object.assign({},c));
@@ -676,7 +676,7 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
   const tgt=built&&built.timeline?built.timeline:null;
   $('wsHint').textContent='Putting hook #'+opt.id+' onto '+(tgt||'the open timeline')+'…';
   const r2=await runJob('hook_apply',Object.assign({preset:opt.id,key:plan.key,words:W.map(w=>[w[0],w[1],w[2]])},tgt?{timeline:tgt}:{}));
-  if(r2&&r2.type==='hook_applied'){plan.hook.placed=true;if(r2.hooks)plan.hooks=r2.hooks;ws.hist.pop();if(!r2.removed_at)wsBuild();   // undo = ✕ Remove (it changes Resolve too)
+  if(r2&&r2.type==='hook_applied'){plan.hook.placed=true;if(r2.hooks)plan.hooks=r2.hooks;if(r2.range)plan.hook.range=r2.range;ws.hist.pop();if(!r2.removed_at)wsBuild();   // undo = ✕ Remove (it changes Resolve too)
     if(r2.removed_at){const gone=new Set(r2.removed_at),tx=r2.texts||{},fix=c=>tx[c.start]!=null?Object.assign({},c,{text:tx[c.start]}):c;
       plan.captions=pre.filter(c=>!gone.has(c.start)).map(fix);   // the engine's result is the truth (it may keep words the panel dropped)
       origCaps=origCaps.filter(o=>pre.some(c=>c.id===o.id&&!gone.has(c.start))).map(o=>{const c=pre.find(k=>k.id===o.id);return tx[c.start]!=null?Object.assign({},o,{text:tx[c.start]}):o});

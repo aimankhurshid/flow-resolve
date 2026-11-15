@@ -10,12 +10,12 @@ await p.addInitScript(()=>{window.__calls=[];
    if(c==='plan'){return{type:'planned',key:a.key,fps:25,start:90000,look:a.look,pill:null,hook:null,size:'medium',
      captions:[{text:'HEY MIKE HOW ARE YOU',start:90000,end:90060,role:'Normal',style:'FLOW Viral White',words:[['HEY',90002,90010],['MIKE',90012,90022],['HOW',90024,90032],['ARE',90034,90042],['YOU',90044,90058]]},
                {text:'100K DOLLARS',start:90070,end:90100,role:'Number',style:'FLOW Viral Red',words:[['100K',90072,90084],['DOLLARS',90086,90098]]}]}}
-   if(c==='hook_apply'){window.__ha=a;return{type:'hook_applied',timeline:a.timeline,preset:a.preset,removed:2,lines:[{},{},{}],range:[90002,90055],
+   if(c==='hook_apply'){window.__ha=a;return{type:'hook_applied',timeline:a.timeline,preset:a.preset,removed:2,lines:[{},{},{}],range:[90002,90034],
      hooks:[{id:'FLOW hook 13 - HEY MIKE HOW',timeline:a.timeline,preset:13,words:a.words,range:[90002,90034],lines:[],off:[90000],texts:[],caps:[]}]}}
    if(c==='hook_remove'){window.__hr=a;return{type:'hook_removed',timeline:a.timeline,id:a.id,clips:3,restored:1,hooks:[],
      captions:[{text:'HEY MIKE HOW ARE YOU',start:90000,end:90060,role:'Normal',style:'FLOW Viral White',words:[['HEY',90002,90010],['MIKE',90012,90022],['HOW',90024,90032],['ARE',90034,90042],['YOU',90044,90058]]},
                {text:'100K DOLLARS',start:90070,end:90100,role:'Number',style:'FLOW Viral Red',words:[['100K',90072,90084],['DOLLARS',90086,90098]]}]}}
-   if(c==='hook_suggest')return{type:'hook_suggest',n:a.words.length,options:[{id:13,family:'Inverted',layers:3,texts:['HEY','MIKE','HOW'],plen:53,secs:1.8,hidden:0.7,fit:90,score:.8},{id:15,family:'Inverted',layers:2,texts:['HEY MIKE','HOW'],plen:71,secs:2.4,hidden:1.6,fit:70,score:.5}]};
+   if(c==='hook_suggest')return{type:'hook_suggest',n:a.words.length,range:[a.words[0][1],90034],options:[{id:13,family:'Inverted',layers:3,texts:['HEY','MIKE','HOW'],plen:53,secs:1.8,hidden:0.7,fit:90,score:.8},{id:15,family:'Inverted',layers:2,texts:['HEY MIKE','HOW'],plen:71,secs:2.4,hidden:1.6,fit:70,score:.5}]};
    if(c==='pvsource')return{type:'pvsource',key:'k1',path:'/x/pv.mp4',cached:true,fps:25,start:90000,end:91000};
    if(c==='textscan')return{type:'textscan',key:'k1',text:[],y:null,moved:false,busy:false};
    if(c==='build'){window.__built=a;return{type:'built',timeline:'T1 FLOW v1',captions:a.captions.length,verified:a.captions.length,hook_layers:0,problems:[]}}

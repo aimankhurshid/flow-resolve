@@ -47,5 +47,10 @@
   Captions touching the hook only by lead-in frames are left alone. **Live (script) OK** on APPLYTEST2 v2: place #10 on
   "who this is?" → 3 off, ends at "This"; remove → 2 clips gone, 4 back on (before lead-in fix), tracks cleaned.
   Old hooks (deleted captions, no record) are only removable as clips; their captions are gone.
+- **Robustness pass (his ask: "learn from the errors").** 6 design rules now in AGENTS.md (engine decides/panel shows, never
+  delete/switch off, disk is the truth, read back, touch little, regression test per bug). Applied: `hook_suggest` returns the
+  engine's `range` (panel uses it); `hook_applied.range` overrides the panel's; Apply hides by switching off and un-hide
+  switches back on (never the captions a hook switched off). Live (script): suggest range ends at "This" (108115); hide
+  "George." → off, un-hide → on, no rebuild; hook #10 untouched.
 - **Next:** live-test steps 2+3 in the panel (Build once → edit → Apply), then "Hey," own space (move leftover caption clear of
   the hook instead of joining it, his choice), then step 4.

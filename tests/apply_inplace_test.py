@@ -57,7 +57,11 @@ done, rebuild, removed = E.apply_changes(t, new, old)
 assert items[0].tool.v["StyledText"].replace("\n", " ") == "HEY YOU", items[0].tool.v
 assert (items[1].tool.v["Green1"], items[1].tool.v["Blue1"]) == (0.84, 0.0), items[1].tool.v
 assert {r["why"] for r in rebuild} == {"timing"} and len(rebuild) == 2, rebuild
-assert done == 2 and items[2] in t.deleted, (done, t.deleted)
+assert done == 2 and items[2].GetClipEnabled() is False and not t.deleted, (done, t.deleted)   # hidden = switched off
+# un-hide: "GONE" comes back in the plan -> the switched-off clip is switched on again (nothing to rebuild)
+back = dict(new, captions=new["captions"] + [{"start": 20, "end": 30, "style": W, "text": "GONE"}])
+d5, r5, _ = E.apply_changes(t, back, dict(old, captions=[c for c in old["captions"] if c["start"] != 20]))
+assert items[2].GetClipEnabled() is True and not any(x["start"] == 20 for x in r5), r5
 assert Comp.locks == 0, "every comp unlocked again"
 # an unchanged caption isn't touched at all
 t4 = TL([Item(W, 0, 10, "HEY")])
