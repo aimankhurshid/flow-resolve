@@ -35,5 +35,9 @@
   built from, where the plan lives. `adopt_built_plan`: no plan for this key → copy the plan whose `built` == this timeline name.
   Live-checked on his cache (ad747c… adopted 209 captions from f67b20…). **Panel Live OK** 2026-11-16 (captions show after
   reload; auto preview no longer fires on reload).
+- **Hook length (his bug x2):** hook ends at last word + 0.6 s (min +1 s after its start) but **never past the next spoken
+  word's start** (`hook_end(words, fps, next_start)`, panel same math). Before, "who this is," swallowed "bro? God bless.".
+- **Auto word (his idea):** Hook ↑ adds the next word if it finishes the sentence (or a neighbour when only 1 word is picked,
+  <0.5 s gap), coloured teal with "+", toast + "added by FLOW" in the picker, "Don't add" button. Mock-tested only.
 - **Next:** live-test steps 2+3 in the panel (Build once → edit → Apply), then "Hey," own space (move leftover caption clear of
   the hook instead of joining it, his choice), then step 4.
