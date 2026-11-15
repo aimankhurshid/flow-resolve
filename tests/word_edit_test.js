@@ -89,7 +89,7 @@ ok(await p.$$eval('#wsStrip .w.hk',s=>s.map(x=>x.textContent).join(' '))==='HEY 
 ok(await p.$eval('#wsHooks',e=>getComputedStyle(e).display==='none'),'the picker closes');
 await p.click('#build');await p.waitForTimeout(300);
 let hk=await p.evaluate(()=>window.__built.hook);
-ok(hk&&hk.preset===13&&hk.mode==='adapt'&&hk.timing==='speech'&&hk.range[0]===90002&&hk.range[1]===90055,'build gets the hook on those words, long enough for the style: '+JSON.stringify(hk));
+ok(hk&&hk.preset===13&&hk.mode==='adapt'&&hk.timing==='speech'&&hk.range[0]===90002&&hk.range[1]===90049,'build gets the hook on those words, ending with them (not the style length): '+JSON.stringify(hk));
 ok(hk.words.map(x=>x[0]).join(' ')==='HEY MIKE HOW','the hook carries the selected words with their frames');
 await p.click('#wsUndo');await p.waitForTimeout(100);
 ok((await W()).join(' ')==='HEY MIKE HOW ARE YOU 100K DOLLARS'&&!(await p.evaluate(()=>plan.hook)),'undo takes the hook back with the words');
