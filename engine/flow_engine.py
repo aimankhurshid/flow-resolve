@@ -161,6 +161,46 @@ def check_disk(cmd):
         fail("The SSD is almost full (%.1f GB free). Free some space, then try again." % free)
 
 
+# One engine talks to Resolve at a time, across processes (panel, terminal, a second panel, a leftover engine).
+# Two engines calling Resolve at once deadlocked it on 2026-11-16 (a panel tl_video poll hit MediaPropCache during a
+# build's timeline import). flock is dropped by the OS when the holder dies, even on SIGKILL: no stale lock.
+POLLS = {"status", "tl_video"}      # background polls: skip when busy instead of waiting
+LOCK_WAIT = float(os.environ.get("FLOW_LOCK_WAIT", "20"))
+_lock_fd = None
+
+
+def resolve_lock(cmd, wait=None):
+    """Take the Resolve lock. Polls emit {"type":"busy"} and exit 0 when another job holds it; jobs wait up to
+    LOCK_WAIT seconds, then fail naming the job that holds it."""
+    global _lock_fd
+    import fcntl
+    path = os.path.join(TOOLS, "resolve.lock")
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    except OSError:
+        return          # no FlowTools folder (status on a missing SSD): nothing to share it with
+    end = time.time() + (0 if cmd in POLLS else (LOCK_WAIT if wait is None else wait))
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            if time.time() >= end:
+                try:
+                    holder = os.pread(fd, 200, 0).decode(errors="replace").strip() or "another job"
+                except OSError:
+                    holder = "another job"
+                os.close(fd)
+                if cmd in POLLS:
+                    emit("busy", cmd=cmd, holder=holder)
+                    sys.exit(0)
+                fail("Another FLOW job is using Resolve right now (%s). Wait for it to finish, then try again." % holder)
+            time.sleep(0.25)
+    os.ftruncate(fd, 0)
+    os.pwrite(fd, ("%s pid %d" % (cmd, os.getpid())).encode(), 0)
+    _lock_fd = fd       # held until this process exits
+
+
 # ---------------------------------------------------------------- resolve
 _R = None
 
@@ -3667,6 +3707,8 @@ if __name__ == "__main__":
         if cmd != "status" and not os.path.isdir(TOOLS):
             fail("The FLOW folder isn't there (%s). Is the SSD connected?" % TOOLS)
         check_disk(cmd)
+        if cmd not in OFFLINE:
+            resolve_lock(cmd)
         try:   # a segfault inside Resolve's scripting library kills us with no traceback: faulthandler writes one
             import faulthandler
             os.makedirs(FREEZES, exist_ok=True)

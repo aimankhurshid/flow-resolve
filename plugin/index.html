@@ -382,7 +382,8 @@ flow.onEvent(ev=>{if(ev.type==='log')log(ev.msg);else if(ev.type==='error')log('
   else if(ev.type==='progress'){const b=$('exGo').disabled?$('exBar'):((ev.stage==='render'||ev.stage==='transcribe'||ev.stage==='align')&&!plan?$('anBar'):$('bBar'));b.style.width=(ev.pct||0)+'%'}});
 
 let curTl=null,curKey=null,curCached=false,curProj='';
-async function status(){const s=await runJob('status',{});if(!s||s.error)return s;if(s.type==='error'){$('st').textContent='Engine not reachable';return s}
+async function status(){const s=await runJob('status',{});if(!s||s.error)return s;if(s.type==='busy')return s;   // another FLOW job holds Resolve: keep what's shown
+  if(s.type==='error'){$('st').textContent='Engine not reachable';return s}
   curProj=s.project||'';curTl=s.timeline||null;curKey=s.key||null;curCached=!!s.cached;
   $('st').textContent=(s.resolve?s.project+' › '+s.timeline:'Resolve not reachable')+(s.env?'':' · FlowEnv not mounted');return s}
 // the panel always works on the timeline Resolve has open. If that is not what was analyzed, analyze it first
@@ -1039,7 +1040,7 @@ const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%
 const fbn=f=>String(f).split('/').pop();
 function fdProg(ev){if(ev.stage==='signals'||(ev.stage==='transcribe'&&fd.busy==='an')){const n=fd.nFiles||1,i=fd.iFile||0;$('fdBar').style.width=Math.min(100,100*(i+(ev.pct||0)/100)/n)+'%';return true}
   if(ev.stage==='timelines'){$('fdMkBar').style.width=(ev.pct||0)+'%';return true}return false}
-async function fdNow(){const r=await runJob('tl_video',{});const T=$('fdNowT');if(!r||r.type!=='tl_video'){T.textContent='Could not read the open timeline.';return null}
+async function fdNow(){const r=await runJob('tl_video',{});if(r&&r.type==='busy')return null;const T=$('fdNowT');if(!r||r.type!=='tl_video'){T.textContent='Could not read the open timeline.';return null}
   if(r.timeline!==curTl)await status();  // keep the header + curTl/curKey in step with the timeline Resolve has open
   if(!r.file){T.textContent=(r.timeline?('"'+r.timeline+'" has no video on V1. '):'No timeline is open. ')+'Put the video on a timeline first.';$('fdFind').disabled=true;if(fd.ep&&!fd.files.length)fdClear();fd.now=r;return r}
   $('fdFind').disabled=false;fd.now=r;T.textContent=fbn(r.file)+(r.analysed?(' · analysed'+(r.smart?' · Claude\'s picks ready':' · no Claude picks yet')):' · not analysed yet');
