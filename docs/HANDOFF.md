@@ -179,3 +179,18 @@ Found from Aiman's log: after a reload the panel's `built` is empty, so `wsApply
 ## Hook + captions share one height DONE (2026-11-17), mock-tested only, NOT live
 Aiman: dragging in the preview swapped hook and captions. Fixed: `place_y` / panel `placeY` no longer flip the hook to the other half at y .55; hook sits at the caption y. Engine `move_hook_tools(tools, y)` shifts every hook line's `Center` by one delta so the block of lines is centred at y (spacing kept, skip if already there, comp Lock/Unlock, read back; y None = template's own place). Used in: build (`hook_items`, lines saved as `plan.hook_lines`), `_hook_apply` (moves the library COPY's lines before placing; y from args, else saved plan; panel now sends `y`), Apply/Live (`move_placed_hooks` when y changed: `hook_lines` direct clips + each hook record's copy timeline; emits `hooks_moved`). Test tests/hook_height_test.py, textscan_test.py updated.
 **Risk:** hook templates that animate position through other tools (Path1Displacement on Inverted Pop Slide) may not follow. **Live check (Aiman):** on a built clip with a hook, drag the caption low in the preview, wait ~3 s: hook and captions should both go low in Resolve. Try 2 presets (e.g. #15 and #6). Watch for freezes.
+
+
+## Hook drawn 2-3x FIXED (83144a0, 2026-11-17), mock-tested only + live cleanup
+Cause: (1) a stray `GW hook 15` sat on clean GW-01 Spoken V2/V3 (old reload bug), every build copied it; (2) old-style `plan.hook` (preset 15) was built in next to the placed record, which Rebuild re-places. Fix: `switch_off_stray_hooks` on new builds, `built_in_hook` skips plan.hook when a placed hook overlaps. Test tests/hook_double_test.py.
+**Live cleanup (Aiman said yes, script with lock, read back):** deleted `GW hook 15` from GW-01 Spoken V2/V3, and from v3 + v4 V2/V3 plus the built-in hook (V5/V6). Left: v3 `GW hook 15 #2` V7/V8, v4 `GW hook 15 #3` V7/V8, captions V4 (103, 3 off under hook). Empty tracks V2/V3/V5/V6 left (deleting tracks shifts indexes the hook records use).
+**Open bug:** saved plan.json (3ece916a80a3 and fdde136e535b) has `hooks: []` after the 03:07 build: the hook record was lost, so ✕ Remove can't find `GW hook 15 #3`. Find why replace_hooks' record isn't in the saved plan.
+
+## NEXT TASK: tidy timeline (Aiman, 2026-11-17)
+**His words:** one place for the hook, base captions stay, every change edits that specific thing in place: no new layers, no switched-off clips (clutter).
+**Plan (not started):**
+1. Hook on fixed tracks: reuse the hook's own tracks (first empty ones above captions) instead of `AddTrack` per placement; replacing a hook deletes the old copy clips first.
+2. Captions under a hook: delete instead of switch off (overrides design rule 2 for this case; Aiman chose tidy over Cmd+Z-safety). Keep the deleted caption dicts in the hook record; Remove hook brings them back via Apply-style insert or Rebuild (decide: inserting titles is the freeze-prone step).
+3. New builds: delete stray hook copies (not switch off); drop empty tracks only at the top.
+4. One blue button (Build first time → Apply N changes → "Up to date ✓"; Rebuild only offered inside it when Apply reports `rebuild`), separate Rebuild button gone. Aiman asked for this; not built.
+5. Update AGENTS.md rule 2 to match.
