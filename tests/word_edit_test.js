@@ -10,7 +10,7 @@ await p.addInitScript(()=>{window.__calls=[];
    if(c==='plan'){return{type:'planned',key:a.key,fps:25,start:90000,look:a.look,pill:null,hook:null,size:'medium',
      captions:[{text:'HEY MIKE HOW ARE YOU',start:90000,end:90060,role:'Normal',style:'FLOW Viral White',words:[['HEY',90002,90010],['MIKE',90012,90022],['HOW',90024,90032],['ARE',90034,90042],['YOU',90044,90058]]},
                {text:'100K DOLLARS',start:90070,end:90100,role:'Number',style:'FLOW Viral Red',words:[['100K',90072,90084],['DOLLARS',90086,90098]]}]}}
-   if(c==='hook_apply'){window.__ha=a;return{type:'hook_applied',timeline:a.timeline,preset:a.preset,removed:2,lines:[{},{},{}],range:[90002,90034],
+   if(c==='hook_apply'){window.__ha=a;if(window.__haDelay)await new Promise(r=>setTimeout(r,500));return{type:'hook_applied',timeline:a.timeline,preset:a.preset,removed:2,lines:[{},{},{}],range:[90002,90034],
      hooks:[{id:'FLOW hook 13 - HEY MIKE HOW',timeline:a.timeline,preset:13,words:a.words,range:[90002,90034],lines:[],off:[90000],texts:[],caps:[]}]}}
    if(c==='hook_remove'){window.__hr=a;return{type:'hook_removed',timeline:a.timeline,id:a.id,clips:3,restored:1,hooks:[],
      captions:[{text:'HEY MIKE HOW ARE YOU',start:90000,end:90060,role:'Normal',style:'FLOW Viral White',words:[['HEY',90002,90010],['MIKE',90012,90022],['HOW',90024,90032],['ARE',90034,90042],['YOU',90044,90058]]},
@@ -85,7 +85,10 @@ await p.click('#wsHk');await p.waitForSelector('#wsHooks .hkc');
 ok(await p.$eval('#wsHooks',e=>getComputedStyle(e).display!=='none'),'the hook suggestions show');
 ok((await p.$$eval('#wsHooks .hkc[data-kind="hook"]',b=>b.map(x=>x.dataset.i))).join(',')==='0,1','only the suggested animated styles (no plain text hook)');
 ok((await p.textContent('#wsHooks .hkc[data-kind="hook"][data-i="0"]')).includes('#13')&&(await p.textContent('#wsHooks .hkc[data-kind="hook"][data-i="0"]')).includes('HEY / MIKE / HOW'),'a suggestion shows the style and how the words split across its lines');
-await p.click('#wsHooks .hkc[data-kind="hook"][data-i="0"]');await p.click('#wsEffectApply');await p.waitForTimeout(200);
+await p.click('#wsHooks .hkc[data-kind="hook"][data-i="0"]');await p.evaluate(()=>{window.__haDelay=true});await p.click('#wsEffectApply');await p.waitForTimeout(150);
+// bug #9: while the hook is being put on the timeline the counter must not say "N lines changed, press Apply"
+ok(!/changed|Press Apply/.test(await p.textContent('#chgInfo')),'no stale "lines changed" while a hook is being placed: '+await p.textContent('#chgInfo'));
+await p.waitForTimeout(600);await p.evaluate(()=>{window.__haDelay=false});
 const ha=await p.evaluate(()=>window.__ha);
 ok(ha&&ha.timeline==='T1 FLOW v1'&&ha.preset===13&&ha.words.length===3,'picking a hook puts it straight onto the built timeline: '+JSON.stringify(ha));
 ok((await p.textContent('#wsHint')).includes('Remove'),'the hint says it is placed and how to undo');

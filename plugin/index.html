@@ -233,7 +233,7 @@ body{padding-bottom:26px}
     <div id="hookSummary" class="hint"></div>
     <div class="row"><label class="hint"><input type="checkbox" id="bWm"> Add the campaign's watermark after building</label></div>
     <div class="row" style="margin-top:6px"><label class="hint" title="Edits in the preview reach the built timeline by themselves, about a second after you stop. Off = press Apply yourself."><input type="checkbox" id="liveOn" checked> Live in Resolve</label></div>
-    <div class="row" style="margin-top:6px"><button class="pri" id="build" disabled>Rebuild with my edits</button><button id="keepBtn" disabled title="Move this clip and its FLOW build to FLOW clips › Keep, so what you work on is in one place. Later rebuilds land there too. Nothing is deleted.">Keep in one place</button><span class="hint" id="chgInfo">Edit text, tap a colour dot to change it, click a time to jump there.</span></div>
+    <div class="row" style="margin-top:6px"><button id="build" disabled title="Makes a whole new timeline. Slower, and the step that froze Resolve before. Use Apply (the blue button above) for edits.">Rebuild with my edits</button><button id="keepBtn" disabled title="Move this clip and its FLOW build to FLOW clips › Keep, so what you work on is in one place. Later rebuilds land there too. Nothing is deleted.">Keep in one place</button><span class="hint" id="chgInfo">Edit text, tap a colour dot to change it, click a time to jump there.</span></div>
     <div class="bar"><i id="bBar"></i></div>
     <div class="row" style="margin-top:6px"><button id="listView" title="Every caption as a list (text, colour, style). The word strip above does the same, faster.">List view ▸</button><span class="hint">Style words on the strip above; the list is for bulk text fixes.</span></div>
     <div id="tblWrap" style="max-height:360px;overflow:auto;margin-top:8px;display:none"><table id="tbl"></table></div>
@@ -580,7 +580,7 @@ function setScale(sc){if(!plan)return;plan.scale=sc;$('lpSizeV').textContent=Mat
   prefs.place=prefs.place||{};prefs.place[plan.key]={y:plan.y==null?null:plan.y,scale:sc};savePrefs();lpFrame();noteEdit()}
 // ---- live in Resolve: edits in the preview (drag, size, colour, text, hide) reach the built timeline by themselves.
 // Debounced; only through the same `apply` path as the button (changed captions only), one at a time, never while a job runs.
-let liveSig='',liveT=0,liveBusy=false,liveTries=0;
+let liveSig='',liveT=0,liveBusy=false,liveTries=0,hookPlacing=false;   // hookPlacing: a hook is being put on the timeline, the counter and Live wait for it
 function liveOn(){return prefs.live!==false}
 function liveSigNow(){if(!plan)return '';const om=new Map(origCaps.map(o=>[o.id,o]));
   const ch=plan.captions.filter(c=>{const o=om.get(c.id);return c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1)))}).map(c=>[c.id,c.text,c.style,c.mul||1]);
@@ -591,7 +591,7 @@ function liveSchedule(){if(!plan||!liveOn())return;if(!((built&&built.key===plan
   let slow=false;try{const a=JSON.parse(now),b=JSON.parse(liveSig||'[[],[],null,1]');slow=a[2]!==b[2]||a[3]!==b[3]}catch(e){}   // height/size rewrites every caption: wait longer (Resolve crashed on bursts of Fusion edits)
   liveT=setTimeout(liveRun,slow?LIVE_MS*5/3:LIVE_MS)}
 async function liveRun(){if(!plan||!liveOn())return;
-  if(liveBusy||jobsPending>0||(ws&&ws.drag)){if(++liveTries<40)liveT=setTimeout(liveRun,LIVE_MS);return}   // wait for the queue, never stack applies
+  if(liveBusy||hookPlacing||jobsPending>0||(ws&&ws.drag)){if(++liveTries<40)liveT=setTimeout(liveRun,LIVE_MS);return}   // wait for the queue, never stack applies
   liveTries=0;if(liveSigNow()===liveSig)return;liveBusy=true;liveSig=liveSigNow();
   try{await applyNow(true)}finally{liveBusy=false;liveSchedule()}}
 const LIVE_MS=window.__liveMs||1500;
@@ -645,10 +645,10 @@ function saveDraft(now){if(!plan||!plan.key)return;clearTimeout(draftT);const ke
   if(now)return go();draftT=setTimeout(go,800)}
 async function readDraft(key){const d=await flow.readJSON('cache/'+key+'/draft.json');return d&&!d.cleared&&d.key===key&&Array.isArray(d.captions)?d:null}
 function useDraft(d){plan.captions=d.captions;if(d.hook!==undefined)plan.hook=d.hook;origCaps=d.orig||[];renderPlan(true);chgCount();lpFrame()}
-function chgCount(){let n=0;const om=new Map(origCaps.map(o=>[o.id,o]));
+function chgCount(){if(hookPlacing){$('chgInfo').textContent='Putting the hook on the timeline…';return}let n=0;const om=new Map(origCaps.map(o=>[o.id,o]));
   document.querySelectorAll('#tbl tr').forEach((tr,i)=>{const c=plan.captions[i],o=om.get(c.id);const ch=!!(c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1))));tr.classList.toggle('chg',ch);if(ch)n++});
   n+=origCaps.filter(o=>!plan.captions.some(c=>c.id===o.id)).length;   // captions that were hidden
-  $('chgInfo').textContent=n?(n+' line'+(n>1?'s':'')+' changed (orange bar). Press Apply to put them on the timeline.'):'Edit text, tap a colour dot to change it, click a time to jump there.';
+  $('chgInfo').textContent=n?(n+' line'+(n>1?'s':'')+' changed (orange bar). '+(liveOn()&&((built&&built.key===plan.key)||plan.built)?'Updating Resolve by itself…':'Press Apply to put them on the timeline.')):'Edit text, tap a colour dot to change it, click a time to jump there.';
   const has=plan&&((built&&built.key===plan.key)||plan.built);
   $('plan').textContent=has?(n?'Apply '+n+' change'+(n>1?'s':''):'Apply changes'):'Build captioned timeline';saveDraft();liveSchedule()}
 function renderPlan(keep){buildLabel();const T=$('tbl');T.innerHTML='';$('planInfo').textContent=plan.captions.length+' captions';
@@ -821,21 +821,22 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
   if(!keep.length){$('wsHint').textContent='Keep at least one caption.';return}
   ws.hist.push(JSON.stringify({c:plan.captions,h:plan.hook||null}));if(ws.hist.length>40)ws.hist.shift();
   const editorWords=ws.tok.filter(t=>!keep.some(c=>wsWords(c).some(w=>w[1]===t.s&&w[2]===t.e))).map(t=>t.word||wsWords(plan.captions[t.ci])[t.wi]);
-  plan.captions=keep;ws.nid=o.nid;
+  plan.captions=keep;ws.nid=o.nid;hookPlacing=true;
   plan.hook={preset:opt.id,mode:'adapt',timing:'speech',range:[a,hend],words:W.map(w=>[w[0],w[1],w[2]]),text:W.map(w=>w[0]).join(' '),lines:null,picked:true,editorWords};
   ws.a=ws.b=-1;wsHooksClose();renderPlan(true);chgCount();lpFrame();
   // put the hook straight onto a timeline (no rebuild): the FLOW build if there is one, else whatever is open in Resolve
   // (e.g. a timeline you captioned yourself). Each line lands when its words are said; FLOW captions under it are removed.
   const tgt=built&&built.timeline?built.timeline:null;
   $('wsHint').textContent='Putting hook #'+opt.id+' onto '+(tgt||'the open timeline')+'…';
-  const r2=await runJob('hook_apply',Object.assign({preset:opt.id,key:plan.key,words:W.map(w=>[w[0],w[1],w[2]])},tgt?{timeline:tgt}:{}));
+  let r2;try{r2=await runJob('hook_apply',Object.assign({preset:opt.id,key:plan.key,words:W.map(w=>[w[0],w[1],w[2]])},tgt?{timeline:tgt}:{}))}finally{hookPlacing=false}
   if(r2&&r2.type==='hook_applied'){plan.hook.placed=true;if(r2.hooks)plan.hooks=r2.hooks;if(r2.range)plan.hook.range=r2.range;ws.hist.pop();if(!r2.removed_at)wsBuild();   // undo = ✕ Remove (it changes Resolve too)
     if(r2.removed_at){const gone=new Set(r2.removed_at),tx=r2.texts||{},fix=c=>tx[c.start]!=null?Object.assign({},c,{text:tx[c.start]}):c;
       plan.captions=pre.filter(c=>!gone.has(c.start)).map(fix);   // the engine's result is the truth (it may keep words the panel dropped)
       origCaps=origCaps.filter(o=>pre.some(c=>c.id===o.id&&!gone.has(c.start))).map(o=>{const c=pre.find(k=>k.id===o.id);return tx[c.start]!=null?Object.assign({},o,{text:tx[c.start]}):o});
       renderPlan(true);chgCount();lpFrame()}
+    else chgCount();
     $('wsHint').textContent='Hook #'+opt.id+' is on '+r2.timeline+' ('+r2.lines.length+' lines, '+r2.removed+' caption'+(r2.removed===1?'':'s')+' switched off). ✕ Remove above the words takes it back off.';log($('wsHint').textContent)}
-  else $('wsHint').textContent='The hook was not placed'+(r2&&r2.msg?': '+r2.msg:'.')}
+  else{chgCount();$('wsHint').textContent='The hook was not placed'+(r2&&r2.msg?': '+r2.msg:'.')}}
 (()=>{const S=$('wsStrip'),idx=e=>{const t=e.target.closest&&e.target.closest('.w');return t?+t.dataset.i:-1};
   S.addEventListener('pointerdown',e=>{const i=idx(e);if(i<0)return;e.preventDefault();
     if(e.shiftKey&&ws.a>=0)ws.b=i;else ws.a=ws.b=i;ws.drag=true;wsPaint();if(ws.tok[i])lpSeekTo(ws.tok[i].s+1)});

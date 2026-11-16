@@ -76,7 +76,7 @@ Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)`
 - Dead-PID beat/fault files are archived on startup since ee26070 (see current checkpoint).
 - bugs.jsonl lines 1 (04:21 fake freeze from an old test) can be ignored; Aiman may move freezes 040551–042101 to Bin.
 - New bugs.jsonl timestamps use UTC ISO milliseconds since ef7afa5; older entries retain their original format.
-- Backlog after hooks: captions redesign step 4 (bug #6), bug #9, Apply rewrites every caption. ("Hey" own space: done, Aiman checked.)
+- Backlog after hooks: Apply rewrites every caption. (Captions redesign step 4 / bugs #6, #9: done, see bug log.) ("Hey" own space: done, Aiman checked.)
 
 ## Older notes — 2026-11-16
 
@@ -142,10 +142,10 @@ Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)`
   | 3 | "Build failed." without the reason | Fixed: shows the engine's message |
   | 4 | Build froze Resolve again at "Collecting 1 caption styles" (same deadlock signature, sample saved) | Mitigated: `cached_styles` finds saved styles from ANY clip by the name in FieldsBlob (`style_blob_tag`, exact); was never matching before (titles are all "Fusion Title" in a .drt). Default on. 1 clean build so far |
   | 5 | Live preview empty after a build when captions came from the saved plan | Fixed: preview loads after build |
-  | 6 | "Rebuild with my edits" big blue next to Apply: easy to hit, freeze-prone | Open (step 4 layout) |
+  | 6 | "Rebuild with my edits" big blue next to Apply: easy to hit, freeze-prone | Fixed: Rebuild is a plain button now (Apply is the only blue one), tooltip explains the risk. Mock-tested only |
   | 7 | Placement hint said "Press Rebuild" though Apply does it | Fixed |
   | 8 | Hook picker said "covers 0.8 s of the next captions" (stale since hook_end) | Fixed |
-  | 9 | While a hook is being placed the counter briefly says "3 lines changed, press Apply" | Open, minor |
+  | 9 | While a hook is being placed the counter briefly says "3 lines changed, press Apply" | Fixed: `hookPlacing` flag, counter says "Putting the hook on the timeline…" and Live waits; counter also says "Updating Resolve by itself…" when Live is on. Test in word_edit_test.js. Mock-tested only |
   | 10 | Build froze again at 03:55 (after Start over). Freezes at 03:32 and 03:55 both started seconds after a preview render (pvsource); the 03:39 build with no render before it went through. Sample: main thread in libFusionPage on a mutex | Hypothesis fix: `settle_after_render` (build waits until the last render is FLOW_SETTLE_S=8 s old) + build parks Resolve on the Media page. Untested live |
   | 11 | Froze again 04:03 at "Importing the new timeline…" (styles reused, no inserts, settled, Media page). So the trigger is `ImportTimelineFromFile` of built.drt (223 Fusion titles), not the style insert | Freeze catcher added: `engine/flow_freeze.py` (watchdog samples Resolve BEFORE stopping, saves steps + context + summary to `FlowTools/freezes/<time>/`, error names the folder). Next freeze = exact data |
   | 12 | Theory from the samples: the deadlock always includes `MediaPropCache::QueryProps` (media pool props/thumbnail) racing the import's Fusion title loads; at 04:03 the Media page showed the bin the new timeline lands in | Build now parks on the Fairlight page (`FLOW_BUILD_PAGE`) and imports into an empty `FLOW import` bin, then moves the timeline back. **Live-tested 2026-11-16: George 0m22 built 223/223 verified, no freeze** |
