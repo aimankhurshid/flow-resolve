@@ -422,6 +422,16 @@ def timeline_names(p):
     return {p.GetTimelineByIndex(k).GetName() for k in range(1, p.GetTimelineCount() + 1)}
 
 
+def make_current(p, t):
+    """Open t as the current timeline and read it back. Resolve ignores SetClipEnabled on a timeline that isn't current
+    (returns False, clip stays on: seen live 2026-11-16 when Apply hid captions while the source clip was open)."""
+    cur = p.GetCurrentTimeline()
+    if not same_timeline(cur, t):
+        p.SetCurrentTimeline(t)
+    if not same_timeline(p.GetCurrentTimeline(), t):
+        fail("Resolve wouldn't open %s. Open it yourself, then try again." % t.GetName())
+
+
 def same_timeline(a, b):
     if a is None or b is None:
         return False
@@ -1593,7 +1603,12 @@ def apply_changes(t, new, old):
             if comp:
                 comp.Unlock()
         done += 1
-    gone = [it for st0, it in items.items() if st0 not in want]
+    # a caption waiting for Rebuild (new timing, e.g. "+ One caption") isn't on the timeline yet: the old captions it
+    # replaces stay on until then, else its words vanish from the screen (seen live 2026-11-16: "views every week." went
+    # dark after a merge). Only captions really taken out (Hide) are switched off now.
+    waiting = [(c["start"], c["end"]) for c in caps if any(r["start"] == c["start"] and r["why"] == "timing" for r in rebuild)]
+    gone = [it for st0, it in items.items() if st0 not in want
+            and not any(it.GetStart() < e and it.GetEnd() > s for s, e in waiting)]
     for it in gone:     # hidden = switched off (marked first, so it's found again to un-hide), never deleted
         if not any(m.get("customData") == "flow:caption" for m in (it.GetMarkers() or {}).values()):
             it.AddMarker(0, "Blue", "FLOW caption", "", 1, "flow:caption")
@@ -1650,6 +1665,7 @@ def cmd_apply(args):
     old = json.load(open(pf)) if os.path.exists(pf) else None
     if old and old.get("built") and old["built"] != t.GetName():
         log("Applying to %s (last build was %s)." % (t.GetName(), old["built"]))
+    make_current(p, t)      # edits (SetClipEnabled) on a timeline that isn't open are silently ignored
     guard = freeze_guard(BUILD_TIMEOUT)
     page = R().GetCurrentPage()
     try:
@@ -3332,6 +3348,66 @@ def cmd_hook_suggest(args):
          range=[words[0][1], hook_end(words, args.get("fps"), nxt)])
 
 
+def suggest_caption_styles(words, fps, styles, current="", limit=4):
+    """Estimate layout and speech-time compatibility for the installed caption pack; no creative-quality claim."""
+    if not words:
+        return []
+    text = " ".join(str(w[0]) for w in words)
+    secs = max(0.01, (max(int(w[2]) for w in words) - int(words[0][1])) / float(fps or 30))
+    family_now = (current or "").split(" ")[0]
+    out = []
+    for item in styles:
+        name = str(item.get("name") or "")
+        if not name or "no animation" in name.lower():
+            continue
+        low = name.lower()
+        minimum = .7 if "typewriter" in low else .5 if "letter" in low else .3 if "slide" in low else .2
+        timing = min(1.0, secs / minimum)
+        layout = max(.15, min(1.0, 28 / max(1, len(text))))
+        fit = round(100 * (.55 * layout + .45 * timing))
+        score = fit + (4 if name.startswith(family_now + " ") else 0)
+        if len(words) <= 2 and ("word" in low or "pop" in low):
+            score += 3
+        rebuild = bool(current and current != name and not (
+            STYLE_FAMILY.get(current) and STYLE_FAMILY.get(current) == STYLE_FAMILY.get(name)))
+        motion = next((tag for tag in ("pop", "word", "letter", "slide", "fade", "flicker", "tracking") if tag in low), "other")
+        out.append(dict(name=name, file=item.get("file"), text=text, fit=fit, score=score, rebuild=rebuild, motion=motion,
+                        reason=("May finish after speech" if timing < .9 else "Fits the spoken time") +
+                               (" · long text" if layout < .9 else " · readable length")))
+    out.sort(key=lambda x: (-x["score"], x["name"]))
+    chosen, families, motions = [], set(), set()
+    for item in out:
+        family = item["name"].split(" ")[0]
+        if family not in families and item["motion"] not in motions:
+            chosen.append(item)
+            families.add(family)
+            motions.add(item["motion"])
+        if len(chosen) >= limit:
+            break
+    for item in out:
+        if len(chosen) >= limit:
+            break
+        if item["name"].split(" ")[0] not in families:
+            chosen.append(item)
+            families.add(item["name"].split(" ")[0])
+    return chosen
+
+
+def cmd_effect_suggest(args):
+    words = [[str(w[0]), int(w[1]), int(w[2])] for w in (args.get("words") or []) if len(w) >= 3]
+    if not words:
+        fail("Select some words first.")
+    if len(words) > HOOK_PICK_MAX:
+        fail("Select up to %d words." % HOOK_PICK_MAX)
+    styles_file = os.path.join(TOOLS, "previews", "styles_index.json")
+    styles = json.load(open(styles_file)) if os.path.exists(styles_file) else []
+    hooks = json.load(open(HOOKS_CAT)) if os.path.exists(HOOKS_CAT) else []
+    nxt = next_word_start(args["key"], words[-1][1]) if args.get("key") else None
+    emit("effect_suggest", captions=suggest_caption_styles(words, args.get("fps"), styles, args.get("current_style", "")),
+         hooks=suggest_hooks(words, args.get("fps"), hooks), n=len(words),
+         range=[words[0][1], hook_end(words, args.get("fps"), nxt)])
+
+
 # ---------------------------------------------------------------- hooks placed straight onto a timeline
 HOOK_BIN = "FLOW hooks"
 HOOK_SLOT = 900      # frames between the layers stored in a hook library timeline
@@ -3778,7 +3854,7 @@ def cmd_tl_video(args):
          smart=os.path.exists(os.path.join(EPI, key, "smart.json")))
 
 
-COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 OFFLINE = {"selftest", "mtranscribe", "moments", "story"}   # never touch Resolve: no call watcher
 

@@ -15,7 +15,7 @@ await p.addInitScript(()=>{window.__calls=[];
    if(c==='hook_remove'){window.__hr=a;return{type:'hook_removed',timeline:a.timeline,id:a.id,clips:3,restored:1,hooks:[],
      captions:[{text:'HEY MIKE HOW ARE YOU',start:90000,end:90060,role:'Normal',style:'FLOW Viral White',words:[['HEY',90002,90010],['MIKE',90012,90022],['HOW',90024,90032],['ARE',90034,90042],['YOU',90044,90058]]},
                {text:'100K DOLLARS',start:90070,end:90100,role:'Number',style:'FLOW Viral Red',words:[['100K',90072,90084],['DOLLARS',90086,90098]]}]}}
-   if(c==='hook_suggest')return{type:'hook_suggest',n:a.words.length,range:[a.words[0][1],90034],options:[{id:13,family:'Inverted',layers:3,texts:['HEY','MIKE','HOW'],plen:53,secs:1.8,hidden:0.7,fit:90,score:.8},{id:15,family:'Inverted',layers:2,texts:['HEY MIKE','HOW'],plen:71,secs:2.4,hidden:1.6,fit:70,score:.5}]};
+   if(c==='effect_suggest')return{type:'effect_suggest',n:a.words.length,range:[a.words[0][1],90034],captions:[],hooks:[{id:13,family:'Inverted',layers:3,texts:['HEY','MIKE','HOW'],plen:53,secs:1.8,hidden:0.7,fit:90,score:.8},{id:15,family:'Inverted',layers:2,texts:['HEY MIKE','HOW'],plen:71,secs:2.4,hidden:1.6,fit:70,score:.5}]};
    if(c==='pvsource')return{type:'pvsource',key:'k1',path:'/x/pv.mp4',cached:true,fps:25,start:90000,end:91000};
    if(c==='textscan')return{type:'textscan',key:'k1',text:[],y:null,moved:false,busy:false};
    if(c==='build'){window.__built=a;return{type:'built',timeline:'T1 FLOW v1',captions:a.captions.length,verified:a.captions.length,hook_layers:0,problems:[]}}
@@ -82,9 +82,9 @@ a=await center(0);c=await center(2);
 await p.mouse.move(a.x,a.y);await p.mouse.down();await p.mouse.move(c.x,c.y,{steps:4});await p.mouse.up();
 await p.click('#wsHk');await p.waitForSelector('#wsHooks .hkc');
 ok(await p.$eval('#wsHooks',e=>getComputedStyle(e).display!=='none'),'the hook suggestions show');
-ok((await p.$$eval('#wsHooks .hkc',b=>b.map(x=>x.dataset.i))).join(',')==='0,1','only the suggested animated styles (no plain text hook)');
-ok((await p.textContent('#wsHooks .hkc[data-i="0"]')).includes('#13')&&(await p.textContent('#wsHooks .hkc[data-i="0"]')).includes('HEY / MIKE / HOW'),'a suggestion shows the style and how the words split across its lines');
-await p.click('#wsHooks .hkc[data-i="0"]');await p.waitForTimeout(200);
+ok((await p.$$eval('#wsHooks .hkc[data-kind="hook"]',b=>b.map(x=>x.dataset.i))).join(',')==='0,1','only the suggested animated styles (no plain text hook)');
+ok((await p.textContent('#wsHooks .hkc[data-kind="hook"][data-i="0"]')).includes('#13')&&(await p.textContent('#wsHooks .hkc[data-kind="hook"][data-i="0"]')).includes('HEY / MIKE / HOW'),'a suggestion shows the style and how the words split across its lines');
+await p.click('#wsHooks .hkc[data-kind="hook"][data-i="0"]');await p.click('#wsEffectApply');await p.waitForTimeout(200);
 const ha=await p.evaluate(()=>window.__ha);
 ok(ha&&ha.timeline==='T1 FLOW v1'&&ha.preset===13&&ha.words.length===3,'picking a hook puts it straight onto the built timeline: '+JSON.stringify(ha));
 ok((await p.textContent('#wsHint')).includes('Remove'),'the hint says it is placed and how to undo');

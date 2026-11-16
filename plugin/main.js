@@ -1,4 +1,5 @@
 // FLOW panel: UI in index.html, heavy work in the Python engine (flow_engine.py).
+// effect_suggest is a normal one-line JSON result; forward it unchanged like hook_suggest.
 const { app, BrowserWindow, ipcMain, dialog, screen, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');

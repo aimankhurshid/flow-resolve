@@ -89,6 +89,8 @@ body.adv #tbl select.adv{display:inline-block}
 #wsStrip .w.cur{outline:1px solid #8cc4ff}
 #wsStrip .w.hk{border-bottom-style:dotted;background:#493c17;color:#ffe083}
 #wsStrip .w.hk::after{content:" ↑";font-size:9px}
+#wsStrip .w.grouped{box-shadow:inset 0 0 0 1px #8cc4ff;background:#203249}
+#wsGroupState:not(:empty){color:#8cc4ff;margin:4px 0}
 #wsStrip .sep{width:1px;background:#444;margin:0 2px}
 #wsBar{position:absolute;z-index:5;display:none;gap:5px;align-items:center;flex-wrap:wrap;padding:5px 6px;background:#15171b;border:1px solid var(--a);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.5)}
 #wsBar.on{display:flex}
@@ -96,6 +98,16 @@ body.adv #tbl select.adv{display:inline-block}
 #wsHooks .hkc{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;min-width:120px;max-width:200px;padding:5px 8px}
 #wsHooks .hkc b{font-size:12px}#wsHooks .hkc span{font-size:12px;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}#wsHooks .hkc i{font-size:11px;opacity:.6;font-style:normal}
 #wsHooks .hint{flex-basis:100%}
+#wsHooks .effectHead{flex-basis:100%;font-size:11px;font-weight:700;color:#9ecbff;margin-top:3px}
+#wsHooks .effect.on{border-color:var(--a);background:#203249}
+#wsEffectPreview:not(:empty){display:flex;align-items:center;gap:8px;padding:7px;border-top:1px solid var(--b)}
+#wsEffectPreview button{margin-left:auto}
+.effectSample{min-width:110px;max-width:220px;padding:9px;border-radius:5px;background:#090909;color:#fff;text-align:center;overflow:hidden;font-weight:700}
+.effectSample.pop b{display:block;animation:lpPop .55s ease-out infinite alternate}
+.effectSample.fade b{display:block;animation:effectFade 1s ease-in-out infinite alternate}
+.effectSample.slide b{display:block;animation:effectSlide .8s ease-out infinite alternate}
+@keyframes effectFade{from{opacity:.2}to{opacity:1}}
+@keyframes effectSlide{from{transform:translateY(12px);opacity:.25}to{transform:translateY(0);opacity:1}}
 #wsBar .cd{width:18px;height:18px;min-width:18px;border-radius:50%;border:2px solid #666;cursor:pointer;padding:0}
 #lpSafe{position:absolute;inset:8% 14% 22% 4%;border:1.5px dashed rgba(120,200,255,.8);border-radius:6px;pointer-events:none}
 #lpBoxes div{position:absolute;left:3%;right:3%;border:1.5px solid rgba(255,70,70,.9);background:rgba(255,70,70,.14);border-radius:4px;pointer-events:none}
@@ -188,9 +200,9 @@ body{padding-bottom:26px}
       <button id="lpReset" title="Back to the style's own position and size">Reset</button></div>
     <div class="hint" id="lpHint">Drag on the preview to move the captions. It snaps to the middle.</div>
     <div class="row"><button id="lpPlay">▶</button><input type="range" id="lpSeek" min="0" max="1000" value="0" style="flex:1"><span id="lpTime" class="hint" style="width:62px;text-align:right">0.0 s</span></div>
-    <div id="wsWrap"><div class="row"><span class="hint" id="wsHint" style="flex:1">Style words: click, drag or shift-click to select them, then pick an effect.</span><button id="wsUndo" title="Undo the last word change" disabled>Undo</button></div><div id="wsHookList"></div><div id="wsStrip"></div>
+    <div id="wsWrap"><div class="row"><span class="hint" id="wsHint" style="flex:1">Style words: click, drag or shift-click to select them, then pick an effect.</span><button id="wsUndo" title="Undo the last word change" disabled>Undo</button></div><div id="wsHookList"></div><div id="wsGroupState" class="hint"></div><div id="wsStrip"></div>
       <div id="wsBar"><button class="cd" data-c="white" style="background:#fff" title="White"></button><button class="cd" data-c="yellow" style="background:#ffe600" title="Yellow"></button><button class="cd" data-c="red" style="background:#ff2d2d" title="Red"></button><button class="cd" data-c="green" style="background:#39ff14" title="Green"></button>
-        <button id="wsGlow" title="Glow (white and red only)">Glow</button><button id="wsSm" title="Smaller">A−</button><button id="wsBg" title="Bigger">A+</button><button id="wsHk" title="Make these words an animated hook: suggests the hook styles that fit them">Hook ↑</button><button id="wsOwn" title="Make them their own caption">Own</button><button id="wsHide" title="Take these words out of the captions">Hide</button></div>
+        <button id="wsGlow" title="Glow (white and red only)">Glow</button><button id="wsSm" title="Smaller">A−</button><button id="wsBg" title="Bigger">A+</button><button id="wsHk" title="Suggest caption styles and hooks for exactly these words">Suggest</button><button id="wsOwn" title="Make the selected words one caption">+ One caption</button><button id="wsHide" title="Take these words out of the captions">Hide</button></div>
       <div id="wsHooks"></div></div>
     <div class="row"><button id="lpLoad">Load preview</button><span class="hint">Live = drawn by FLOW, instant. Real = rendered by Resolve, exact.</span></div>
     <details id="lpReal"><summary class="hint">Real render from Resolve</summary>
@@ -428,7 +440,7 @@ async function applyNow(){const tl=(built&&built.key===plan.key&&built.timeline)
   built=Object.assign(built||{},{timeline:r.timeline,key:r.key});plan.built=r.timeline;
   const later=new Set(r.rebuild.map(x=>x.start));
   origCaps=plan.captions.filter(c=>!later.has(c.start)).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));
-  plan.captions.forEach(c=>{c.edited=later.has(c.start)});chgCount();
+  plan.captions.forEach(c=>{c.edited=later.has(c.start)});chgCount();wsBuild();
   log('Applied '+r.done+' caption'+(r.done===1?'':'s')+' on '+r.timeline+(r.removed?', '+r.removed+' hidden':'')+'. No rebuild.'+
     (r.rebuild.length?' '+r.rebuild.length+' change'+(r.rebuild.length>1?'s':'')+' (new timing or another kind of style) need Rebuild with my edits.':''))}
 async function planAndBuild(){$('plan').disabled=true;try{if(!(plan&&analysis&&plan.key===analysis.key))await makePlan();
@@ -567,12 +579,14 @@ function wsCompose(p){if(p.hook)return p.glow?'FLOW Hook Glow':'FLOW Hook Big';
 function wsOp(caps,tok,r,kind,val,fps,nid){
   const lead=Math.max(1,Math.round(2*(fps||30)/30)),keep=Math.max(2,Math.round(.2*(fps||30)));
   const sel={};for(let i=r[0];i<=r[1];i++){const t=tok[i];if(t)(sel[t.ci]=sel[t.ci]||[]).push(t.wi)}
-  const out=[];let err=null;
+  const out=[],picked=[],groupSource=[],groupId=kind==='own'?'group-'+nid++:null;let err=null;
   caps.forEach((c,ci)=>{
     if(!sel[ci]){out.push(c);return}
+    if(kind==='own')groupSource.push(c);
     const W=wsWords(c),n=W.length,a=Math.min(...sel[ci]),b=Math.max(...sel[ci]);
     const groups=[];if(a>0)groups.push([0,a-1,0]);groups.push([a,b,1]);if(b<n-1)groups.push([b+1,n-1,0]);
     let st=c.style,mul=c.mul||1,role=c.role;
+    if(kind==='style')st=val;
     if(kind==='color'||kind==='glow'||kind==='hook'){const p=wsParse(c.style);
       if(kind==='color'){p.col=val;p.hook=false;if(val!=='white'&&val!=='red')p.glow=false}   // glow only exists for white and red
       else if(kind==='glow')p.glow=!p.glow;else{p.hook=true}
@@ -585,24 +599,40 @@ function wsOp(caps,tok,r,kind,val,fps,nid){
       let s=first?c.start:Math.max(pe,W[g[0]][1]-lead);
       let e=last?c.end:Math.min(W[g[1]+1][1],W[g[1]][2]+keep);
       e=Math.max(e,s+1);
-      const piece=Object.assign({},c,{text:w.map(x=>x[0]).join(' '),start:s,end:e,words:w.map(x=>[x[0],x[1],x[2]]),edited:true,id:k===0?c.id:nid++});
+      const piece=Object.assign({},c,{text:w.map(x=>x[0]).join(' '),start:s,end:e,w0:w[0][1],words:w.map(x=>[x[0],x[1],x[2]]),edited:true,id:k===0?c.id:nid++});   // w0: this piece's own first word, not the parent's
+      if(kind==='own')piece.groupId=groupId;
       if(isSel){piece.style=st;piece.mul=mul;piece.role=role}
-      out.push(piece);pe=e});
+      out.push(piece);if(isSel)picked.push(piece);pe=e});
   });
   if(err)return{err};
+  if(kind==='own'&&picked.length){
+    const merged=Object.assign({},picked[0],{text:picked.map(c=>c.text).join(' '),end:picked[picked.length-1].end,
+      words:picked.flatMap(c=>c.words),grouped:true,groupUndo:groupSource,edited:true});
+    const chosen=new Set(picked),at=out.indexOf(picked[0]);
+    const joined=out.filter(c=>!chosen.has(c));joined.splice(at,0,merged);out.splice(0,out.length,...joined);
+  }
   if(!out.length)return{err:'Keep at least one caption.'};
   return{caps:out,nid};}
+function wsUnGroup(id,source){if(!plan||!source||!source.length)return;
+  ws.hist.push(JSON.stringify({c:plan.captions,h:plan.hook||null}));
+  const at=plan.captions.findIndex(c=>c.groupId===id),rest=plan.captions.filter(c=>c.groupId!==id);
+  rest.splice(at,0,...source.map(c=>Object.assign({},c,{edited:true})));
+  plan.captions=rest;ws.a=ws.b=-1;wsHooksClose();renderPlan(true);chgCount();lpFrame();
+  $('wsHint').textContent='Original captions restored in the plan. Press Apply changes; FLOW may ask for Rebuild.'}
 function wsRange(){return ws.a<0?null:[Math.min(ws.a,ws.b),Math.max(ws.a,ws.b)]}
 function wsBuild(){const S=$('wsStrip');S.innerHTML='';ws.tok=[];ws.cur=-1;if(!plan)return;
   const tokens=[];
-  plan.captions.forEach((c,ci)=>wsWords(c).forEach((w,wi)=>tokens.push({w,ci,wi,hook:false,col:styleLook(c.style).col})));
+  plan.captions.forEach((c,ci)=>wsWords(c).forEach((w,wi)=>tokens.push({w,ci,wi,hook:false,grouped:!!c.grouped,col:styleLook(c.style).col})));
   const hook=plan.hook,recs=plan.hooks||[];
   if(recs.length)recs.forEach(h=>h.words.forEach(w=>tokens.push({w,ci:-1,wi:-1,hook:true,hid:h.preset,col:'#ffe083'})));   // hooks on the timeline (saved, survive a reload)
   else if(hook) (hook.editorWords||hook.words||[]).forEach(w=>tokens.push({w,ci:-1,wi:-1,hook:w[1]>=hook.range[0]&&w[1]<hook.range[1],hid:hook.preset,col:'#ffe083'}));
   tokens.sort((a,b)=>a.w[1]-b.w[1]);
   $('wsHookList').innerHTML=recs.map((h,k)=>'<span class="hkTag" title="On '+esc(h.timeline)+'">Hook #'+h.preset+': '+esc(h.words.map(w=>w[0]).join(' '))+'<button data-k="'+k+'">✕ Remove</button></span>').join('');
   $('wsHookList').querySelectorAll('button').forEach(bt=>bt.onclick=()=>wsRemoveHook(recs[+bt.dataset.k]));
-  tokens.forEach(t=>{const sp=document.createElement('span');sp.className='w'+(t.hook?' hk':'');sp.textContent=t.w[0];sp.dataset.i=ws.tok.length;
+  const grouped=plan.captions.find(c=>c.groupUndo&&c.groupId),gs=$('wsGroupState');
+  gs.innerHTML=grouped?'One caption · '+(grouped.edited?'Pending Apply':'Applied')+' <button id="wsUngroup">✕ Restore original captions</button>':'';
+  if(grouped)$('wsUngroup').onclick=()=>wsUnGroup(grouped.groupId,grouped.groupUndo);
+  tokens.forEach(t=>{const sp=document.createElement('span');sp.className='w'+(t.hook?' hk':'')+(t.grouped?' grouped':'');sp.textContent=t.w[0];sp.dataset.i=ws.tok.length;
     sp.title=t.hook?'Animated hook #'+t.hid+' (✕ Remove above the words)':'Caption word';sp.style.setProperty('--wc',t.col);
     ws.tok.push({ci:t.ci,wi:t.wi,s:t.w[1],e:t.w[2],word:t.w});S.appendChild(sp)});
   if(ws.a>=ws.tok.length||ws.b>=ws.tok.length)ws.a=ws.b=-1;wsPaint()}
@@ -622,7 +652,10 @@ function wsApply(kind,val){const r=wsRange();if(!r||!plan)return;
   $('wsHint').textContent='Style words: click, drag or shift-click to select them, then pick an effect.';
   ws.hist.push(JSON.stringify({c:plan.captions,h:plan.hook||null}));if(ws.hist.length>40)ws.hist.shift();
   plan.captions=o.caps;ws.nid=o.nid;if(kind==='hide')ws.a=ws.b=-1;
-  renderPlan(true);chgCount();lpFrame()}
+  if(kind==='style'){ws.a=ws.b=-1;wsHooksClose()}
+  if(kind==='own')wsHooksClose();   // old cards were for the separate captions; the pick stays so Suggest works on the new one
+  renderPlan(true);chgCount();lpFrame();
+  if(kind==='style')$('wsHint').textContent='Style pending: '+val+'. Press Apply changes; a different template may need Rebuild with my edits.'}
 // Hook ↑: the library's animated hooks, ranked for the selected words (engine: hook_suggest); the plan keeps ONE hook
 function wsHooksClose(){ws.hk=null;const H=$('wsHooks');H.style.display='none';H.innerHTML=''}
 function wsHooksShow(html){const H=$('wsHooks');H.innerHTML=html;H.style.display='flex';wsPaint()}
@@ -635,22 +668,33 @@ function wsAutoExtend(r){const T=ws.tok,txt=t=>t?String(t.word?t.word[0]:wsWords
   if(a===b&&r[0]===r[1]){if(nx&&nx.ci>=0&&near(T[b],nx))b++;else if(pv&&pv.ci>=0&&near(pv,T[a]))a--}   // one word can't fill a hook
   return [a,b]}
 async function wsHookOpen(again){let r=wsRange();if(!r||!plan)return;
-  if(!again){ws.auto=null;const e=ws.noAuto?r:wsAutoExtend(r);
-    if(e[0]!==r[0]||e[1]!==r[1]){ws.auto={orig:r,idx:[]};for(let i=e[0];i<=e[1];i++)if(i<r[0]||i>r[1])ws.auto.idx.push(i);ws.a=e[0];ws.b=e[1];r=e}}
-  ws.noAuto=false;
+  if(!again)ws.auto=null;
   const added=ws.auto?ws.auto.idx.map(i=>{const t=ws.tok[i];return t.word?t.word[0]:wsWords(plan.captions[t.ci])[t.wi][0]}):[];
-  if(added.length)toast('Added "'+added.join(' ')+'" so the hook says the whole line.');
   const W=[];for(let i=r[0];i<=r[1];i++){const t=ws.tok[i];if(t){const w=t.word||wsWords(plan.captions[t.ci])[t.wi];W.push([w[0],t.s,t.e])}}
-  ws.hk=r.join(',');wsHooksShow('<span class="hint">Finding hook styles that fit those '+W.length+' word'+(W.length===1?'':'s')+'…</span>');
-  const o=await runJob('hook_suggest',{words:W,fps:plan.fps,key:plan.key});ws.hkRange=o&&o.range||null;
+  ws.hk=r.join(',');wsHooksShow('<span class="hint">Finding styles for “'+esc(W.map(w=>w[0]).join(' '))+'”…</span>');
+  const first=ws.tok[r[0]],o=await runJob('effect_suggest',{words:W,fps:plan.fps,key:plan.key,
+    current_style:first&&first.ci>=0?plan.captions[first.ci].style:''});ws.hkRange=o&&o.range||null;
   if(ws.hk!==(wsRange()||[]).join(','))return;                       // the selection changed meanwhile
-  const plain='';   // hooks are the animated NeoEdit styles only
-  if(!o||o.type!=='hook_suggest'||!o.options.length){wsHooksShow('<span class="hint">'+esc((o&&o.msg)||'No animated hook fits these words (a style needs at least as many words as it has lines).')+'</span>'+plain);bindHk(W,[]);return}
-  const addBtn=added.length?'<button class="hkx" id="hkNoAuto" title="Use only the words you picked">Don\'t add "'+esc(added.join(' '))+'"</button>':'';
-  wsHooksShow('<span class="hint">Pick a hook style. It animates the words as they are said and replaces the captions under it.'+(added.length?' <b class="autoW">+ '+esc(added.join(' '))+'</b> added by FLOW.':'')+'</span>'+addBtn+o.options.map((x,k)=>'<button class="hkc" data-i="'+k+'"><b>#'+x.id+' '+esc(x.family)+'</b><span>'+esc(x.texts.join(' / '))+'</span><i>'+x.secs+' s · fits '+x.fit+'%'+'</i></button>').join('')+plain);
-  bindHk(W,o.options)}
-function bindHk(W,opts){const na=$('hkNoAuto');if(na)na.onclick=()=>{if(ws.auto){ws.a=ws.auto.orig[0];ws.b=ws.auto.orig[1]}ws.auto=null;ws.noAuto=true;wsPaint();wsHookOpen()};
-  document.querySelectorAll('#wsHooks .hkc').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(i<0){wsHooksClose();wsApply('hook')}else wsApplyHook(opts[i],W)})}
+  if(!o||o.type!=='effect_suggest'){wsHooksShow('<span class="hint">'+esc((o&&o.msg)||'Suggestions unavailable.')+'</span>');return}
+  const next=added.length?null:wsAutoExtend(r),extra=next&&(next[0]!==r[0]||next[1]!==r[1])?
+    ws.tok[next[0]<r[0]?next[0]:next[1]].word[0]:null;
+  const captions=o.captions.map((x,k)=>'<button class="hkc effect" data-kind="caption" data-i="'+k+'"><b>'+esc(x.name)+'</b><span>'+esc(x.text)+'</span><i>Estimated fit '+x.fit+'% · '+esc(x.reason)+(x.rebuild?' · Rebuild needed':'')+'</i></button>').join('');
+  const hooks=o.hooks.map((x,k)=>'<button class="hkc effect" data-kind="hook" data-i="'+k+'"><b>Hook #'+x.id+' '+esc(x.family)+'</b><span>'+esc(x.texts.join(' / '))+'</span><i>Text fit '+x.fit+'% · '+x.secs+' s</i></button>').join('');
+  wsHooksShow('<span class="hint">Selected: <b>'+esc(W.map(w=>w[0]).join(' '))+'</b> · Choose a card to preview. Fit is an estimate, not a quality score.</span>'+
+    (added.length?'<button id="hkNoAuto">Use only my words</button>':extra?'<button id="hkAddWord">Include “'+esc(extra)+'”?</button>':'')+
+    '<div class="effectHead">Caption animations</div>'+captions+'<div class="effectHead">Animated hooks</div>'+
+    (hooks||'<span class="hint">No hook fits these words. Caption animation keeps them.</span>')+
+    '<div id="wsEffectPreview" class="hint"></div>');
+  const na=$('hkNoAuto');if(na)na.onclick=()=>{ws.a=ws.auto.orig[0];ws.b=ws.auto.orig[1];ws.auto=null;wsPaint();wsHookOpen()};
+  const ad=$('hkAddWord');if(ad)ad.onclick=()=>{ws.auto={orig:r,idx:[]};for(let i=next[0];i<=next[1];i++)if(i<r[0]||i>r[1])ws.auto.idx.push(i);ws.a=next[0];ws.b=next[1];wsHookOpen(true)};
+  document.querySelectorAll('#wsHooks .effect').forEach(b=>b.onclick=()=>{
+    const kind=b.dataset.kind,x=kind==='hook'?o.hooks[+b.dataset.i]:o.captions[+b.dataset.i];
+    document.querySelectorAll('#wsHooks .effect').forEach(c=>c.classList.toggle('on',c===b));
+    const motion=/pop|scale/i.test(x.name||'')?'pop':/slide/i.test(x.name||'')?'slide':'fade';
+    $('wsEffectPreview').innerHTML='<div class="effectSample '+motion+'"><b>'+esc(W.map(w=>w[0]).join(' '))+'</b></div><span>Approximate motion preview · '+
+      (kind==='hook'?'Hook replaces captions under it.':'Caption style keeps these words.')+'</span>'+
+      '<button id="wsEffectApply">'+(kind==='hook'?'Apply hook':'Use caption style')+'</button>';
+    $('wsEffectApply').onclick=()=>kind==='hook'?wsApplyHook(x,W):wsApply('style',x.name)})}
 // FLOW's own undo for a hook: Resolve's Cmd+Z doesn't undo script edits. Clips off, captions under it back on.
 async function wsRemoveHook(h){if(!plan||!h)return;$('wsHint').textContent='Removing hook #'+h.preset+'…';
   const r=await runJob('hook_remove',{key:plan.key,id:h.id,timeline:h.timeline});
@@ -699,7 +743,7 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
 async function build(){if(!plan)return;$('build').disabled=true;$('bBar').style.width='10%';log('Building…');
   const r=await runJob('build',plan);$('build').disabled=false;$('bBar').style.width='100%';
   if(r&&r.type==='built'){built=r;if(!pvInfo||pvInfo.key!==plan.key)setTimeout(()=>lpLoad(),0);log('Built '+r.timeline+': '+r.verified+'/'+r.captions+' captions verified, '+r.hook_layers+' hook layers'+(r.problems.length?' · problems at '+r.problems.join(','):'')+(r.archived&&r.archived.length?' · '+r.archived.length+' older version(s) moved to Old (delete me)':''));
-    $('preview').disabled=false;$('pvHook').disabled=!plan.hook;origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));plan.captions.forEach(c=>{c.edited=false});chgCount();if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed'+(r&&r.msg?': '+r.msg:'.'))}
+    $('preview').disabled=false;$('pvHook').disabled=!plan.hook;origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));plan.captions.forEach(c=>{c.edited=false});chgCount();wsBuild();if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed'+(r&&r.msg?': '+r.msg:'.'))}
 $('build').onclick=build;
 
 async function preview(a,b){if(!built||!plan){log('Build the timeline first.');return}$('preview').disabled=true;log('Rendering preview…');

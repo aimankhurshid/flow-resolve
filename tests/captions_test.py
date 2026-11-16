@@ -138,6 +138,16 @@ assert 9 not in ids and 7 not in ids, ("a Comment-style or $$$ style was offered
 assert 3 in ids and 1 in ids and 13 in ids, ids
 assert all(len(o["texts"]) == o["layers"] and all(t.strip() for t in o["texts"]) for o in ops), ops
 assert [o["id"] for o in E.suggest_hooks(W4[:1], 30, CAT)] == [], "one word can't fill 2+ layers"
+styles = [{"name": n, "file": n + ".mp4"} for n in ("Glow Pop Up", "Border Fade", "Shine Word Fade", "Minimal Letter Typewriter")]
+for chosen in (W4[:1], W4[:2]):
+    suggestions = E.suggest_caption_styles(chosen, 30, styles, "Glow Pop Up")
+    assert suggestions and all(x["text"] == " ".join(w[0] for w in chosen) for x in suggestions), suggestions
+    assert all(0 <= x["fit"] <= 100 for x in suggestions), suggestions
+    assert any(x["rebuild"] for x in suggestions if x["name"] != "Glow Pop Up"), suggestions
+os.makedirs(os.path.join(E.TOOLS, "previews"), exist_ok=True)
+json.dump(styles, open(os.path.join(E.TOOLS, "previews", "styles_index.json"), "w"))
+effect = run(E.cmd_effect_suggest, {"words": W4[:1], "fps": 30, "current_style": "Glow Pop Up"})
+assert effect["type"] == "effect_suggest" and effect["captions"] and not effect["hooks"], effect
 r = run(E.cmd_hook_suggest, {"words": W4, "fps": 30})
 assert r["type"] == "hook_suggest" and r["options"] and r["options"][0]["texts"], r
 assert run(E.cmd_hook_suggest, {"words": [["w%d" % i, 1000 + i * 5, 1004 + i * 5] for i in range(12)], "fps": 30})["type"] == "error"

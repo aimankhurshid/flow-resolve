@@ -77,4 +77,16 @@ t3 = TL([Item(W, 0, 10, "HEY", mark=False)])
 d3, _, _ = E.apply_changes(t3, {"key": "k", "captions": [{"start": 0, "end": 10, "style": W, "text": "YO"}]},
                            {"captions": [{"start": 0, "end": 10, "style": W, "text": "HEY"}]})
 assert d3 == 1 and t3.items[0].m, t3.items[0].m
+# "+ One caption": merged caption needs Rebuild (new timing): the captions it replaces stay ON until then, so its
+# words don't vanish from the screen (live 2026-11-16). A really hidden caption elsewhere is still switched off.
+mo = {"key": "k", "base_size": {W: 0.1}, "captions": [
+    {"start": 0, "end": 20, "style": W, "text": "MAKES A LOT OF"}, {"start": 20, "end": 38, "style": W, "text": "VIEWS"},
+    {"start": 38, "end": 49, "style": W, "text": "EVERY WEEK."}, {"start": 60, "end": 70, "style": W, "text": "BYE"}]}
+mi = [Item(W, c["start"], c["end"], c["text"]) for c in mo["captions"]]
+mn = dict(new, captions=[{"start": 0, "end": 46, "style": W, "text": "MAKES A LOT OF VIEWS EVERY"},
+                         {"start": 46, "end": 49, "style": W, "text": "WEEK."}])          # BYE hidden
+_, mr, mrem = E.apply_changes(TL(mi), mn, mo)
+assert {r["start"] for r in mr} == {0, 46}, mr
+assert all(i.GetClipEnabled() for i in mi[:3]), [(i.name, i.GetClipEnabled()) for i in mi[:3]]
+assert mi[3].GetClipEnabled() is False and mrem == 1, (mi[3].GetClipEnabled(), mrem)
 print("apply in place ok")
