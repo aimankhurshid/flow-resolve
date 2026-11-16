@@ -1440,8 +1440,36 @@ def style_blob_tag(name):
     return ("22%02x" % len(b) + b.hex()) if len(b) < 128 else b.hex()
 
 
+def switch_off_stray_hooks(nt, tracks):
+    """FLOW hook copies (GW hook 15, FLOW hook 6 - ...) that came along from the clean clip (an old bug put a hook on it)
+    are switched off on the new build, never deleted: the hooks in the plan are placed on top again (bug 2026-11-17)."""
+    n = 0
+    for tr in tracks:
+        for it in nt.GetItemListInTrack("video", tr) or []:
+            if HOOK_LIB.match(it.GetName() or "") and it.GetClipEnabled():
+                it.SetClipEnabled(False)
+                n += 0 if it.GetClipEnabled() else 1
+    return n
+
+
+def built_in_hook(hook, hooks):
+    """The old-style plan.hook built into the timeline, or None when a placed hook (plan.hooks record, re-placed after
+    the build) already covers it. Both were built on top of each other (bug 2026-11-17, GW-01 Spoken v3/v4: the panel's
+    draft brought plan.hook back next to the record, so Rebuild drew hook #15 twice)."""
+    if not hook or not hook.get("preset"):
+        return hook
+    r = hook.get("range") or [0, 0]
+    for h in hooks or ():
+        hr = h.get("range") or [0, 0]
+        if hr[0] < r[1] and r[0] < hr[1]:
+            return None
+    return hook
+
+
 def _build(p, src, plan, temps, hooks=()):
-    caps, hook = fix_caption_times(plan["captions"]), plan.get("hook")
+    caps, hook = fix_caption_times(plan["captions"]), built_in_hook(plan.get("hook"), hooks)
+    if plan.get("hook") and not hook:
+        log("Hook #%s is already placed on this clip, so it isn't built in a second time." % plan["hook"].get("preset"))
     if not caps:
         fail("The plan has no captions.")
     fps = plan["fps"]
@@ -1618,6 +1646,9 @@ def _build(p, src, plan, temps, hooks=()):
             its = nt.GetItemListInTrack("video", i) or []
             if its and all(text_tool(x) for x in its):
                 nt.SetTrackEnable("video", i, False)
+    stray = switch_off_stray_hooks(nt, range(2, n_orig + 1))
+    if stray:
+        log("Switched off %d old hook clip(s) that sat on %s itself (FLOW puts the hook back on top)." % (stray, src.GetName()))
 
     log("Writing caption text…")
     bystart = {c["start"]: c for c in caps}
