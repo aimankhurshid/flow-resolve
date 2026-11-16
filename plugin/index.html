@@ -826,7 +826,7 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
   ws.a=ws.b=-1;wsHooksClose();renderPlan(true);chgCount();lpFrame();
   // put the hook straight onto a timeline (no rebuild): the FLOW build if there is one, else whatever is open in Resolve
   // (e.g. a timeline you captioned yourself). Each line lands when its words are said; FLOW captions under it are removed.
-  const tgt=built&&built.timeline?built.timeline:null;
+  const tgt=(built&&built.key===plan.key&&built.timeline)||(typeof plan.built==='string'&&plan.built)||null;   // the saved plan knows its build after a panel reload (`built` is empty then): the hook goes on the BUILD, never the clean clip
   $('wsHint').textContent='Putting hook #'+opt.id+' onto '+(tgt||'the open timeline')+'…';
   let r2;try{r2=await runJob('hook_apply',Object.assign({preset:opt.id,key:plan.key,words:W.map(w=>[w[0],w[1],w[2]])},tgt?{timeline:tgt}:{}))}finally{hookPlacing=false}
   if(r2&&r2.type==='hook_applied'){plan.hook.placed=true;if(r2.hooks)plan.hooks=r2.hooks;if(r2.range)plan.hook.range=r2.range;ws.hist.pop();if(!r2.removed_at)wsBuild();   // undo = ✕ Remove (it changes Resolve too)

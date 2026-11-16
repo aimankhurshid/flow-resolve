@@ -170,3 +170,7 @@ Panel reopen: `loadSavedPlan` calls `lpLoad(true)` -> `pvsource {cached_only:tru
 
 ## Live in Resolve: verified live
 Aiman tested Live in Resolve (drag caption in preview -> Resolve follows by itself): works. Aiman also live-checked: pack caption height via Apply, Make clips on fresh bin, Rename / Change tag, short names step 5 (Build, hook, v2). All work. No open live tests.
+
+
+## Hook goes on the BUILD after a panel reload (latest)
+Found from Aiman's log: after a reload the panel's `built` is empty, so `wsApplyHook` sent no timeline and the hook landed on the open CLEAN clip (GW-01 Spoken, "0 captions switched off") while v2 kept its captions. Now `tgt` falls back to `plan.built` (saved plan's build name). Test: tests/word_edit_test.js (built=null + plan.built). Mock-tested only; Aiman's Rebuild afterwards (v3) put the hook back fine. Live check: reload FLOW on a built clip, place a hook, hint should say it is on the `vN` build and N captions switched off.

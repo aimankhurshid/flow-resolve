@@ -85,11 +85,14 @@ await p.click('#wsHk');await p.waitForSelector('#wsHooks .hkc');
 ok(await p.$eval('#wsHooks',e=>getComputedStyle(e).display!=='none'),'the hook suggestions show');
 ok((await p.$$eval('#wsHooks .hkc[data-kind="hook"]',b=>b.map(x=>x.dataset.i))).join(',')==='0,1','only the suggested animated styles (no plain text hook)');
 ok((await p.textContent('#wsHooks .hkc[data-kind="hook"][data-i="0"]')).includes('#13')&&(await p.textContent('#wsHooks .hkc[data-kind="hook"][data-i="0"]')).includes('HEY / MIKE / HOW'),'a suggestion shows the style and how the words split across its lines');
+// after a panel reload `built` is empty but the saved plan knows its build: the hook must still go on the BUILD (not the clean clip that is open)
+await p.evaluate(()=>{window.__b=built;plan.built=built.timeline;built=null});
 await p.click('#wsHooks .hkc[data-kind="hook"][data-i="0"]');await p.evaluate(()=>{window.__haDelay=true});await p.click('#wsEffectApply');await p.waitForTimeout(150);
 // bug #9: while the hook is being put on the timeline the counter must not say "N lines changed, press Apply"
 ok(!/changed|Press Apply/.test(await p.textContent('#chgInfo')),'no stale "lines changed" while a hook is being placed: '+await p.textContent('#chgInfo'));
 await p.waitForTimeout(600);await p.evaluate(()=>{window.__haDelay=false});
 const ha=await p.evaluate(()=>window.__ha);
+await p.evaluate(()=>{built=window.__b;plan.built=null});
 ok(ha&&ha.timeline==='T1 FLOW v1'&&ha.preset===13&&ha.words.length===3,'picking a hook puts it straight onto the built timeline: '+JSON.stringify(ha));
 ok((await p.textContent('#wsHint')).includes('Remove'),'the hint says it is placed and how to undo');
 ok((await p.textContent('#wsHookList')).includes('Hook #13'),'placed hooks are listed with a Remove button');
