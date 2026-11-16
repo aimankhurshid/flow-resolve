@@ -1196,7 +1196,7 @@ const FD_STEPS=['video','make','review','captions'],FD_HINT={video:'Press Find b
 function fdStepApply(step){if(!FD_STEPS.includes(step))step='video';fd.step=step;const i=FD_STEPS.indexOf(step);
   document.querySelectorAll('#fdSteps span').forEach(e=>{const j=FD_STEPS.indexOf(e.dataset.s);e.classList.toggle('cur',j===i);e.classList.toggle('done',j<i)});
   $('fdStepHint').textContent=FD_HINT[step];
-  $('fdMakeCard').classList.toggle('fdOff',step!=='make');$('fdRevCard').classList.toggle('fdOff',step!=='review');$('fdCapRow').style.display=step==='captions'?'flex':'none'}
+  $('fdMakeCard').classList.toggle('fdOff',step!=='make');$('fdCapRow').style.display=step==='captions'?'flex':'none'}
 $('fdCapGo').onclick=()=>showTab('clip');
 // "Redo analysis" re-asks Claude and the picks can change: first press asks, second press (within 4 s) runs
 $('fdFind').onclick=async()=>{if($('fdFind').textContent==='Redo analysis'&&!fd.armed){fd.armed=true;$('fdFind').textContent='Sure? Claude\'s picks can change (press again)';

@@ -21,6 +21,7 @@ await p.click('#tabFind').catch(()=>{});await p.waitForTimeout(300);
 ok((await p.textContent('#fdNowT')).includes('not analysed'),'shows the open timeline video, not analysed: '+await p.textContent('#fdNowT'));
 ok(await p.$eval('#fdMore',d=>!d.open),'extra options are folded away');
 ok(await p.$eval('#fdSteps span.cur',e=>e.dataset.s)==='video','step 1 is current before analysis');
+ok(await p.$eval('#fdRevCard',e=>!e.classList.contains('fdOff')),'Review card is never dimmed (rename must stay usable)');
 ok(await p.$eval('#fdMakeCard',e=>e.classList.contains('fdOff')),'Make card dimmed until step 2');
 await p.click('#fdFind');await p.waitForTimeout(800);
 const calls=await p.evaluate(()=>window.__calls.join(' '));
