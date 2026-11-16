@@ -282,7 +282,13 @@ def R(strict=True):
         if not strict:
             return None
         fail("Resolve's scripting module wasn't found. Is DaVinci Resolve Studio installed in /Applications?")
-    raw = d.scriptapp("Resolve")
+    # the connect itself is watched too: a connect that never returns (Resolve crashed mid-connect, 2026-11-16) held
+    # the Resolve lock and the panel's job queue for good, with no heartbeat for the call watcher to see
+    beat("%.3f %g scriptapp" % (time.time(), CONNECT_LIMIT))
+    try:
+        raw = d.scriptapp("Resolve")
+    finally:
+        beat("")
     if not raw:
         if not strict:
             return None
@@ -296,6 +302,7 @@ def R(strict=True):
 # clears it after. flow_freeze.py --calls watches that file for the whole job, so a hang in ANY command (not only
 # build) is caught at the call that hung, with a thread sample, instead of the panel spinning forever.
 CALL_LIMIT = float(os.environ.get("FLOW_CALL_TIMEOUT", "90"))
+CONNECT_LIMIT = float(os.environ.get("FLOW_CONNECT_TIMEOUT", "20"))
 SLOW_CALLS = {"ImportTimelineFromFile": 300, "ImportMedia": 300, "SaveProject": 180, "DuplicateTimeline": 180,
               "CreateTimelineFromClips": 180, "AppendToTimeline": 180, "ExportTimeline": 180, "LoadProject": 300,
               "ImportFusionComp": 120, "CreateCompoundClip": 180, "DeleteTimelines": 120, "DeleteClips": 120}
