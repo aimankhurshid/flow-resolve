@@ -544,7 +544,7 @@ def cmd_status(_):
     emit("status", **ok)
 
 
-HOOK_LIB = re.compile(r"^FLOW hook\b")
+HOOK_LIB = re.compile(r"^(?:FLOW hook\b|[A-Z0-9]{2,4} hook \d+)")   # old "FLOW hook 6 - words" and short "GW hook 6"
 
 
 def open_timeline(p, t):
@@ -1090,10 +1090,32 @@ def versioned(p, base, label):
 
 
 def next_name(p, base):
+    if SHORT_CLIP.match(base):     # short clip 'GW-01 Reordered' -> 'GW-01 Reordered v2'
+        names = [p.GetTimelineByIndex(k).GetName() for k in range(1, p.GetTimelineCount() + 1)]
+        return short_build_name(names, base)
     return versioned(p, base, "FLOW")
 
 
-FLOW_SUFFIX = re.compile(r"\s+FLOW v\d+$")
+SHORT_CLIP = re.compile(r"^([A-Z0-9]{2,4})-\d{2,} \S")     # 'GW-01 Reordered'
+_V_END = re.compile(r"\s+v\d+$")
+
+
+class _BuildSuffix:
+    """Recognises a FLOW build name: old 'X FLOW v2' or short 'GW-01 Reordered v2'. A plain 'Edit v2' is NOT a build.
+    search()/sub() behave like the old compiled regex so every caller keeps working."""
+    def search(self, name):
+        name = str(name or "")
+        m = re.search(r"\s+FLOW v\d+$", name)
+        if m:
+            return m
+        return _V_END.search(name) if SHORT_CLIP.match(name) else None
+
+    def sub(self, repl, name):
+        m = self.search(name)
+        return str(name)[:m.start()] + repl + str(name)[m.end():] if m else str(name)
+
+
+FLOW_SUFFIX = _BuildSuffix()
 OLD_BIN = "Old (delete me)"
 
 
@@ -1148,7 +1170,7 @@ def remember_build_source(plan, src, built, built_key):
 def archive_old_builds(p, new_name):
     """Rebuilding replaces: older 'X FLOW v<k>' builds of the same base go to 'FLOW clips / Old (delete me)'. Moved, never
     deleted. Returns the names moved."""
-    pat = re.compile(r"^%s FLOW v\d+$" % re.escape(FLOW_SUFFIX.sub("", new_name)))
+    pat = re.compile(r"^%s (?:FLOW )?v\d+$" % re.escape(FLOW_SUFFIX.sub("", new_name)))
     old = []
     for k in range(1, p.GetTimelineCount() + 1):
         t = p.GetTimelineByIndex(k)
@@ -2730,6 +2752,30 @@ def next_clip_number(tag):
     return d["counts"][tag]
 
 
+def clip_number(source, tag, clip_id):
+    """Same clip of the same source always gets the same number (making it again keeps 'GW-01'); new clips count up."""
+    d = _tags_load()
+    d.setdefault("clips", {})
+    k = "%s|%s" % (source, clip_id)
+    if k not in d["clips"]:
+        d["counts"][tag] = int(d["counts"].get(tag, 0)) + 1
+        d["clips"][k] = d["counts"][tag]
+        _tags_save(d)
+    return d["clips"][k]
+
+
+def set_long_name(t, long_name):
+    """Keep the long original name in the clip's Comments (Notes) and read it back. Returns True when it stuck."""
+    try:
+        mpi = t.GetMediaPoolItem()
+        if not mpi:
+            return False
+        mpi.SetClipProperty("Comments", long_name)
+        return (mpi.GetClipProperty("Comments") or "") == long_name
+    except Exception:
+        return False
+
+
 def clip_short_name(tag, n, label):
     return "%s-%02d %s" % (tag, n, label)
 
@@ -3225,7 +3271,13 @@ def cmd_clips_make(args):
             segs = FE.plan_segments(v, cc, words, cfps, tighten=args.get("tighten", True), pace=args.get("pace"), laughs=laughs)
             if not segs:
                 continue    # this variant doesn't exist for this clip (no setup / no order)
-            base_name = FE.clip_name(c["id"], c["start"], c.get("title") or c.get("hook") or "", v, os.path.basename(ep.get("file", "")))
+            long_name = FE.clip_name(c["id"], c["start"], c.get("title") or c.get("hook") or "", v, os.path.basename(ep.get("file", "")))
+            tag = clean_tag(args.get("tag")) or get_tag(ep["file"])
+            if tag:
+                set_tag(ep["file"], tag)
+                base_name = clip_short_name(tag, clip_number(ep["file"], tag, c["id"]), FE.VARIANT_LABEL.get(v, "Spoken"))
+            else:
+                base_name = long_name      # no tag asked yet: old long names
             name = free_name(p, base_name)
             nt = mp.CreateEmptyTimeline(name)
             if not nt:
@@ -3261,11 +3313,13 @@ def cmd_clips_make(args):
                 if (c.get("cuts") or FE.filler_spans(words, a_, b_)) and not nmark and mode == "suggest":
                     warn.add("Resolve wouldn't add the suggestion markers.")
             dur = (nt.GetEndFrame() - nt.GetStartFrame()) / float(fps_of(nt) or 25)
+            if base_name != long_name:
+                set_long_name(nt, long_name)
             gone = archive_old_makes(p, base_name, name)
             if gone:
                 archived.extend(gone)
                 log("Replaced %d older version(s) of this clip (moved to '%s')." % (len(gone), OLD_BIN))
-            made.append({"id": c["id"], "variant": v, "timeline": name, "dur": round(dur, 1), "status": "review",
+            made.append({"id": c["id"], "variant": v, "timeline": name, "long": long_name, "dur": round(dur, 1), "status": "review",
                          "tags": c.get("tags", []), "why": c.get("why", []), "start": c["start"], "end": c["end"],
                          "cuts": c.get("cuts") or [], "auto": c["id"] in auto_ids, "mode": mode,
                          "applied": mode == "cut" and bool(c.get("cuts")), "markers": nmark})
@@ -3987,7 +4041,8 @@ def _hook_apply(args):
         lib = hook_library(p, meta)
         mp = p.GetMediaPool()
         said = re.sub(r"[^A-Za-z0-9 ']+", "", " ".join(w[0] for w in words))[:40].strip()
-        name = free_name(p, "FLOW hook %d - %s" % (meta["id"], said))
+        sm = SHORT_CLIP.match(FLOW_SUFFIX.sub("", t.GetName()))
+        name = free_name(p, short_hook_name(sm.group(1), meta["id"]) if sm else "FLOW hook %d - %s" % (meta["id"], said))
         copy = lib.DuplicateTimeline(name)
         if not copy or copy.GetName() != name:
             fail("Resolve couldn't copy hook style #%d. Nothing was changed." % meta["id"])
@@ -4083,10 +4138,10 @@ def cmd_hook_remove(args):
         for n in range(1, t.GetTrackCount("video") + 1):
             for it in t.GetItemListInTrack("video", n) or []:
                 nm = it.GetName() or ""
-                if rec and any(l["track"] == n and l["start"] == it.GetStart() for l in rec["lines"]) and nm.startswith("FLOW hook"):
+                if rec and any(l["track"] == n and l["start"] == it.GetStart() for l in rec["lines"]) and HOOK_LIB.search(nm):
                     hook_items.append(it)
                     empty.add(n)
-                elif not rec and nm.startswith("FLOW hook"):     # an older hook with no record: take its clips off
+                elif not rec and HOOK_LIB.search(nm):     # an older hook with no record: take its clips off
                     hook_items.append(it)
                     empty.add(n)
                 elif rec and it.GetStart() in rec["off"] and not it.GetClipEnabled():

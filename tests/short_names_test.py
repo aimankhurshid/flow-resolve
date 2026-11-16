@@ -31,4 +31,47 @@ assert E.short_build_name([], 'GW-01 Reordered') == 'GW-01 Reordered v1'
 assert E.short_build_name(['GW-01 Reordered v1', 'GW-01 Reordered v2'], 'GW-01 Reordered') == 'GW-01 Reordered v3'
 assert E.short_build_name(['GW-01 Reordered v1'], 'GW-01 Reordered v1') == 'GW-01 Reordered v2'   # build from a build
 assert E.short_build_name(['GW-02 Reordered v1'], 'GW-01 Reordered') == 'GW-01 Reordered v1'    # other clip's builds ignored
+
+# ---- step 2: short names are recognised as builds / hooks, plain names are not
+assert E.FLOW_SUFFIX.search('GW-01 Reordered v2') and E.FLOW_SUFFIX.search('George FLOW v1')
+assert not E.FLOW_SUFFIX.search('Edit v2') and not E.FLOW_SUFFIX.search('GW-01 Reordered')   # clean clip / user timeline
+assert E.FLOW_SUFFIX.sub('', 'GW-01 Reordered v2') == 'GW-01 Reordered'
+assert E.FLOW_SUFFIX.sub('', 'George FLOW v1') == 'George'
+assert E.FLOW_SUFFIX.sub('', 'Edit v2') == 'Edit v2'
+assert E.HOOK_LIB.search('GW hook 6') and E.HOOK_LIB.search('FLOW hook #13') and E.HOOK_LIB.search('FLOW hook 6 - pays')
+assert not E.HOOK_LIB.search('GW-01 Reordered v2') and not E.HOOK_LIB.search('Hook of the day')
+
+
+class TL:
+    def __init__(self, name, item=None): self.name, self.item = name, item
+    def GetName(self): return self.name
+    def GetMediaPoolItem(self): return self.item
+
+
+class Item:
+    def __init__(self): self.props = {}
+    def SetClipProperty(self, k, v): self.props[k] = v
+    def GetClipProperty(self, k): return self.props.get(k)
+
+
+class Proj:
+    def __init__(self, names): self.t = [TL(n) for n in names]
+    def GetTimelineCount(self): return len(self.t)
+    def GetTimelineByIndex(self, i): return self.t[i - 1]
+
+
+assert E.next_name(Proj(['GW-01 Reordered', 'GW-01 Reordered v1']), 'GW-01 Reordered') == 'GW-01 Reordered v2'
+assert E.next_name(Proj(['GW-01 Reordered', 'GW-01 Reordered v1']), 'GW-01 Reordered v1') == 'GW-01 Reordered v2'
+assert E.next_name(Proj(['George', 'George FLOW v1']), 'George') == 'George FLOW v2'    # old style unchanged
+
+# stable clip numbers per (source, clip id)
+a = E.clip_number('vid.mp4', 'ZZ', 'c1')
+b = E.clip_number('vid.mp4', 'ZZ', 'c2')
+assert (a, b) == (1, 2) and E.clip_number('vid.mp4', 'ZZ', 'c1') == 1 and E.clip_number('vid.mp4', 'ZZ', 'c3') == 3
+
+# long name kept in Notes (Comments) and read back
+it = Item()
+assert E.set_long_name(TL('GW-01 Reordered', it), 'George washington 0m49 - Reordered') is True
+assert it.props['Comments'] == 'George washington 0m49 - Reordered'
+assert E.set_long_name(TL('x', None), 'n') is False
 print('short names ok')
