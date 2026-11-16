@@ -264,7 +264,7 @@ body{padding-bottom:26px}
     <div class="hint" id="fdNowT">Checking the open timeline…</div>
     <div class="row"><button class="pri" id="fdFind" style="flex:1">Find best clips</button></div>
     <div class="bar"><i id="fdFindBar"></i></div>
-    <div class="hint">Put the video on a timeline (Media Pool: right-click it &gt; Create New Timeline Using Selected Clips), then press Find best clips. FLOW transcribes it, ranks it, and Claude picks the best clips. Then tick one and press Make timelines.</div></div>
+    <div class="hint" id="fdFindHint">Put the video on a timeline (Media Pool: right-click it &gt; Create New Timeline Using Selected Clips), then press Find best clips.</div></div>
   <details id="fdMore" class="card"><summary>Advanced (analyze, smart pass, load picks, pack path, proxies, YouTube info, several videos)</summary>
   <div class="card" id="fdProxy"><h3>Proxies <span id="fdProxyS">not checked</span></h3><div class="hint" id="fdProxyT"></div><div class="row"><button id="fdProxyB">Check</button></div></div>
   <div class="card"><h3>1 · Episode <span id="fdInfo"></span></h3>
@@ -1183,7 +1183,7 @@ async function fdNow(force){const r=await runJob('tl_video',{});if(r&&r.type==='
   if(r.analysed&&(force||!fd.ep||!(fd.ep.keys||[]).includes(r.key)||(r.smart&&!fd.ep.smart))){   // force: re-read made timelines (some may be gone)
   const e=await runJob('episode_load',{key:r.key});if(e&&e.type==='episode'){fd.files=[];fdSetAll([e])}}
   else if(!r.analysed&&fd.ep&&!(fd.ep.keys||[]).includes(r.key))fdClear();
-  fdStepApply(r.flow_step||(r.smart?'make':'video'));
+  fdStepApply(r.flow_step||(r.smart?'make':'video'));$('fdFindHint').style.display=r.analysed?'none':'';$('fdFind').classList.toggle('pri',!r.analysed||!r.smart);
   if(!fd.armed)$('fdFind').textContent=r.analysed?(r.smart?'Redo analysis':'Get Claude\'s picks'):'Find best clips';return r}
 // guided steps: the ENGINE says which step (flow_step, from disk); the panel only dims the others
 const FD_STEPS=['video','make','review','captions'],FD_HINT={video:'Press Find best clips.',make:'Tick clips, give a short tag, press Make timelines.',review:'Keep, Skip or Fix each timeline (J/K, 1 / 2 / 3).',captions:'Open a kept timeline and build its captions.'};
