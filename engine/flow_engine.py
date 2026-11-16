@@ -3365,6 +3365,20 @@ def _fade_audio(tl, n, frames=FADE_FRAMES):
     return ok
 
 
+def make_sig(segs, shape, fit, args, mode):
+    """What a made timeline is made of: same cuts + same settings = the same timeline."""
+    raw = json.dumps([[list(map(int, s)) for s in segs], shape, fit, bool(args.get("punch")), bool(args.get("fade")), mode])
+    return hashlib.sha1(raw.encode()).hexdigest()[:12]
+
+
+def existing_make(made, tl_names, cid, variant):
+    """The newest made record of this clip+version whose timeline still exists (any bin: To review, Keep, Skip, Fix)."""
+    for m in reversed(made or []):
+        if m.get("id") == cid and m.get("variant") == variant and m.get("timeline") in tl_names:
+            return m
+    return None
+
+
 def cmd_clips_make(args):
     """Find clips, step 3: one timeline per clip (and per variant) in the 'FLOW clips / To review' bin. They only
     reference the footage already in the media pool, so they use its proxies and cost no render."""
@@ -3429,6 +3443,14 @@ def cmd_clips_make(args):
         if c.get("cuts"):
             learn["cuts"][c["id"]] = c["cuts"]
     todo = [(c, v) for c in wanted for v in variants]
+    only = {(o[0], o[1]) for o in (args.get("only") or [])}
+    if only:            # "make again anyway" for the ones skipped below: just those, not the whole ticked list
+        todo = [(c, v) for c, v in todo if (c["id"], v) in only]
+    # fail-safe (2026-11-17): a clip+version whose timeline still exists and was made with the same settings is not made
+    # again (it made a copy and moved the first one to Old). remake:true (he said "make again anyway") skips the check.
+    prev_made = _jload(os.path.join(EPI, key, "made.json"), []) or []
+    tl_names = {p.GetTimelineByIndex(k).GetName() for k in range(1, p.GetTimelineCount() + 1)}
+    same = []
     mp.SetCurrentFolder(review)
     try:
         for n, (c, v) in enumerate(todo, 1):
@@ -3437,6 +3459,12 @@ def cmd_clips_make(args):
             segs = FE.plan_segments(v, cc, words, cfps, tighten=args.get("tighten", True), pace=args.get("pace"), laughs=laughs)
             if not segs:
                 continue    # this variant doesn't exist for this clip (no setup / no order)
+            sig = make_sig(segs, shape, fitmode, args, mode)
+            prev = existing_make(prev_made, tl_names, c["id"], v)
+            if prev and not args.get("remake") and prev.get("sig") in (None, sig):
+                same.append({"id": c["id"], "variant": v, "timeline": prev["timeline"], "status": prev.get("status"),
+                             "changed": False})
+                continue
             long_name = FE.clip_name(c["id"], c["start"], c.get("title") or c.get("hook") or "", v, os.path.basename(ep.get("file", "")))
             tag = clean_tag(args.get("tag")) or get_tag(ep["file"])
             if tag:
@@ -3488,7 +3516,7 @@ def cmd_clips_make(args):
             made.append({"id": c["id"], "variant": v, "timeline": name, "long": long_name, "dur": round(dur, 1), "status": "review",
                          "tags": c.get("tags", []), "why": c.get("why", []), "start": c["start"], "end": c["end"],
                          "cuts": c.get("cuts") or [], "auto": c["id"] in auto_ids, "mode": mode,
-                         "applied": mode == "cut" and bool(c.get("cuts")), "markers": nmark})
+                         "applied": mode == "cut" and bool(c.get("cuts")), "markers": nmark, "sig": sig})
     finally:
         try:
             mp.SetCurrentFolder(prev_folder)
@@ -3503,7 +3531,10 @@ def cmd_clips_make(args):
     old = _jload(os.path.join(EPI, key, "made.json"), [])
     names = {m["timeline"] for m in made}
     json.dump([m for m in old if m["timeline"] not in names] + made, open(os.path.join(EPI, key, "made.json"), "w"))
-    emit("clips_made", key=key, made=made, failed=bad, folder=CLIPS_BIN + " / To review", warn=sorted(warn), learn=learn, archived=archived)
+    if same:
+        log("Already made (still in the project, same settings): %s. Not made again." % ", ".join(m["timeline"] for m in same))
+    emit("clips_made", key=key, made=made, failed=bad, folder=CLIPS_BIN + " / To review", warn=sorted(warn), learn=learn,
+         archived=archived, same=same)
 
 
 def cmd_clip_review(args):
