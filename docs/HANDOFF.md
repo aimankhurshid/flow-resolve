@@ -76,7 +76,7 @@ Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)`
 - Dead-PID beat/fault files are archived on startup since ee26070 (see current checkpoint).
 - bugs.jsonl lines 1 (04:21 fake freeze from an old test) can be ignored; Aiman may move freezes 040551–042101 to Bin.
 - New bugs.jsonl timestamps use UTC ISO milliseconds since ef7afa5; older entries retain their original format.
-- Backlog after hooks: "Hey" own space, captions redesign step 4 (bug #6), bug #9, Apply rewrites every caption.
+- Backlog after hooks: captions redesign step 4 (bug #6), bug #9, Apply rewrites every caption. ("Hey" own space: done, Aiman checked.)
 
 ## Older notes — 2026-11-16
 
