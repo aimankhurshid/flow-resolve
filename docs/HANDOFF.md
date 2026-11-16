@@ -1,5 +1,9 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## NEXT TASK (Aiman, 2026-11-17): preview edits go live in Resolve
+Aiman: "anything on the preview should be controlled and change live in DaVinci" (he dragged captions low in the preview, Resolve stayed mid-frame; that bug is fixed in 98a9cba: pack styles ignored plan.y, `caption_center_y`, tests/pack_height_test.py, mock-tested only, live check = Apply on GW-01 Spoken v2).
+Plan: debounced auto-apply (~1.5 s after the last placement / size / colour / text / hide change) through the existing `apply` path (changed captions only, `comp.Lock()/Unlock()`, Media page), via the job queue + lock, never during Make/Build; timing changes stay manual (Rebuild). "Live in Resolve" switch (default on). Resolve segfaulted from many Fusion edits before (design rule 5): throttle + one apply in flight. Test the debounce in tests/*_ui_test.js; live test by Aiman clicks.
+
 ## ONE button "Make clips" DONE (2026-11-17), mock-tested only, NOT live
 Panel `#fdAuto` (top of "This video", shown at steps video/make): no video on timeline -> `tl_from_source`; not analysed/no picks -> analyse + smart pass (`fdFindRun`, extracted from the Find button); empty tag -> initials of the file name (George washington -> GW); ticks Claude's picks (else top 3); runs `fdMake`; refreshes the step to Review. A failed step stops the chain with the engine's message. Step-by-step buttons (Use selected video, Find best clips) moved into Advanced. Keep/Skip stays manual. Test tests/one_button_test.js. Not done: auto Captions Build on Keep; live test (Aiman: select the video, press Make clips on a fresh bin).
 
