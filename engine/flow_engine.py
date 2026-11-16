@@ -3534,6 +3534,56 @@ def cmd_rename_family(args):
     emit("renamed", renamed=names, old_key=old_key, new_key=new_key, family=list(names.values()))
 
 
+def cmd_rename_tag(args):
+    """Change a tag everywhere: 'GW-01 Reordered' (+ its builds) -> 'XY-01 Reordered', 'GW hook 6' -> 'XY hook 6', and tags.json.
+    args: old, new (2-4 letters/digits). Nothing is renamed if the new tag is invalid, unknown old, in use, or any new name is taken."""
+    old, new = clean_tag(args.get("old")), clean_tag(args.get("new"))
+    if not old or not new:
+        fail("A tag is 2 to 4 letters or numbers (like GW).")
+    if old == new:
+        emit("tag_renamed", old=old, new=new, renamed={})
+        return
+    d = _tags_load()
+    if new in d["counts"] or new in d["tags"].values():
+        fail("The tag %s is already used by another video. Nothing was renamed." % new)
+    p = project()
+    tls = [p.GetTimelineByIndex(k) for k in range(1, p.GetTimelineCount() + 1)]
+    pre, hpre = old + "-", old + " hook "
+    mine = [t for t in tls if t.GetName().startswith(pre) and SHORT_CLIP.match(t.GetName()) or t.GetName().startswith(hpre)]
+    if not mine:
+        fail("No timelines use the tag %s." % old)
+    swap = lambda n: new + n[len(old):]
+    taken = {t.GetName() for t in tls} - {t.GetName() for t in mine}
+    clash = [t.GetName() for t in mine if swap(t.GetName()) in taken]
+    if clash:
+        fail("%s would clash with an existing timeline. Nothing was renamed." % swap(clash[0]))
+    done, handled, keys = {}, set(), {}
+    bases = [t for t in mine if SHORT_CLIP.match(t.GetName()) and not FLOW_SUFFIX.search(t.GetName())]
+    for b in bases:
+        stem = b.GetName()
+        pat = re.compile(r"^%s (?:FLOW )?v\d+$" % re.escape(stem))
+        group = [b] + [t for t in mine if t is not b and pat.match(t.GetName())]
+        names, ok_, nk = rename_group(p, group, swap(stem))
+        done.update(names)
+        handled.update(g.GetName() for g in group)
+        if ok_:
+            keys[ok_] = nk
+    for t in mine:                                   # hook copies and builds whose clean clip is gone
+        n = t.GetName()
+        if n in handled or n in done.values():
+            continue
+        if t.SetName(swap(n)) and t.GetName() == swap(n):
+            done[n] = swap(n)
+        else:
+            log("Couldn't rename %s." % n)
+    d["tags"] = {k: (new if v == old else v) for k, v in d["tags"].items()}
+    if old in d["counts"]:
+        d["counts"][new] = d["counts"].pop(old)
+    _tags_save(d)
+    save()
+    emit("tag_renamed", old=old, new=new, renamed=done, keys=keys)
+
+
 def cmd_keep(args):
     p = project()
     t = timeline_by_name(p, args["timeline"]) if args.get("timeline") else p.GetCurrentTimeline()
@@ -4051,6 +4101,16 @@ def cmd_hook_apply(args):
     emit("hook_applied", **_hook_apply(args))
 
 
+def hook_copy_name(p, tag, hook_id):
+    """'GW hook 6', or 'GW hook 6 #2' when taken (a bare 'GW hook 6 2' reads like hook number 62)."""
+    base, names, n, name = short_hook_name(tag, hook_id), timeline_names(p), 1, None
+    name = base
+    while name in names:
+        n += 1
+        name = "%s #%d" % (base, n)
+    return name
+
+
 def _hook_apply(args):
     """Put an animated hook straight onto the open (captioned) timeline: each line at the moment its words are said,
     on its own top track, with the selected words written in, and the captions under it switched off. Nothing is rebuilt.
@@ -4084,7 +4144,7 @@ def _hook_apply(args):
         mp = p.GetMediaPool()
         said = re.sub(r"[^A-Za-z0-9 ']+", "", " ".join(w[0] for w in words))[:40].strip()
         sm = SHORT_CLIP.match(FLOW_SUFFIX.sub("", t.GetName()))
-        name = free_name(p, short_hook_name(sm.group(1), meta["id"]) if sm else "FLOW hook %d - %s" % (meta["id"], said))
+        name = hook_copy_name(p, sm.group(1), meta["id"]) if sm else free_name(p, "FLOW hook %d - %s" % (meta["id"], said))
         copy = lib.DuplicateTimeline(name)
         if not copy or copy.GetName() != name:
             fail("Resolve couldn't copy hook style #%d. Nothing was changed." % meta["id"])
@@ -4337,7 +4397,7 @@ def cmd_tl_video(args):
          smart=os.path.exists(os.path.join(EPI, key, "smart.json")))
 
 
-COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "rename_family": cmd_rename_family, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 OFFLINE = {"selftest", "mtranscribe", "moments", "story"}   # never touch Resolve: no call watcher
 

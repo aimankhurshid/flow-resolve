@@ -17,6 +17,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__args={};
   if(c==='clips_make')return{type:'clips_made',key:'m_1',folder:'FLOW clips / To review',failed:[],made:a.clips.flatMap(k=>a.variants.filter(v=>v!=='context'||k.setup).filter(v=>v!=='reorder').map(v=>({id:k.id,variant:v,timeline:k.id+' '+v,dur:20,status:'review',tags:k.tags,why:k.why,start:k.start,end:k.end})))};
   if(c==='clip_review')return{type:'reviewed',moved:a.items.map(i=>i.timeline),failed:[]};
   if(c==='rename_family'){window.__rn=a;return{type:'renamed',renamed:{[a.timeline]:a.name+' Spoken'},old_key:'a',new_key:'b',family:[]}}
+  if(c==='rename_tag'){window.__rt=a;return{type:'tag_renamed',old:a.old,new:a.new,renamed:{}}}
   if(c==='clip_open')return{type:'clip_opened',timeline:a.timeline};
   if(c==='clips_post'){window.__post=a;return{type:'clips_posted',wrote:a.items.length,campaign:'Acme',results:a.items.map(i=>({timeline:i.timeline,file:'/x',text:'t',issues:[{tier:'block',msg:'Missing hashtag #acme'}]}))}}
   if(c==='clips_shape'){window.__shape=a;return{type:'clips_shaped',done:a.items.map(i=>i.timeline),failed:[],warn:[]}}
@@ -34,5 +35,7 @@ await p.click('#fdRev .rev',{position:{x:2,y:2}});await p.waitForTimeout(100);
 await p.fill('#fdRnName','GW-09 New');await p.click('#fdRnGo');await p.waitForTimeout(300);
 ok(await p.evaluate(()=>window.__rn.name)==='GW-09 New','rename_family got the name');
 ok((await p.textContent('#fdRev')).includes('GW-09 New Spoken'),'review list shows the new name');
+p.on('dialog',d=>d.accept());await p.fill('.fdTag','ab');await p.click('.fdTagGo');await p.waitForTimeout(300);
+ok(await p.evaluate(()=>window.__rt&&window.__rt.old+'>'+window.__rt.new)==='XY>AB','rename_tag got old>new');
 ok(!errs.length,errs.join('|'));
 console.log('short names ui ok');await b.close()})();

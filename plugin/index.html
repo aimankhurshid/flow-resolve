@@ -1207,9 +1207,17 @@ window.addEventListener('focus',onFocus);
 // short name tag per source video (GW -> "GW-01 Reordered"). Empty = old long names. Saved by the engine on Make.
 function fdTagBox(){const box=$('fdTags');if(!box||!fd.ep)return;box.innerHTML='';
   fd.ep.keys.forEach((k,i)=>{const e=fd.eps[k]||{};const d=document.createElement('div');d.className='row';
-    d.innerHTML='<label class="hint" style="flex:1">Short tag for '+esc(fbn(e.file||''))+' <input class="fdTag" data-key="'+esc(k)+'" maxlength="4" style="width:60px;text-transform:uppercase" placeholder="e.g. GW" value="'+esc(e.tag||'')+'"></label>';
+    d.innerHTML='<label class="hint" style="flex:1">Short tag for '+esc(fbn(e.file||''))+' <input class="fdTag" data-key="'+esc(k)+'" maxlength="4" style="width:60px;text-transform:uppercase" placeholder="e.g. GW" value="'+esc(e.tag||'')+'"></label>'+(e.tag?'<button class="fdTagGo" title="Rename every clip, build and hook copy that uses the saved tag">Change tag</button>':'');
+    const gb=d.querySelector('.fdTagGo');if(gb)gb.onclick=()=>fdTagChange(k);
     box.appendChild(d)});
   const h=document.createElement('div');h.className='hint';h.textContent='Clips are named like GW-01 Reordered. Leave empty for the long names.';box.appendChild(h)}
+async function fdTagChange(k){const e=fd.eps[k],nw=fdTagFor(k).toUpperCase();
+  if(!e||!e.tag)return;if(!nw||nw===e.tag){$('fdMkOut').textContent='Type a different tag (2 to 4 letters) in the box first.';return}
+  if(!confirm('Rename every timeline with tag '+e.tag+' to '+nw+'?\n\nClips, their builds and hook copies are renamed in place.'))return;
+  $('fdMkOut').textContent='Renaming tag…';const r=await runJob('rename_tag',{old:e.tag,new:nw});
+  if(r&&r.type==='tag_renamed'){const map=r.renamed||{};fd.made.forEach(x=>{if(map[x.timeline])x.timeline=map[x.timeline]});e.tag=r.new;fdTagBox();fdRev();
+    $('fdMkOut').textContent='Tag '+r.old+' is now '+r.new+' ('+Object.keys(map).length+' timelines renamed).'}
+  else $('fdMkOut').textContent='Could not change the tag: '+((r&&r.msg)||'see the message above')}
 function fdTagFor(key){const i=document.querySelector('#fdTags input[data-key="'+key+'"]');return i?i.value.trim():''}
 function fdSetAll(list){fd.eps={};list.forEach(e=>fd.eps[e.key]=e);const multi=list.length>1;
   const clips=[],made=[];let dur=0,st={laughs:0,pauses:0,unsure_words:0,scene_cuts:0,speaker_turns:0},smart=0;
