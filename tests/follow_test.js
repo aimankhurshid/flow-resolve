@@ -21,7 +21,7 @@ await p.addInitScript(()=>{window.__calls=[];
    if(c==='build')return{type:'built',timeline:'T1 FLOW v2',key:'k1',captions:2,verified:2,hook_layers:0,problems:[]};
    return{type:'error',msg:'x'}},
   readJSON:async rel=>window.__get(rel),writeJSON:async(rel,o)=>window.__put(rel,o),mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,
-  prefs:async o=>o||{listView:true},tools:async()=>'/x',onEvent:()=>{}}});
+  prefs:async o=>o||{listView:true,live:false},tools:async()=>'/x',onEvent:()=>{}}});
 const ok=(c,m)=>{if(!c){console.log('FAIL: '+m);process.exit(1)}};
 const open=async()=>{await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(800);await p.click('#tabClip');await p.waitForTimeout(200)};
 const draft=()=>store['cache/k1/draft.json']?JSON.parse(store['cache/k1/draft.json']):null;
