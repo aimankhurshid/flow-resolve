@@ -402,23 +402,54 @@ flow.onEvent(ev=>{if(ev.type==='log')log(ev.msg);else if(ev.type==='error')log('
   else if(ev.type==='progress'&&fdProg(ev)){}
   else if(ev.type==='progress'){const b=$('exGo').disabled?$('exBar'):((ev.stage==='render'||ev.stage==='transcribe'||ev.stage==='align')&&!plan?$('anBar'):$('bBar'));b.style.width=(ev.pct||0)+'%'}});
 
-let curTl=null,curKey=null,curCached=false,curProj='';
-async function status(){const s=await runJob('status',{});if(!s||s.error)return s;if(s.type==='busy'){if(/settling/.test(s.holder||'')){clearTimeout(window.__stT);window.__stT=setTimeout(status,16000)}return s}   // another job holds Resolve, or Resolve is settling after one: keep what's shown, look again after
+let curTl=null,curKey=null,curCached=false,curProj='',lastOpen=null;
+// the Build button names the clip it builds, so a click never builds a different clip than he thinks
+function buildLabel(){const n=analysis&&analysis.timeline;$('build').textContent=n?'Rebuild '+(n.length>28?n.slice(0,27)+'…':n)+' with my edits':'Rebuild with my edits';$('build').title=n||''}
+async function status(opt){const s=await runJob('status',{});if(!s||s.error)return s;if(s.type==='busy'){if(/settling/.test(s.holder||'')){clearTimeout(window.__stT);window.__stT=setTimeout(status,16000)}return s}   // another job holds Resolve, or Resolve is settling after one: keep what's shown, look again after
   if(s.type==='error'){$('st').textContent='Engine not reachable';return s}
-  curProj=s.project||'';curTl=s.timeline||null;curKey=s.key||null;curCached=!!s.cached;
-  $('st').textContent=(s.resolve?s.project+' › '+s.timeline:'Resolve not reachable')+(s.env?'':' · FlowEnv not mounted');return s}
+  curProj=s.project||'';curTl=s.timeline||null;curKey=s.key||null;curCached=!!s.cached;if(s.resolve)lastOpen={key:s.open_key||null,kind:s.open_kind||'clip',tl:s.base||s.timeline};
+  $('st').textContent=(s.resolve?s.project+' › '+s.timeline:'Resolve not reachable')+(s.env?'':' · FlowEnv not mounted');
+  if(!(opt&&opt.noFollow))follow(s);return s}
 // the panel always works on the timeline Resolve has open. If that is not what was analyzed, analyze it first
 // (a saved transcript loads instantly), instead of doing nothing.
-async function ensureAnalysis(sync){if(sync||!analysis)await status();
+async function ensureAnalysis(sync){if(sync||!analysis)await status({noFollow:true});
   if(analysis&&(!curKey||analysis.key===curKey))return true;
   if(!curTl){log('Open a timeline in Resolve first.');return false}
   log((analysis?'Timeline changed to '+curTl+'. ':'')+'Loading '+curTl+(curCached?' (saved transcript)…':' (first time: a few minutes)…'));
-  await analyze(false);await status();return !!analysis&&analysis.key===curKey}
+  await analyze(false);await status({noFollow:true});return !!analysis&&analysis.key===curKey}
+// Follow the open timeline (docs/FOLLOW_TIMELINE.md). The engine says which clip it belongs to (open_key/open_kind);
+// this only decides. Replies can't arrive out of order: runJob runs jobs one at a time (jobChain).
+let followLast='',followStay=null;
+function flog(why){if(why!==followLast){followLast=why;log('follow: '+why)}}
+function followMsg(html,btns){const b=$('followBar');b.innerHTML='<span>'+html+'</span>'+(btns||'');b.style.display='flex';b.dataset.kind='follow'}
+function followHide(){const b=$('followBar');if(b.dataset.kind==='follow'){b.style.display='none';b.dataset.kind=''}}
+function follow(s){
+  if(!s||s.type!=='status')return 'skip';
+  if(jobsPending>0){flog('waiting: a job is running');return 'wait'}
+  if(!s.resolve)return 'keep';
+  if(!analysis)return 'keep';          // nothing loaded yet: the startup / Analyze path loads the first clip
+  const k=s.open_key||null,kind=s.open_kind||'clip';
+  if(kind==='none'){followMsg('No timeline open in Resolve. FLOW stays on '+esc(analysis.timeline)+'.');flog('no timeline open');return 'none'}
+  if(kind==='hook_lib'){followMsg(esc(s.timeline)+' is a hook style copy, not a clip. FLOW stays on '+esc(analysis.timeline)+'.');flog('hook copy open, staying');return 'hook_lib'}
+  if(kind==='orphan'){followMsg(esc(s.timeline)+' is a FLOW build whose clean timeline is gone, so FLOW can\'t work on it. FLOW stays on '+esc(analysis.timeline)+'.');flog('orphan build open, staying');return 'orphan'}
+  if(!k||k===analysis.key){followHide();followStay=null;flog('on '+analysis.timeline);return 'same'}
+  if(followStay===k)return 'stay';      // he chose Stay for this timeline: don't ask again until it changes
+  const n=pendingEdits();
+  if(n){followMsg('Resolve has <b>'+esc(s.base||s.timeline)+'</b> open. You have '+n+' unapplied edit'+(n>1?'s':'')+' on '+esc(analysis.timeline)+' (kept as a draft if you switch).',
+      '<button id="flSwitch">Switch</button><button id="flStay">Stay</button>');
+    $('flSwitch').onclick=()=>{followHide();followTo(s)};$('flStay').onclick=()=>{followStay=k;followHide();flog('stayed on '+analysis.timeline)};
+    flog('asked: '+n+' pending edits, '+(s.base||s.timeline)+' open');return 'ask'}
+  followTo(s);return 'switch'}
+async function followTo(s){saveDraft(true);flog('switching to '+(s.base||s.timeline));
+  if(s.cached){await analyze(false);return}
+  followMsg('<b>'+esc(s.base||s.timeline)+'</b> isn\'t analysed yet (a few minutes the first time).','<button id="flAn">Analyze it</button><button id="flNo">Not now</button>');
+  $('flAn').onclick=()=>{followHide();analyze(false)};$('flNo').onclick=()=>{followStay=s.open_key;followHide()}}
 $('refresh').onclick=()=>{status();if($('findView').style.display!=='none')fdNow(true)};
 
 async function analyze(force){$('analyze').disabled=true;$('anBar').style.width='5%';log('Analyzing…');
   const r=await runJob('analyze',{force});$('analyze').disabled=false;$('anBar').style.width='100%';
-  if(r&&r.type==='analyzed'){analysis=r;curTl=r.timeline;curKey=r.key;story=null;
+  if(r&&r.type==='analyzed'){if(plan&&plan.key!==r.key)saveDraft(true);   // a pending (debounced) save would be lost with the plan
+    analysis=r;curTl=r.timeline;curKey=r.key;story=null;
     // a caption plan belongs to one timeline: drop it when another timeline is loaded, so Build can't put it on the wrong one
     if(plan&&plan.key!==r.key){plan=null;built=null;$('tbl').innerHTML='';ws.a=ws.b=-1;ws.hist=[];wsHooksClose();wsBuild();$('wsHookList').innerHTML='';origCaps=[];$('plan').textContent='Build captioned timeline';$('planInfo').textContent='';$('hookSummary').textContent='';$('build').disabled=true;$('preview').disabled=true;$('pvHook').disabled=true;pvInfo=null;$('lpVid').removeAttribute('src');$('lpCap').textContent='';$('lpPill').innerHTML='';$('lpEmpty').style.display='';$('lpEmpty').textContent='Press Build captioned timeline to see the clip here.'}
     punchLoad();$('storyCard').style.display='none';$('anInfo').textContent=r.timeline+' · '+r.words.length+' words'+(r.cached?' (saved)':'');log('Transcript ready.');loadSavedPlan()}else log('Analyze failed.')}
@@ -577,7 +608,7 @@ function saveDraft(now){if(!plan||!plan.key)return;clearTimeout(draftT);const ke
   if(now)return go();draftT=setTimeout(go,800)}
 async function readDraft(key){const d=await flow.readJSON('cache/'+key+'/draft.json');return d&&!d.cleared&&d.key===key&&Array.isArray(d.captions)?d:null}
 function useDraft(d){plan.captions=d.captions;if(d.hook!==undefined)plan.hook=d.hook;origCaps=d.orig||[];renderPlan(true);chgCount();lpFrame()}
-function chgCount(){let n=0;const om=new Map(origCaps.map(o=>[o.id,o]));
+function chgCount(){buildLabel();let n=0;const om=new Map(origCaps.map(o=>[o.id,o]));
   document.querySelectorAll('#tbl tr').forEach((tr,i)=>{const c=plan.captions[i],o=om.get(c.id);const ch=!!(c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1))));tr.classList.toggle('chg',ch);if(ch)n++});
   n+=origCaps.filter(o=>!plan.captions.some(c=>c.id===o.id)).length;   // captions that were hidden
   $('chgInfo').textContent=n?(n+' line'+(n>1?'s':'')+' changed (orange bar). Press Apply to put them on the timeline.'):'Edit text, tap a colour dot to change it, click a time to jump there.';
@@ -786,7 +817,9 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
   $('wsUndo').onclick=()=>{if(!ws.hist.length||!plan)return;const s=JSON.parse(ws.hist.pop());plan.captions=s.c||s;plan.hook=s.c?s.h:plan.hook;ws.a=ws.b=-1;wsHooksClose();renderPlan(true);chgCount();lpFrame();
     $('wsHint').textContent='Undone. Style words: click, drag or shift-click to select them, then pick an effect.'}})();   // a stale "Style pending" read as if it was still waiting
 
-async function build(){if(!plan)return;$('build').disabled=true;$('bBar').style.width='10%';log('Building…');
+async function build(){if(!plan)return;
+  if(lastOpen&&lastOpen.key&&(lastOpen.kind==='clip'||lastOpen.kind==='build')&&analysis&&lastOpen.key!==plan.key&&
+     !confirm('Resolve has '+lastOpen.tl+' open, but these captions are for '+analysis.timeline+'. Build '+analysis.timeline+' anyway?'))return;$('build').disabled=true;$('bBar').style.width='10%';log('Building…');
   const r=await runJob('build',plan);$('build').disabled=false;$('bBar').style.width='100%';
   if(r&&r.type==='built'){built=r;if(r.plan_captions)plan.captions=r.plan_captions;if(r.hooks)plan.hooks=r.hooks;if(r.fonts)plan.fonts=r.fonts;if(r.base_size)plan.base_size=r.base_size;   // hooks went back on: the engine's saved plan is the truth
     if(!pvInfo||pvInfo.key!==plan.key)setTimeout(()=>lpLoad(),0);log('Built '+r.timeline+': '+r.verified+'/'+r.captions+' captions verified, '+r.hook_layers+' hook layers'+(r.problems.length?' · problems at '+r.problems.join(','):'')+(r.archived&&r.archived.length?' · '+r.archived.length+' older version(s) moved to Old (delete me)':''));
@@ -1156,7 +1189,11 @@ function fdShow(){status();fdNow(true);if(fd.ep)fdProxy()}
 // live: follow whatever timeline is open in Resolve (every 5 s while the Find clips tab is showing, and when the panel gets focus).
 // Never while a job runs, and not in the manual several-videos mode.
 async function fdTick(){if(jobsPending||document.hidden||fd.files.length||$('findView').style.display==='none'||fd.ticking)return;fd.ticking=true;try{await fdNow()}finally{fd.ticking=false}}
-setInterval(fdTick,10000);   // each poll is a new Resolve script connection (one crashed Resolve): not too oftenwindow.addEventListener('focus',fdTick);
+setInterval(fdTick,10000);   // each poll is a new Resolve script connection (one crashed Resolve): not too often
+// coming back to the panel (after switching timelines in Resolve) checks which timeline is open: once per 5s at most, never during a job
+let focusAt=0;
+function onFocus(){fdTick();if($('findView').style.display!=='none'||jobsPending||Date.now()-focusAt<5000)return;focusAt=Date.now();status()}
+window.addEventListener('focus',onFocus);
 // merge one or more episode packs into one list. Clip ids get a file prefix so they stay unique across videos.
 function fdSetAll(list){fd.eps={};list.forEach(e=>fd.eps[e.key]=e);const multi=list.length>1;
   const clips=[],made=[];let dur=0,st={laughs:0,pauses:0,unsure_words:0,scene_cuts:0,speaker_turns:0},smart=0;
