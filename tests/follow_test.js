@@ -28,7 +28,7 @@ const draft=()=>store['cache/k1/draft.json']?JSON.parse(store['cache/k1/draft.js
 
 await open();
 ok(await p.evaluate(()=>plan&&plan.key==='k1'),'saved plan loads');
-ok(/Rebuild T1 with my edits/.test(await p.textContent('#build')),'a freshly loaded clip names itself on the Build button (live bug: plain label until the first edit): '+(await p.textContent('#build')));
+ok(/Rebuild T1 with my edits/.test(await p.getAttribute('#build','title')),'a freshly loaded clip names itself on the Build button (live bug: plain label until the first edit): '+(await p.getAttribute('#build','title')));
 await p.fill('#tbl tr:nth-child(1) input','HELLO YOU');await p.dispatchEvent('#tbl tr:nth-child(1) input','input');await p.waitForTimeout(1100);
 ok(draft()&&draft().n>=1&&draft().captions[0].text==='HELLO YOU'&&draft().built==='T1 FLOW v1','an edit is saved as a draft on disk: '+JSON.stringify(draft()));
 
@@ -46,7 +46,7 @@ ok(draft()&&draft().cleared,'Discard clears the draft');
 
 await p.fill('#tbl tr:nth-child(2) input','BIG BIG NEWS');await p.dispatchEvent('#tbl tr:nth-child(2) input','input');await p.waitForTimeout(1100);
 ok(draft()&&!draft().cleared,'new edit -> new draft');
-await p.click('#build');await p.waitForTimeout(1300);
+await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(1300);
 ok(draft()&&draft().cleared,'a successful Rebuild clears the draft (the edits are on the timeline now): '+JSON.stringify(draft()));
 // ---- step 4: follow the open timeline (each case is a guard; see docs/FOLLOW_TIMELINE.md)
 await p.evaluate(()=>{window.__built=null});
@@ -90,7 +90,7 @@ await p.waitForTimeout(900);ok(await K()==='k1','after the job, it looks again a
 // ---- step 5: the Build button names the clip; a build for a clip that isn't open asks first
 await p.evaluate(()=>{window.__slow=false});
 await setOpen({timeline:'T2',base:'T2',key:'k2',kind:'clip',cached:true});await st();await p.waitForTimeout(500);
-ok(/Rebuild T2 with my edits/.test(await p.textContent('#build')),'Build label names the clip: '+(await p.textContent('#build')));
+ok(/Rebuild T2 with my edits/.test(await p.getAttribute('#build','title')),'Build label names the clip: '+(await p.getAttribute('#build','title')));
 await setOpen({timeline:'T1',base:'T1',key:'k1',kind:'clip',cached:true});await p.evaluate(()=>{followStay='k1'});await st();
 let asked='';p.once('dialog',d=>{asked=d.message();d.dismiss()});await p.evaluate(()=>{window.__calls=[]});
 await p.evaluate(()=>build());await p.waitForTimeout(300);
@@ -115,7 +115,7 @@ const onTl=await p.evaluate(()=>plan.built||analysis.timeline);await p.click('#k
 ok((await p.evaluate(()=>window.__keepArg&&window.__keepArg.timeline))===onTl,'Keep sends the timeline he is on: '+(await p.evaluate(()=>JSON.stringify(window.__keepArg))));
 ok(/Moved to FLOW clips \/ Keep/.test(await p.textContent('#log')),'log says where it went');
 ok(await p.evaluate(()=>plan.key==='k2b'&&analysis.key==='k2b'&&analysis.timeline==='Current edit - T1'&&plan.built==='Current edit - T1 FLOW v1'),'renamed: panel moves to the new key and name: '+(await p.evaluate(()=>[plan.key,analysis.key,analysis.timeline,plan.built].join('|'))));
-ok(/Rebuild Current edit - T1/.test(await p.textContent('#build')),'Build label shows the new name: '+(await p.textContent('#build')));
+ok(/Rebuild Current edit - T1/.test(await p.getAttribute('#build','title')),'Build label shows the new name: '+(await p.getAttribute('#build','title')));
 // live bug: a status during a job that doesn't call status itself left the panel on "waiting" for good
 await setOpen({timeline:'T2',base:'T2',key:'k2',kind:'clip',cached:true});
 const w=await p.evaluate(async()=>{followStay=null;const sp=runJob('status',{});runJob('slowjob',{});return follow(await sp)});

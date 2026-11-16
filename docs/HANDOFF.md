@@ -194,9 +194,9 @@ Cause: (1) a stray `GW hook 15` sat on clean GW-01 Spoken V2/V3 (old reload bug)
 - **Rebuild replaces in place:** `replace_old_builds(p, nt, name, plan.built)` after the build reads back OK: deletes all older `<clip> vN` / `FLOW vN` builds of the clip (DeleteTimelines, NOT the Old bin any more) and renames the new one to the last build's name (`plan.built`, else highest vN). Runs before words.json copy / plan save / replace_hooks, so the key and hook records use the final name. `archive_old_builds` is no longer called (kept for its test).
 - **AGENTS.md design rule 2** rewritten ("Tidy timeline").
 - Tests: `tests/tidy_timeline_test.py` (new), `hook_double_test.py` updated.
-- **NOT done: step 4** (one blue button: Build → Apply N → "Up to date ✓", Rebuild only inside it, separate Rebuild button gone). Needs `chgCount` label + `planAndBuild` to call `build()` when only `c.edited` (rebuild-needed) changes are left, hide `#build`, and update the ~5 UI tests that click `#build` (one_click_build, word_edit, follow, stale_plan, plan_once).
+- **Step 4 DONE (mock-tested):** blue button = Build captioned timeline → Apply N changes → Up to date ✓; turns into "Rebuild N changes" (calls `build()`) when only rebuild-needed (`c.edited`) changes are left (`chg` in `chgCount`, `planAndBuild`). `#build` is hidden; shows only when there are both Apply and Rebuild changes ("Then rebuild N changes Live can't do"). Clip name moved to its title. Tests updated (plan_once, follow, one_click_build, word_edit).
 - Naming not changed: first build still `GW-01 Spoken v1`; the handoff idea `GW-01 Spoken captioned` would touch `_BuildSuffix`/rename_family, so skipped.
 - **Live check (Aiman):** on GW-01 Spoken v4 (has `GW hook 15 #3` V7/V8): (1) press Rebuild → should come back as `GW-01 Spoken v4` (or the name in plan.built), v3/v4 gone, no v5, hook on the first tracks above captions, no switched-off clips. (2) place a hook on other words → same tracks reused if free. (3) ✕ Remove hook → hook gone, captions orange, Rebuild brings them back.
 - Open bug still open: `hooks: []` in saved plan after 03:07 build (see above).
 
-## NEXT TASK: tidy timeline step 4 (one blue button), then live check above
+## NEXT TASK: live check above (Rebuild in place, shared hook tracks, Remove hook → blue button says Rebuild)

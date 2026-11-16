@@ -24,18 +24,19 @@ await p.click('#plan');await p.waitForTimeout(500);
 ok(await nPlans()===1&&await p.evaluate(()=>window.__plans[0].reuse===true),'first Build asks the engine for the saved plan');
 ok((await p.textContent('#log')).includes('saved captions'),'log says the saved captions are used');
 ok(await p.evaluate(()=>window.__built.captions[0].text)==='MY EDIT','builds the saved (edited) plan');
-ok((await p.textContent('#plan')).startsWith('Apply'),'after a build the main button applies: '+await p.textContent('#plan'));
+ok((await p.textContent('#plan'))==='Up to date ✓','after a build with nothing changed: Up to date: '+await p.textContent('#plan'));
 await p.fill('#tbl tr:nth-child(2) input','OKAY THEN');await p.waitForTimeout(100);
 ok((await p.textContent('#plan'))==='Apply 1 change','counts the change on the button: '+await p.textContent('#plan'));
 await p.click('#plan');await p.waitForTimeout(400);
 ok(await nPlans()===1,'Apply must not re-plan (that wiped his edits)');
 ok(await p.evaluate(()=>window.__calls.filter(c=>c==='build').length)===1,'Apply must not rebuild (rebuilds set off the Resolve freeze)');
 ok(await p.evaluate(()=>window.__applied.timeline)==='T1 FLOW v1'&&await p.evaluate(()=>window.__applied.plan.captions[1].text)==='OKAY THEN','apply sends the edit to the built timeline');
-ok((await p.textContent('#plan'))==='Apply changes','counter clears after apply');
+ok((await p.textContent('#plan'))==='Up to date ✓','nothing left: Up to date');
+ok(await p.$eval('#build',e=>e.style.display==='none'),'no Rebuild button when nothing needs it');
 // a timing change the engine can't do in place stays marked
 await p.evaluate(()=>{window.__rb=[{start:90030,why:'timing'}]});await p.fill('#tbl tr:nth-child(2) input','OK NOW');await p.click('#plan');await p.waitForTimeout(300);
 ok((await p.textContent('#log')).includes('need Rebuild'),'says which changes need Rebuild');
-ok((await p.textContent('#plan'))==='Apply 1 change','that change stays marked');
+ok((await p.textContent('#plan'))==='Rebuild 1 change','a change Live cannot do turns the button into Rebuild: '+await p.textContent('#plan'));
 await p.evaluate(()=>{window.__rb=[]});
 // the build was deleted: apply falls back to a build
 await p.evaluate(()=>{window.__missing=true});

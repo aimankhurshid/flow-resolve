@@ -27,7 +27,7 @@ ok(await p.evaluate(()=>window.__plan.look)==='viral','viral look is the default
 const sel=await p.$$eval('#tbl select',s=>s.map(x=>x.value));
 ok(sel[0]==='FLOW Viral Red'&&sel[1]==='FLOW Viral White','dropdowns must show the planned FLOW styles, got '+sel);
 // edit a line and rebuild
-await p.fill('#tbl tr:nth-child(2) input','OKAY THEN');await p.click('#build');await p.waitForTimeout(300);
+await p.fill('#tbl tr:nth-child(2) input','OKAY THEN');await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(300);
 ok(await p.evaluate(()=>window.__built.captions[1].text)==='OKAY THEN','rebuild uses the edited text');
 ok(!errs.length,errs.join('|'));
 // live preview: loaded after the plan, dot cycles colour, edits are marked as changed
@@ -47,14 +47,14 @@ ok(await p.evaluate(()=>window.__built.y)===0.45||await p.evaluate(()=>Math.abs(
 ok(await p.$$eval('#lpBoxes div',d=>d.length)===1,'existing-text box drawn');
 const bb=await p.$eval('#lpStage',e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}});
 await p.mouse.move(bb.x+bb.w/2,bb.y+bb.h*0.25);await p.mouse.down();await p.mouse.up();
-await p.click('#build');await p.waitForTimeout(300);
+await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(300);
 const y2=await p.evaluate(()=>window.__built.y);
 ok(Math.abs(y2-0.75)<0.04||Math.abs(y2-0.78)<0.001,'dragging the preview sets the height, got '+y2);
 await p.mouse.move(bb.x+bb.w/2,bb.y+bb.h*0.5);await p.mouse.down();await p.mouse.up();
 await p.$eval('#lpSize',e=>{e.value=130;e.dispatchEvent(new Event('input'))});
-await p.click('#build');await p.waitForTimeout(300);
+await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(300);
 ok(Math.abs(await p.evaluate(()=>window.__built.scale)-1.3)<1e-6,'size slider reaches the build');
-await p.click('#lpReset');await p.click('#build');await p.waitForTimeout(300);
+await p.click('#lpReset');await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(300);
 ok(await p.evaluate(()=>window.__built.y)===null&&await p.evaluate(()=>window.__built.scale)===1,'reset goes back to the style defaults');
 ok(!errs.length,errs.join('|'));
 // live preview uses the pack template's real font and size (it drew Poppins Black for everything, 2026-11-16)

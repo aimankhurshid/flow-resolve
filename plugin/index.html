@@ -233,7 +233,7 @@ body{padding-bottom:26px}
     <div id="hookSummary" class="hint"></div>
     <div class="row"><label class="hint"><input type="checkbox" id="bWm"> Add the campaign's watermark after building</label></div>
     <div class="row" style="margin-top:6px"><label class="hint" title="Edits in the preview reach the built timeline by themselves, about a second after you stop. Off = press Apply yourself."><input type="checkbox" id="liveOn" checked> Live in Resolve</label></div>
-    <div class="row" style="margin-top:6px"><button id="build" disabled title="Makes a whole new timeline. Slower, and the step that froze Resolve before. Use Apply (the blue button above) for edits.">Rebuild with my edits</button><button id="keepBtn" disabled title="Move this clip and its FLOW build to FLOW clips › Keep, so what you work on is in one place. Later rebuilds land there too. Nothing is deleted.">Keep in one place</button><span class="hint" id="chgInfo">Edit text, tap a colour dot to change it, click a time to jump there.</span></div>
+    <div class="row" style="margin-top:6px"><button id="build" disabled title="Makes a whole new timeline. Slower, and the step that froze Resolve before. Use Apply (the blue button above) for edits." style="display:none">Rebuild with my edits</button><button id="keepBtn" disabled title="Move this clip and its FLOW build to FLOW clips › Keep, so what you work on is in one place. Later rebuilds land there too. Nothing is deleted.">Keep in one place</button><span class="hint" id="chgInfo">Edit text, tap a colour dot to change it, click a time to jump there.</span></div>
     <div class="bar"><i id="bBar"></i></div>
     <div class="row" style="margin-top:6px"><button id="listView" title="Every caption as a list (text, colour, style). The word strip above does the same, faster.">List view ▸</button><span class="hint">Style words on the strip above; the list is for bulk text fixes.</span></div>
     <div id="tblWrap" style="max-height:360px;overflow:auto;margin-top:8px;display:none"><table id="tbl"></table></div>
@@ -420,7 +420,7 @@ async function keepHere(){const tl=(plan&&plan.built)||(analysis&&analysis.timel
     curKey=r.new_key;if(built&&built.timeline)built.timeline=sw(built.timeline);buildLabel()}
   if(r&&r.type==='kept')log('Moved to '+r.bin+': '+r.kept.join(', ')+(r.failed.length?' · couldn\'t move: '+r.failed.join(', '):'')+'. Rebuilds land there too.');
   else log('Keep failed'+(r&&r.msg?': '+r.msg:'.'))}
-function buildLabel(){$('keepBtn').disabled=!(analysis&&analysis.timeline);const n=analysis&&analysis.timeline;$('build').textContent=n?'Rebuild '+(n.length>28?n.slice(0,27)+'…':n)+' with my edits':'Rebuild with my edits';$('build').title=n||''}
+function buildLabel(){$('keepBtn').disabled=!(analysis&&analysis.timeline);const n=analysis&&analysis.timeline;$('build').title=n?'Rebuild '+n+' with my edits':'Rebuild with my edits'}
 async function status(opt){const s=await runJob('status',{});if(!s||s.error)return s;if(s.type==='busy'){if(/settling/.test(s.holder||'')){clearTimeout(window.__stT);window.__stT=setTimeout(status,16000)}return s}   // another job holds Resolve, or Resolve is settling after one: keep what's shown, look again after
   if(s.type==='error'){$('st').textContent='Engine not reachable';return s}
   curProj=s.project||'';curTl=s.timeline||null;curKey=s.key||null;curCached=!!s.cached;if(s.resolve)lastOpen={key:s.open_key||null,kind:s.open_kind||'clip',tl:s.base||s.timeline};
@@ -509,9 +509,9 @@ async function applyNow(live){const tl=(built&&built.key===plan.key&&built.timel
   origCaps=plan.captions.filter(c=>!later.has(c.start)).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));
   plan.captions.forEach(c=>{c.edited=later.has(c.start)});chgCount();wsBuild();
   liveSig=liveSigNow();log((live?'Live: ':'')+'Applied '+r.done+' caption'+(r.done===1?'':'s')+' on '+r.timeline+(r.removed?', '+r.removed+' hidden':'')+'. No rebuild.'+
-    (r.rebuild.length?' '+r.rebuild.length+' change'+(r.rebuild.length>1?'s':'')+' (new timing or another kind of style) need Rebuild with my edits.':''))}
+    (r.rebuild.length?' '+r.rebuild.length+' change'+(r.rebuild.length>1?'s':'')+' (new timing or another kind of style) need Rebuild (the blue button).':''))}
 async function planAndBuild(){$('plan').disabled=true;try{if(!(plan&&analysis&&plan.key===analysis.key))await makePlan();
-    if(plan&&analysis&&plan.key===analysis.key&&((built&&built.key===plan.key)||plan.built)){await applyNow();return}if(plan&&analysis&&plan.key===analysis.key&&!((prefs.place||{})[plan.key]))await autoPlace();if(plan&&analysis&&plan.key===analysis.key)await build()}finally{$('plan').disabled=false}}
+    if(plan&&analysis&&plan.key===analysis.key&&((built&&built.key===plan.key)||plan.built)){if(chg.rb&&chg.n===chg.rb){await build();return}await applyNow();return}if(plan&&analysis&&plan.key===analysis.key&&!((prefs.place||{})[plan.key]))await autoPlace();if(plan&&analysis&&plan.key===analysis.key)await build()}finally{$('plan').disabled=false}}
 $('plan').onclick=planAndBuild;
 // Start over = the only way to re-plan a clip (throws its edits away), so it asks first: press twice within 4 s
 let soArm=0;$('startOver').onclick=async()=>{if(!soArm){$('startOver').textContent='Sure? Edits are lost (press again)';
@@ -645,12 +645,19 @@ function saveDraft(now){if(!plan||!plan.key)return;clearTimeout(draftT);const ke
   if(now)return go();draftT=setTimeout(go,800)}
 async function readDraft(key){const d=await flow.readJSON('cache/'+key+'/draft.json');return d&&!d.cleared&&d.key===key&&Array.isArray(d.captions)?d:null}
 function useDraft(d){plan.captions=d.captions;if(d.hook!==undefined)plan.hook=d.hook;origCaps=d.orig||[];renderPlan(true);chgCount();lpFrame()}
+let chg={n:0,rb:0};   // n = changed lines, rb = the ones Apply/Live can't do in place (engine said rebuild)
 function chgCount(){if(hookPlacing){$('chgInfo').textContent='Putting the hook on the timeline…';return}let n=0;const om=new Map(origCaps.map(o=>[o.id,o]));
   document.querySelectorAll('#tbl tr').forEach((tr,i)=>{const c=plan.captions[i],o=om.get(c.id);const ch=!!(c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1))));tr.classList.toggle('chg',ch);if(ch)n++});
   n+=origCaps.filter(o=>!plan.captions.some(c=>c.id===o.id)).length;   // captions that were hidden
   $('chgInfo').textContent=n?(n+' line'+(n>1?'s':'')+' changed (orange bar). '+(liveOn()&&((built&&built.key===plan.key)||plan.built)?'Updating Resolve by itself…':'Press Apply to put them on the timeline.')):'Edit text, tap a colour dot to change it, click a time to jump there.';
-  const has=plan&&((built&&built.key===plan.key)||plan.built);
-  $('plan').textContent=has?(n?'Apply '+n+' change'+(n>1?'s':''):'Apply changes'):'Build captioned timeline';saveDraft();liveSchedule()}
+  const has=plan&&((built&&built.key===plan.key)||plan.built),rb=plan.captions.filter(c=>c.edited).length,k=n-rb;chg={n,rb};
+  // one blue button: Build -> Apply N -> Up to date. Rebuild only shows up when an edit needs a new timeline
+  $('plan').textContent=!has?'Build captioned timeline':k>0?'Apply '+k+' change'+(k>1?'s':''):rb?'Rebuild '+rb+' change'+(rb>1?'s':''):'Up to date ✓';
+  $('plan').title=has&&!k&&rb?'Timing, a different kind of style, or captions back from a removed hook: Live can\'t change those on the timeline, so FLOW makes it again (same name, old one deleted).':'';
+  $('build').style.display=has&&k>0&&rb?'':'none';
+  $('build').textContent='Then rebuild '+rb+' change'+(rb>1?'s':'')+' Live can\'t do';
+  if(has&&rb&&!k)$('chgInfo').textContent=rb+' change'+(rb>1?'s':'')+' (timing, another kind of style, or captions back from a removed hook) need a new timeline: press Rebuild.';
+  saveDraft();liveSchedule()}
 function renderPlan(keep){buildLabel();const T=$('tbl');T.innerHTML='';$('planInfo').textContent=plan.captions.length+' captions';
   plan.captions.forEach((c,i)=>{if(c.id==null)c.id=i});ws.nid=Math.max(ws.nid,...plan.captions.map(c=>c.id+1));
   if(!keep){origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));ws.a=ws.b=-1;ws.hist=[];liveSig=liveSigNow()}
@@ -760,7 +767,7 @@ function wsApply(kind,val){const r=wsRange();if(!r||!plan)return;
   if(kind==='style'){ws.a=ws.b=-1;wsHooksClose()}
   if(kind==='own')wsHooksClose();   // old cards were for the separate captions; the pick stays so Suggest works on the new one
   renderPlan(true);chgCount();lpFrame();
-  if(kind==='style')$('wsHint').textContent='Style pending: '+val+'. Press Apply changes; a different template may need Rebuild with my edits.'}
+  if(kind==='style')$('wsHint').textContent='Style pending: '+val+'. Press Apply changes; a different template may need Rebuild (the blue button tells you).'}
 // Hook ↑: the library's animated hooks, ranked for the selected words (engine: hook_suggest); the plan keeps ONE hook
 function wsHooksClose(){ws.hk=null;const H=$('wsHooks');H.style.display='none';H.innerHTML=''}
 function wsHooksShow(html){const H=$('wsHooks');H.innerHTML=html;H.style.display='flex';wsPaint()}

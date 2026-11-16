@@ -37,7 +37,7 @@ ok(await p.$eval('#wsBar',e=>e.classList.contains('on')),'the bar pops up');
 // colour red: the selection becomes its own caption, nothing overlaps
 await p.click('#wsBar .cd[data-c="red"]');await p.waitForTimeout(100);
 ok(/changed/.test(await p.textContent('#chgInfo')),'the change counter shows the split pieces');
-await p.click('#build');await p.waitForTimeout(300);
+await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(300);
 let caps=await p.evaluate(()=>window.__built.captions);
 ok(caps.map(x=>x.text).join('|')==='HEY|MIKE HOW|ARE YOU|100K DOLLARS','split into pieces: '+caps.map(x=>x.text));
 ok(caps[1].style==='FLOW Viral Red'&&caps[0].style==='FLOW Viral White'&&caps[2].style==='FLOW Viral White','only the selected words change colour');
@@ -45,22 +45,22 @@ ok(caps.every((x,i)=>x.end>x.start&&(i===0||x.start>=caps[i-1].end)),'pieces nev
 ok(await p.$$eval('#tbl tr',r=>r.length)===4,'the table lists the 4 pieces');
 // size, glow rules, hook
 await p.click('#wsBg');
-await p.click('#build');await p.waitForTimeout(300);
+await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(300);
 caps=await p.evaluate(()=>window.__built.captions);
 ok(Math.abs(caps[1].mul-1.25)<1e-9,'A+ makes it 1.25x bigger, got '+caps[1].mul);
 await p.click('#wsBar .cd[data-c="yellow"]');await p.click('#wsGlow');
 ok((await p.textContent('#wsHint')).includes('Glow only exists'),'glow on yellow is refused with a reason');
 await p.click('#wsBar .cd[data-c="white"]');await p.click('#wsGlow');
-await p.click('#build');await p.waitForTimeout(300);
+await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(300);
 caps=await p.evaluate(()=>window.__built.captions);
 ok(caps[1].style==='FLOW Viral Glow','white + glow = FLOW Viral Glow, got '+caps[1].style);
-await p.click('#wsBar .cd[data-c="yellow"]');await p.click('#build');await p.waitForTimeout(300);
+await p.click('#wsBar .cd[data-c="yellow"]');await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(300);
 ok((await p.evaluate(()=>window.__built.captions))[1].style==='FLOW Viral Yellow','a colour turns a hook back into a normal caption');
 // hide, undo
 await p.click('#wsHide');await p.waitForTimeout(100);
 ok((await W()).join(' ')==='HEY ARE YOU 100K DOLLARS'&&await p.$eval('#wsBar',e=>!e.classList.contains('on')),'Hide takes the words out and clears the selection');
 ok(/changed/.test(await p.textContent('#chgInfo')),'hiding counts as a change');
-await p.click('#build');await p.waitForTimeout(300);
+await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(300);
 caps=await p.evaluate(()=>window.__built.captions);
 ok(caps.map(x=>x.text).join('|')==='HEY|ARE YOU|100K DOLLARS','the hidden words are gone from the build');
 await p.click('#wsUndo');await p.waitForTimeout(100);
@@ -69,7 +69,7 @@ ok((await W()).join(' ')==='HEY MIKE HOW ARE YOU 100K DOLLARS','Undo brings the 
 a=await center(3);c=await center(6);
 await p.mouse.click(a.x,a.y);await p.keyboard.down('Shift');await p.mouse.click(c.x,c.y);await p.keyboard.up('Shift');
 ok(await p.$$eval('#wsStrip .w.sel',s=>s.map(x=>x.textContent).join(' '))==='ARE YOU 100K DOLLARS','shift-click extends across captions');
-await p.click('#wsBar .cd[data-c="green"]');await p.click('#build');await p.waitForTimeout(300);
+await p.click('#wsBar .cd[data-c="green"]');await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(300);
 caps=await p.evaluate(()=>window.__built.captions);
 ok(caps.filter(x=>x.style==='FLOW Viral Green').map(x=>x.text).join('|')==='ARE YOU|100K DOLLARS','a selection over two captions makes one piece in each');
 ok(caps.every((x,i)=>x.end>x.start&&(i===0||x.start>=caps[i-1].end)),'still no overlaps');
@@ -100,7 +100,7 @@ ok((await p.textContent('#hookSummary')).includes('Hook #13'),'the plan shows th
 ok((await W()).join(' ')==='HEY MIKE HOW ARE YOU 100K DOLLARS','hook words remain visible in speech order: '+await W());
 ok(await p.$$eval('#wsStrip .w.hk',s=>s.map(x=>x.textContent).join(' '))==='HEY MIKE HOW','only the picked words get the hook marker (ARE YOU stays a caption): '+await p.$$eval('#wsStrip .w.hk',s=>s.map(x=>x.textContent).join(' ')));
 ok(await p.$eval('#wsHooks',e=>getComputedStyle(e).display==='none'),'the picker closes');
-await p.click('#build');await p.waitForTimeout(300);
+await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(300);
 let hk=await p.evaluate(()=>window.__built.hook);
 ok(hk&&hk.preset===13&&hk.mode==='adapt'&&hk.timing==='speech'&&hk.range[0]===90002&&hk.range[1]===90034,'build gets the hook on those words, ending when the next word ARE starts: '+JSON.stringify(hk));
 ok(hk.words.map(x=>x[0]).join(' ')==='HEY MIKE HOW','the hook carries the selected words with their frames');
