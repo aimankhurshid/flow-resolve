@@ -1,6 +1,10 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
-## Live in Resolve DONE (2026-11-17), mock-tested only, NOT live
+## Live in Resolve LIVE OK (2026-11-17)
+Aiman live-checked on GW-01 Spoken v4: dragged caption low → "Live: Applied 96 captions on GW-01 Spoken v4. No rebuild."; Resolve viewer matched the preview ("bro?" under the video), no freeze, bugs.jsonl unchanged (9 lines), hooks kept (V5+V6, 7 captions off). Watch: a height drag rewrites all 96 captions (rule 5 crash risk), survived once.
+Bug found + fixed same check (65f5717, mock + live): after "Rebuild 2 changes" the button still said "Rebuild 2 changes" (saved plan kept `edited`, panel draft.json kept "2 unapplied edits"). `built_done` clears both; panel saves the cleared draft at once. Live: button now "Up to date ✓". Old draft kept as cache/3ece916a80a3/draft.json.stale, plan backups plan.json.bak_edited (3ece…, 72af…), delete later. Note: build log "0 hook layers" counts only plan.hook template layers, not hooks put back (log "Put 2 hook(s) back").
+
+## (was) Live in Resolve, mock notes
 Panel: "Live in Resolve" switch (default on, prefs.live) above Build/Apply. After a build, any preview edit (drag height, size, colour, text, hide) is applied to the built timeline by itself through the same `apply` path: debounced 1.5 s (2.5 s for height/size, which rewrite every caption = crash risk, rule 5), one apply in flight, waits while a job runs or a word-strip drag is active, signature check (`liveSigNow`) prevents loops, no build if the timeline is gone (`apply_missing` only logs), timing / style-kind changes still need Rebuild. Before the first build nothing is applied. Also fixed (98a9cba): pack captions ignored the dragged height. Tests: tests/live_apply_test.js, pack_height_test.py. **Live check (Aiman):** build on GW-01 Spoken, drag the caption low in the preview, wait ~3 s, Resolve should follow; watch for Resolve freezes/crashes (FlowTools/bugs.jsonl). If Resolve is unstable, switch off Live and tell me.
 
 ## ONE button "Make clips" DONE (2026-11-17), mock-tested only, NOT live
