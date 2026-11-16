@@ -105,5 +105,11 @@ ok(await p.evaluate(()=>window.__calls.filter(c=>c==='status').length)===1,'focu
 ok(await K()==='k1','focus followed the open timeline');
 await p.evaluate(async()=>{focusAt=0;window.__calls=[];window.__slow=true;p0=build();window.dispatchEvent(new Event('focus'));await p0;window.__slow=false});
 await p.waitForTimeout(500);ok(await p.evaluate(()=>window.__calls.filter(c=>c==='status').length)===1,'focus during a job: no status poll: '+(await p.evaluate(()=>window.__calls.join())));
+// ---- Keep in one place: sends the build he is on (or the clip) to the engine's keep
+await p.evaluate(()=>{window.__calls=[];window.__keepArg=null;const r0=flow.run;flow.run=async(c,a)=>{if(c==='keep'){window.__calls.push(c);window.__keepArg=a;return{type:'kept',kept:['T2','T2 FLOW v1'],failed:[],bin:'FLOW clips / Keep'}}return r0(c,a)}});
+ok(!(await p.$eval('#keepBtn',e=>e.disabled)),'Keep button is on once a clip is loaded');
+await p.click('#keepBtn');await p.waitForTimeout(300);
+ok((await p.evaluate(()=>window.__keepArg&&window.__keepArg.timeline))===(await p.evaluate(()=>plan.built||analysis.timeline)),'Keep sends the timeline he is on: '+(await p.evaluate(()=>JSON.stringify(window.__keepArg))));
+ok(/Moved to FLOW clips \/ Keep/.test(await p.textContent('#log')),'log says where it went');
 ok(!errs.length,errs.join('|'));
 console.log('follow ok');await b.close()})();

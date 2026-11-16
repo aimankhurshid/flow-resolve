@@ -232,7 +232,7 @@ body{padding-bottom:26px}
   <div class="card" id="capCard"><h3>Captions <span id="planInfo">Press Build captioned timeline</span></h3>
     <div id="hookSummary" class="hint"></div>
     <div class="row"><label class="hint"><input type="checkbox" id="bWm"> Add the campaign's watermark after building</label></div>
-    <div class="row" style="margin-top:6px"><button class="pri" id="build" disabled>Rebuild with my edits</button><span class="hint" id="chgInfo">Edit text, tap a colour dot to change it, click a time to jump there.</span></div>
+    <div class="row" style="margin-top:6px"><button class="pri" id="build" disabled>Rebuild with my edits</button><button id="keepBtn" disabled title="Move this clip and its FLOW build to FLOW clips › Keep, so what you work on is in one place. Later rebuilds land there too. Nothing is deleted.">Keep in one place</button><span class="hint" id="chgInfo">Edit text, tap a colour dot to change it, click a time to jump there.</span></div>
     <div class="bar"><i id="bBar"></i></div>
     <div class="row" style="margin-top:6px"><button id="listView" title="Every caption as a list (text, colour, style). The word strip above does the same, faster.">List view ▸</button><span class="hint">Style words on the strip above; the list is for bulk text fixes.</span></div>
     <div id="tblWrap" style="max-height:360px;overflow:auto;margin-top:8px;display:none"><table id="tbl"></table></div>
@@ -404,7 +404,11 @@ flow.onEvent(ev=>{if(ev.type==='log')log(ev.msg);else if(ev.type==='error')log('
 
 let curTl=null,curKey=null,curCached=false,curProj='',lastOpen=null;
 // the Build button names the clip it builds, so a click never builds a different clip than he thinks
-function buildLabel(){const n=analysis&&analysis.timeline;$('build').textContent=n?'Rebuild '+(n.length>28?n.slice(0,27)+'…':n)+' with my edits':'Rebuild with my edits';$('build').title=n||''}
+async function keepHere(){const tl=(plan&&plan.built)||(analysis&&analysis.timeline);if(!tl)return;$('keepBtn').disabled=true;
+  const r=await runJob('keep',{timeline:tl});$('keepBtn').disabled=false;
+  if(r&&r.type==='kept')log('Moved to '+r.bin+': '+r.kept.join(', ')+(r.failed.length?' · couldn\'t move: '+r.failed.join(', '):'')+'. Rebuilds land there too.');
+  else log('Keep failed'+(r&&r.msg?': '+r.msg:'.'))}
+function buildLabel(){$('keepBtn').disabled=!(analysis&&analysis.timeline);const n=analysis&&analysis.timeline;$('build').textContent=n?'Rebuild '+(n.length>28?n.slice(0,27)+'…':n)+' with my edits':'Rebuild with my edits';$('build').title=n||''}
 async function status(opt){const s=await runJob('status',{});if(!s||s.error)return s;if(s.type==='busy'){if(/settling/.test(s.holder||'')){clearTimeout(window.__stT);window.__stT=setTimeout(status,16000)}return s}   // another job holds Resolve, or Resolve is settling after one: keep what's shown, look again after
   if(s.type==='error'){$('st').textContent='Engine not reachable';return s}
   curProj=s.project||'';curTl=s.timeline||null;curKey=s.key||null;curCached=!!s.cached;if(s.resolve)lastOpen={key:s.open_key||null,kind:s.open_kind||'clip',tl:s.base||s.timeline};
@@ -444,6 +448,7 @@ async function followTo(s){saveDraft(true);flog('switching to '+(s.base||s.timel
   if(s.cached){await analyze(false);return}
   followMsg('<b>'+esc(s.base||s.timeline)+'</b> isn\'t analysed yet (a few minutes the first time).','<button id="flAn">Analyze it</button><button id="flNo">Not now</button>');
   $('flAn').onclick=()=>{followHide();analyze(false)};$('flNo').onclick=()=>{followStay=s.open_key;followHide()}}
+$('keepBtn').onclick=keepHere;
 $('refresh').onclick=()=>{status();if($('findView').style.display!=='none')fdNow(true)};
 
 async function analyze(force){$('analyze').disabled=true;$('anBar').style.width='5%';log('Analyzing…');

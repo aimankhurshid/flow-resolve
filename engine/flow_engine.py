@@ -3223,6 +3223,51 @@ def cmd_clip_review(args):
     emit("reviewed", moved=moved, failed=missed)
 
 
+KEEP_BIN = "Keep"
+
+
+def keep_together(p, mp, t):
+    """'Keep this one': the clean clip and its live FLOW builds go to 'FLOW clips / Keep', the one place for what he
+    works on. Builds land next to their source (place_next_to), so every later rebuild lands in Keep too and older
+    versions still go to Old. Moved, never deleted; read back. Returns (kept names, failed names)."""
+    name = t.GetName()
+    if HOOK_LIB.search(name):
+        fail("%s is a hook style copy, not a clip. Open the clip or its FLOW build." % name)
+    base = flow_base(p, t) if FLOW_SUFFIX.search(name) else t
+    group = [base] if base else []
+    stem = base.GetName() if base else FLOW_SUFFIX.sub("", name)
+    pat = re.compile(r"^%s FLOW v\d+$" % re.escape(stem))
+    for k in range(1, p.GetTimelineCount() + 1):
+        b = p.GetTimelineByIndex(k)
+        if pat.match(b.GetName()):
+            f = folder_of(mp, b)
+            if not f or f.GetName() != OLD_BIN:
+                group.append(b)
+    if name not in [g.GetName() for g in group]:     # Resolve returns new proxy objects: compare names, not objects
+        group.append(t)
+    dest = _clips_bin(mp, KEEP_BIN)
+    items = [g.GetMediaPoolItem() for g in group if g.GetMediaPoolItem()]
+    if items:
+        mp.MoveClips(items, dest)
+    kept, failed = [], []
+    for g in group:
+        f = folder_of(mp, g)
+        (kept if f and f.GetName() == KEEP_BIN else failed).append(g.GetName())
+    return kept, failed
+
+
+def cmd_keep(args):
+    p = project()
+    t = timeline_by_name(p, args["timeline"]) if args.get("timeline") else p.GetCurrentTimeline()
+    if not t:
+        fail("No timeline to keep. Open the clip in Resolve first.")
+    kept, failed = keep_together(p, p.GetMediaPool(), t)
+    if failed:
+        log("Couldn't move %s into Keep; it stays where it is." % ", ".join(failed))
+    save()
+    emit("kept", kept=kept, failed=failed, bin=CLIPS_BIN + " / " + KEEP_BIN)
+
+
 def cmd_clips_post(args):
     """Post text + pre-flight for the clips in the review list. Reads the campaign's rules.md (hashtags, mentions,
     description, disclosure, duration window: see flow_rules.py), writes <campaign>/Posts/<timeline>.txt and reports what a
@@ -4011,7 +4056,7 @@ def cmd_tl_video(args):
          smart=os.path.exists(os.path.join(EPI, key, "smart.json")))
 
 
-COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 OFFLINE = {"selftest", "mtranscribe", "moments", "story"}   # never touch Resolve: no call watcher
 
