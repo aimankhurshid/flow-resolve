@@ -4443,13 +4443,11 @@ def take_off_hook(p, t, rec, pf=None):
                     if x and (x.GetInput("StyledText") or "") == tx["new"]:
                         x.SetInput("StyledText", tx["old"])
     drop_top_empty_tracks(t, 1)
-    # Aiman 2026-11-17: "if I removed it, I removed it". Captions the hook deleted stay gone (no Rebuild to bring them
-    # back); only captions an older hook switched off (still on the timeline) come back into the plan.
     back_at = {it.GetStart() for it in back}
-    missing = []
+    missing = [c for c in (rec or {}).get("caps", []) if c["start"] not in back_at]
     if pf and rec and os.path.exists(pf):
         sp = _jload(pf, {}) or {}
-        sp["captions"] = unhook_captions(sp.get("captions", []), dict(rec, caps=[c for c in rec.get("caps", []) if c["start"] in back_at]))
+        sp["captions"] = unhook_captions(sp.get("captions", []), rec)
         sp["hooks"] = [h for h in sp.get("hooks", []) if h.get("id") != rec.get("id")]
         save_plan(sp)
     take_off_hook.last = (len(hook_items), len(back))
@@ -4483,6 +4481,8 @@ def cmd_hook_remove(args):
     sp = _jload(pf, {}) or {} if sp else {}
     save()
     clips, restored = take_off_hook.last
+    if missing:
+        log("%d caption(s) the hook covered are back in the plan; press Rebuild to put them on the timeline." % len(missing))
     emit("hook_removed", timeline=t.GetName(), id=(rec or {}).get("id"), clips=clips, restored=restored,
          captions=sp.get("captions"), hooks=sp.get("hooks", []), lost=0 if rec else None,
          rebuild=[{"start": c["start"]} for c in missing])

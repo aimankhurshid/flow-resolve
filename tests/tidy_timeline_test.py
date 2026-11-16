@@ -64,8 +64,8 @@ tl.tracks[1] = [cap[1]]     # the hook deleted the caption under it
 missing = E.take_off_hook(None, tl, rec, pf)
 sp = json.load(open(pf))
 t("hook clips deleted and its top tracks dropped", len(tl.tracks) == 2)
-t("nothing to rebuild", missing == [])
-t("deleted caption stays gone, hook record gone", [c["start"] for c in sp["captions"]] == [50] and sp["hooks"] == [])
+t("deleted caption reported for Rebuild", [c["start"] for c in missing] == [0])
+t("saved plan has the caption back and no hook", [c["start"] for c in sp["captions"]] == [0, 50] and sp["hooks"] == [])
 
 # old record (switched-off caption): switched back on, nothing missing
 off = It("Fusion Title", 0, 50, on=False)

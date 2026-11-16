@@ -17,8 +17,8 @@ Read `docs/HANDOFF.md` first (current goal, plan, what is and isn't tested), the
    Two copies of one rule drifted apart three times (hook length, lead-in frames, captions to drop).
 2. **Tidy timeline: edit in place, keep a record.** (Aiman 2026-11-17, replaces "never delete, switch off".) Resolve's
    Cmd+Z does not undo script edits, so FLOW keeps what it needs to undo in plan.json: captions under a hook are DELETED
-   and their dicts kept in the hook record (`caps`); `hook_remove` takes the hook off and the captions stay gone (Aiman:
-   "if I removed it, I removed it"), no Rebuild. Hooks share fixed tracks above the captions (`hook_tracks_for`), no new layers per placement; empty
+   and their dicts kept in the hook record (`caps`); `hook_remove` puts them back in the plan and Rebuild puts them back on
+   the timeline. Hooks share fixed tracks above the captions (`hook_tracks_for`), no new layers per placement; empty
    tracks drop only at the top. Rebuild takes the old build's name and deletes the old build after the new one reads back
    OK (`replace_old_builds`). Stray hook copies on new builds are deleted. Never touch the user's clean timeline.
 3. **Disk is the truth.** The panel's memory dies on every reload (installs reload it). Plan, edits, hooks and built
