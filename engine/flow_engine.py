@@ -203,11 +203,38 @@ LOCK_WAIT = float(os.environ.get("FLOW_LOCK_WAIT", "20"))
 _lock_fd = None
 
 
+# Quiet window: Resolve keeps working after a heavy job (it encoded in the background right after a build) and crashed
+# in its own script-connect code (RemoteApp::Connect, SIGSEGV) when a panel poll connected then (2026-11-16 07:31).
+# Heavy jobs mark "quiet until now + QUIET_S"; polls answer busy without connecting to Resolve until then.
+QUIET_S = float(os.environ.get("FLOW_QUIET_S", "15"))
+QUIET_FILE = os.path.join(TOOLS, "quiet_until")
+QUIET_AFTER = HEAVY | {"apply", "hook_apply", "hook_remove", "clips_shape", "story_apply", "watermark", "tidy"}   # real Resolve work
+
+
+def _mark_quiet():
+    try:
+        with open(QUIET_FILE, "w") as f:
+            f.write("%.3f" % (time.time() + QUIET_S))
+    except OSError:
+        pass
+
+
+def quiet_left():
+    """Seconds left in the quiet window after a heavy job (0 when none)."""
+    try:
+        return max(0.0, float(open(QUIET_FILE).read().strip()) - time.time())
+    except (OSError, ValueError):
+        return 0.0
+
+
 def resolve_lock(cmd, wait=None):
     """Take the Resolve lock. Polls emit {"type":"busy"} and exit 0 when another job holds it; jobs wait up to
     LOCK_WAIT seconds, then fail naming the job that holds it."""
     global _lock_fd
     import fcntl
+    if cmd in POLLS and quiet_left() > 0:      # Resolve may still be busy after the last job: don't connect yet
+        emit("busy", cmd=cmd, holder="Resolve settling after the last job (%.0f s)" % quiet_left())
+        sys.exit(0)
     path = os.path.join(TOOLS, "resolve.lock")
     try:
         fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
@@ -233,6 +260,8 @@ def resolve_lock(cmd, wait=None):
     os.ftruncate(fd, 0)
     os.pwrite(fd, ("%s pid %d" % (cmd, os.getpid())).encode(), 0)
     _lock_fd = fd       # held until this process exits
+    if cmd in QUIET_AFTER:
+        atexit.register(_mark_quiet)       # runs on every normal end (hard_exit runs atexit), success or fail
 
 
 # ---------------------------------------------------------------- resolve
