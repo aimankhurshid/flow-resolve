@@ -475,14 +475,21 @@ function splitLines(t,maxc=14){if(t.length<=maxc||t.includes('\n'))return t;cons
 function placeY(style,y){const base=style==='FLOW Title Pill'?.865:(FY[style]??.32);if(y==null||style==='FLOW Title Pill')return base;
   if(/^FLOW Hook/.test(style))return y<.55?.70:.30;return Math.min(.8,y+(base-.32))}
 const cvs=document.createElement('canvas').getContext('2d');
+// a caption pack style's real font, read from its Resolve template at build time (plan.fonts); FLOW's own styles draw Poppins
+const WEIGHT={thin:100,extralight:200,light:300,regular:400,medium:500,semibold:600,bold:700,extrabold:800,black:900,heavy:900};
+function packFont(style){const f=plan&&plan.fonts&&plan.fonts[style];if(!f||!f[0])return null;
+  return {family:'"'+f[0]+'",sans-serif',weight:WEIGHT[String(f[1]||'').toLowerCase().replace(/[\s-]/g,'')]||600}}
 function fitFont(text,style,stageW,m2){const caps=/^FLOW /.test(style),lines=splitLines(text).split('\n');
-  if(!caps)return {text:lines.join('\n'),px:stageW*.1*(m2||1)};
+  if(!caps){const base=(plan&&plan.base_size&&plan.base_size[style])||.1,sc=(plan&&plan.scale)||1;   // Fusion Text+ Size is a fraction of the frame width
+    return {text:lines.join('\n'),px:stageW*base*sc*(m2||1)}}
   const L=Math.max(...lines.map(wUnits)),mul=SIZE_MUL[plan&&plan.size||'medium']||1,sc=(plan&&plan.scale)||1;
   const size=Math.min(BASE_SIZE(style)*mul*sc*(m2||1),3.3/Math.max(L,1));
   const widest=lines.reduce((a,b)=>wUnits(b)>wUnits(a)?b:a,'');
   cvs.font='900 100px Poppins,"Arial Black",sans-serif';const w100=Math.max(1,cvs.measureText(widest.toUpperCase()).width);
   return {text:lines.join('\n'),px:100*(wUnits(widest)*size*.23*stageW)/w100}}
-function applyLook(el,n,px){const L=styleLook(n);el.style.color=L.col;
+function applyLook(el,n,px){const L=styleLook(n),pf=!/^FLOW /.test(n||'')&&packFont(n);
+  if(pf){el.style.fontFamily=pf.family;el.style.fontWeight=pf.weight;el.style.color='#fff';el.style.textShadow='0 2px 6px rgba(0,0,0,.55)';el.style.fontSize=px+'px';return}   // the template's own look
+  el.style.fontFamily='';el.style.fontWeight='';el.style.color=L.col;
   el.style.textShadow=L.glow?('0 0 .12em '+L.col+',0 0 .3em '+L.col+',0 2px 4px rgba(0,0,0,.5)'):'0 0 0 #000,-.04em -.04em 0 #000,.04em -.04em 0 #000,-.04em .04em 0 #000,.04em .04em 0 #000,0 .07em .1em rgba(0,0,0,.6)';
   el.style.fontSize=px+'px'}
 function lpFrame(){if(!plan)return;const v=$('lpVid'),fps=plan.fps,f=(pvInfo?pvInfo.start:plan.start)+v.currentTime*fps,stage=$('lpStage');
@@ -757,7 +764,7 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
 
 async function build(){if(!plan)return;$('build').disabled=true;$('bBar').style.width='10%';log('Building…');
   const r=await runJob('build',plan);$('build').disabled=false;$('bBar').style.width='100%';
-  if(r&&r.type==='built'){built=r;if(r.plan_captions)plan.captions=r.plan_captions;if(r.hooks)plan.hooks=r.hooks;   // hooks went back on: the engine's saved plan is the truth
+  if(r&&r.type==='built'){built=r;if(r.plan_captions)plan.captions=r.plan_captions;if(r.hooks)plan.hooks=r.hooks;if(r.fonts)plan.fonts=r.fonts;if(r.base_size)plan.base_size=r.base_size;   // hooks went back on: the engine's saved plan is the truth
     if(!pvInfo||pvInfo.key!==plan.key)setTimeout(()=>lpLoad(),0);log('Built '+r.timeline+': '+r.verified+'/'+r.captions+' captions verified, '+r.hook_layers+' hook layers'+(r.problems.length?' · problems at '+r.problems.join(','):'')+(r.archived&&r.archived.length?' · '+r.archived.length+' older version(s) moved to Old (delete me)':''));
     $('preview').disabled=false;$('pvHook').disabled=!plan.hook;origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));plan.captions.forEach(c=>{c.edited=false});chgCount();wsBuild();if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed'+(r&&r.msg?': '+r.msg:'.'))}
 $('build').onclick=build;
@@ -1208,12 +1215,16 @@ $('fdPost').onclick=async()=>{const items=fd.made.map(m=>({key:m.key||(fd.ep&&fd
     r.results.forEach(x=>x.issues.forEach(i=>{if(i.tier==='block')bl.push(x.timeline.slice(0,40)+': '+i.msg);else wn.add(i.msg)}));
     $('fdMkOut').textContent=(note&&!r.wrote?note.note:('Wrote '+r.wrote+' post text file(s) in the Posts folder'+(r.campaign?(' of '+r.campaign):'')+'. '+(bl.length?('Would be rejected: '+bl.slice(0,4).join(' | ')+(bl.length>4?' (+'+(bl.length-4)+' more)':'')):'No blocking problems.')+(wn.size?(' Heads-up: '+[...wn].join(' | ')):'')))}};
 // changing Shape / Picture re-shapes every timeline already in the review list, in place
-async function fdReshape(){const names=fd.made.map(m=>m.timeline);if(!names.length)return;
-  const shape=$('fdShape').value,fit=$('fdFit').value;$('fdMkOut').textContent='Changing '+names.length+' timelines…';
+async function fdReshape(e){const names=fd.made.map(m=>m.timeline),el=e&&e.target;if(!names.length){if(el)el.dataset.was=el.value;return}
+  const shape=$('fdShape').value,fit=$('fdFit').value;
+  // changing a dropdown reshapes every timeline you made, in place: ask first (a stray click made them all 16:9, 2026-11-16)
+  if(!confirm('Change the '+names.length+' timelines you made to '+$('fdShape').selectedOptions[0].text+', '+$('fdFit').selectedOptions[0].text+'?\n\nThey are changed in place. Captioned FLOW builds are not touched; rebuild them after.')){
+    if(el&&el.dataset.was!=null)el.value=el.dataset.was;$('fdMkOut').textContent='Not changed.';return}
+  if(el)el.dataset.was=el.value;$('fdMkOut').textContent='Changing '+names.length+' timelines…';
   const r=await runJob('clips_shape',{items:names.map(n=>({timeline:n})),shape,fit});
   if(r&&r.type==='clips_shaped'){$('fdMkOut').textContent='Changed '+r.done.length+' timelines in review to '+($('fdShape').selectedOptions[0].text)+', '+($('fdFit').selectedOptions[0].text)+'.'+(r.failed.length?(' '+r.failed.length+' failed.'):'')+(r.warn.length?(' '+r.warn.join(' ')):'')}
   else $('fdMkOut').textContent='Could not change the shape.'}
-$('fdShape').onchange=fdReshape;$('fdFit').onchange=fdReshape;
+$('fdShape').onchange=fdReshape;$('fdFit').onchange=fdReshape;['fdShape','fdFit'].forEach(id=>{$(id).dataset.was=$(id).value;$(id).addEventListener('focus',()=>{$(id).dataset.was=$(id).value})});
 // review queue
 function fdRev(){const all=fd.made;$('fdRevCard').style.display=all.length?'block':'none';
   const box=$('fdRev');box.innerHTML='';all.forEach((m,i)=>{const d=document.createElement('div');d.className='rev'+(i===fd.cur?' sel':'');

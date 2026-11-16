@@ -65,6 +65,11 @@ ra=await p.evaluate(()=>window.__args.clip_review);
 ok(ra.items[0].status==='review'&&await p.$$eval('.rev .k.on',r=>r.length)===0&&(await p.textContent('#fdMkOut')).includes('Un-selected'),'pressing Keep again un-selects it (back to To review)');
 await p.click('.rev:nth-child(1) .k');await p.waitForTimeout(250);
 ok((await p.evaluate(()=>window.__args.clip_review)).items[0].status==='keep'&&await p.$$eval('.rev .k.on',r=>r.length)===1,'and pressing it once more selects it again');
+const was=await p.$eval('#fdShape',e=>e.value);
+p.once('dialog',d=>d.dismiss());await p.selectOption('#fdShape','16x9');await p.waitForTimeout(250);
+ok(await p.evaluate(()=>window.__shape===undefined)&&await p.$eval('#fdShape',e=>e.value)===was&&(await p.textContent('#fdMkOut')).includes('Not changed'),
+  'Cancel on the confirm changes nothing and puts the dropdown back (a stray click made every timeline 16:9)');
+p.once('dialog',d=>{if(!/Change the \d+ timelines/.test(d.message()))console.log('FAIL: confirm text '+d.message());d.accept()});
 await p.selectOption('#fdShape','4x5');await p.waitForTimeout(250);
 ok(await p.evaluate(()=>window.__shape.shape)==='4x5'&&await p.evaluate(()=>window.__shape.items.length)>=3&&(await p.textContent('#fdMkOut')).includes('Changed'),'changing Shape re-shapes every timeline in review');
 await p.click('#fdPost');await p.waitForTimeout(300);

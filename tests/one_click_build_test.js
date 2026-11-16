@@ -57,4 +57,11 @@ ok(Math.abs(await p.evaluate(()=>window.__built.scale)-1.3)<1e-6,'size slider re
 await p.click('#lpReset');await p.click('#build');await p.waitForTimeout(300);
 ok(await p.evaluate(()=>window.__built.y)===null&&await p.evaluate(()=>window.__built.scale)===1,'reset goes back to the style defaults');
 ok(!errs.length,errs.join('|'));
+// live preview uses the pack template's real font and size (it drew Poppins Black for everything, 2026-11-16)
+const look=await p.evaluate(()=>{plan.fonts={'Minimal Word Slide Up':['Inter','SemiBold']};plan.base_size={'Minimal Word Slide Up':.2};plan.scale=1;
+  plan.captions[0].style='Minimal Word Slide Up';plan.captions[0].mul=1;const v=$('lpVid');v.currentTime=0;lpFrame();const b=$('lpCap');
+  return {fam:b.style.fontFamily,w:b.style.fontWeight,px:parseFloat(b.style.fontSize),stage:$('lpStage').clientWidth,sh:b.style.textShadow}});
+ok(/Inter/.test(look.fam)&&look.w==='600','pack style previews in its template font: '+JSON.stringify(look));
+ok(Math.abs(look.px-.2*look.stage)<1,'pack style previews at its template size: '+JSON.stringify(look));
+ok(await p.evaluate(()=>{plan.captions[0].style='FLOW Viral White';lpFrame();return $('lpCap').style.fontFamily===''}),'FLOW styles keep their own look');
 console.log('one-click build ok');await b.close()})();

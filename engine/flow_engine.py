@@ -1450,6 +1450,7 @@ def _build(p, src, plan, temps, hooks=()):
 
     log("Writing caption text…")
     bystart = {c["start"]: c for c in caps}
+    fonts = {}
     base_size = {}
     bad = []
     for it in nt.GetItemListInTrack("video", cap_track) or []:
@@ -1461,6 +1462,10 @@ def _build(p, src, plan, temps, hooks=()):
         st = c["style"]
         if st not in base_size:
             base_size[st] = float(x.GetInput("Size") or 0.12)
+            try:        # the template's real font, so the panel's live preview draws the same letters
+                fonts[st] = [str(x.GetInput("Font") or ""), str(x.GetInput("Style") or "")]
+            except Exception:
+                pass
         txt, size = cap_text_size(c, base_size[st], plan)
         it.AddMarker(0, "Blue", "FLOW caption", "", 1, "flow:caption")
         x.SetInput("StyledText", txt)
@@ -1519,6 +1524,7 @@ def _build(p, src, plan, temps, hooks=()):
             log("Moved %d older FLOW version(s) to '%s / %s'." % (len(archived), CLIPS_BIN, OLD_BIN))
     save()
     plan["base_size"] = dict(plan.get("base_size") or {}, **base_size)   # lets Apply resize lines in place later
+    plan["fonts"] = dict(plan.get("fonts") or {}, **{k: v for k, v in fonts.items() if v[0]})
     plan["built"] = name
     save_plan(plan)
     placed, lost = replace_hooks(plan["key"], name, hooks)
@@ -1527,7 +1533,8 @@ def _build(p, src, plan, temps, hooks=()):
     sp = _jload(os.path.join(CACHE, plan["key"], "plan.json"), {}) or {}
     emit("built", timeline=name, key=plan["key"], captions=len(caps), verified=ok, hook_layers=len(hook_items), problems=bad,
          caption_track=cap_track, hook_tracks=hook_tracks, pill=pill_ok, archived=archived,
-         hooks_placed=placed, hooks_lost=lost, plan_captions=sp.get("captions"), hooks=sp.get("hooks", []))
+         hooks_placed=placed, hooks_lost=lost, plan_captions=sp.get("captions"), hooks=sp.get("hooks", []),
+         fonts=plan.get("fonts"), base_size=plan.get("base_size"))
 
 
 def replace_hooks(key, timeline, hooks):
