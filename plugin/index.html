@@ -99,6 +99,8 @@ body.adv #tbl select.adv{display:inline-block}
 #wsHooks .hkc b{font-size:12px}#wsHooks .hkc span{font-size:12px;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}#wsHooks .hkc i{font-size:11px;opacity:.6;font-style:normal}
 #wsHooks .hint{flex-basis:100%}
 #wsHooks .effectHead{flex-basis:100%;font-size:11px;font-weight:700;color:#9ecbff;margin-top:3px}
+kbd{display:inline-block;min-width:13px;padding:0 3px;margin:0 3px;border:1px solid #556;border-radius:3px;font:10px/14px ui-monospace,monospace;color:#9ecbff;text-align:center}
+#wsHooks .effect kbd{float:right}
 #wsHooks .effect.on{border-color:var(--a);background:#203249}
 #wsEffectPreview:not(:empty){display:flex;align-items:center;gap:8px;padding:7px;border-top:1px solid var(--b)}
 #wsEffectPreview button{margin-left:auto}
@@ -202,7 +204,7 @@ body{padding-bottom:26px}
     <div class="row"><button id="lpPlay">▶</button><input type="range" id="lpSeek" min="0" max="1000" value="0" style="flex:1"><span id="lpTime" class="hint" style="width:62px;text-align:right">0.0 s</span></div>
     <div id="wsWrap"><div class="row"><span class="hint" id="wsHint" style="flex:1">Style words: click, drag or shift-click to select them, then pick an effect.</span><button id="wsUndo" title="Undo the last word change" disabled>Undo</button></div><div id="wsHookList"></div><div id="wsGroupState" class="hint"></div><div id="wsStrip"></div>
       <div id="wsBar"><button class="cd" data-c="white" style="background:#fff" title="White"></button><button class="cd" data-c="yellow" style="background:#ffe600" title="Yellow"></button><button class="cd" data-c="red" style="background:#ff2d2d" title="Red"></button><button class="cd" data-c="green" style="background:#39ff14" title="Green"></button>
-        <button id="wsGlow" title="Glow (white and red only)">Glow</button><button id="wsSm" title="Smaller">A−</button><button id="wsBg" title="Bigger">A+</button><button id="wsHk" title="Suggest caption styles and hooks for exactly these words">Suggest</button><button id="wsOwn" title="Make the selected words one caption">+ One caption</button><button id="wsHide" title="Take these words out of the captions">Hide</button></div>
+        <button id="wsGlow" title="Glow (white and red only)">Glow</button><button id="wsSm" title="Smaller">A−</button><button id="wsBg" title="Bigger">A+</button><button id="wsHk" title="Suggest caption styles and hooks for exactly these words (H)">Suggest <kbd>H</kbd></button><button id="wsOwn" title="Make the selected words one caption (M)">+ One caption <kbd>M</kbd></button><button id="wsHide" title="Take these words out of the captions">Hide</button></div>
       <div id="wsHooks"></div></div>
     <div class="row"><button id="lpLoad">Load preview</button><span class="hint">Live = drawn by FLOW, instant. Real = rendered by Resolve, exact.</span></div>
     <details id="lpReal"><summary class="hint">Real render from Resolve</summary>
@@ -690,6 +692,7 @@ async function wsHookOpen(again){let r=wsRange();if(!r||!plan)return;
     '<div id="wsEffectPreview" class="hint"></div>');
   const na=$('hkNoAuto');if(na)na.onclick=()=>{ws.a=ws.auto.orig[0];ws.b=ws.auto.orig[1];ws.auto=null;wsPaint();wsHookOpen()};
   const ad=$('hkAddWord');if(ad)ad.onclick=()=>{ws.auto={orig:r,idx:[]};for(let i=next[0];i<=next[1];i++)if(i<r[0]||i>r[1])ws.auto.idx.push(i);ws.a=next[0];ws.b=next[1];wsHookOpen(true)};
+  document.querySelectorAll('#wsHooks .effect').forEach((b,i)=>{if(i<4)b.insertAdjacentHTML('afterbegin','<kbd title="Press '+(i+1)+' to use this">'+(i+1)+'</kbd>')});
   document.querySelectorAll('#wsHooks .effect').forEach(b=>b.onclick=()=>{
     const kind=b.dataset.kind,x=kind==='hook'?o.hooks[+b.dataset.i]:o.captions[+b.dataset.i];
     document.querySelectorAll('#wsHooks .effect').forEach(c=>c.classList.toggle('on',c===b));
@@ -738,10 +741,17 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
   S.addEventListener('pointerover',e=>{if(!ws.drag)return;const i=idx(e);if(i>=0&&i!==ws.b){ws.b=i;wsPaint()}});
   document.addEventListener('pointerup',()=>{ws.drag=false});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ws.a>=0){ws.a=ws.b=-1;wsPaint()}});
+  // keys on the word strip (Captions tab, words picked, not typing): H suggest, M one caption, 1-4 apply that card
+  document.addEventListener('keydown',e=>{if(!$('tabClip').classList.contains('on')||ws.a<0||e.metaKey||e.ctrlKey||e.altKey||
+      /INPUT|TEXTAREA|SELECT/.test((e.target.tagName||'')))return;const k=e.key.toLowerCase();
+    if(k==='h'){e.preventDefault();$('wsHk').click()}
+    else if(k==='m'){e.preventDefault();$('wsOwn').click()}
+    else if(/^[1-4]$/.test(k)){const c=document.querySelectorAll('#wsHooks .effect')[+k-1];if(!c)return;e.preventDefault();c.click();const ap=$('wsEffectApply');if(ap)ap.click()}});
   document.querySelectorAll('#wsBar .cd').forEach(b=>b.onclick=()=>wsApply('color',b.dataset.c));
   $('wsGlow').onclick=()=>wsApply('glow');$('wsSm').onclick=()=>wsApply('size',.8);$('wsBg').onclick=()=>wsApply('size',1.25);
   $('wsHk').onclick=()=>wsHookOpen();$('wsOwn').onclick=()=>wsApply('own');$('wsHide').onclick=()=>wsApply('hide');
-  $('wsUndo').onclick=()=>{if(!ws.hist.length||!plan)return;const s=JSON.parse(ws.hist.pop());plan.captions=s.c||s;plan.hook=s.c?s.h:plan.hook;ws.a=ws.b=-1;wsHooksClose();renderPlan(true);chgCount();lpFrame()}})();
+  $('wsUndo').onclick=()=>{if(!ws.hist.length||!plan)return;const s=JSON.parse(ws.hist.pop());plan.captions=s.c||s;plan.hook=s.c?s.h:plan.hook;ws.a=ws.b=-1;wsHooksClose();renderPlan(true);chgCount();lpFrame();
+    $('wsHint').textContent='Undone. Style words: click, drag or shift-click to select them, then pick an effect.'}})();   // a stale "Style pending" read as if it was still waiting
 
 async function build(){if(!plan)return;$('build').disabled=true;$('bBar').style.width='10%';log('Building…');
   const r=await runJob('build',plan);$('build').disabled=false;$('bBar').style.width='100%';

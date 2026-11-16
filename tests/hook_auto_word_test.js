@@ -57,5 +57,17 @@ await p.evaluate(()=>{plan=JSON.parse(JSON.stringify(plan));renderPlan(true)});
 await p.click('#wsUngroup');
 ok((await p.evaluate(()=>plan.captions.map(c=>c.text).join('|')))==='WHO THIS IS, BRO?|GOD BLESS.|MIKE MALAK',
   'Restore original captions reverses the group and its suggested style');
+// keys: M merges, H suggests (cards numbered), 1 applies the first card; typing in a field never triggers them
+await p.mouse.click(5,5);await drag(3,4);await p.keyboard.press('m');
+ok(await p.evaluate(()=>plan.captions.some(c=>c.grouped&&c.text==='BRO? GOD')),'M makes the picked words one caption');
+await p.keyboard.press('h');await p.waitForSelector('#wsHooks .effect');
+ok((await p.$$eval('#wsHooks .effect kbd',k=>k.map(x=>x.textContent))).join(',')==='1,2','first cards show their number key');
+await p.keyboard.press('1');
+ok(await p.evaluate(()=>plan.captions.some(c=>c.grouped&&c.style==='Glow Pop Up')),'1 applies the first suggestion');
+await p.click('#wsUndo');ok(!/pending/i.test(await p.textContent('#wsHint')),'Undo clears the Style pending hint');await p.click('#wsUndo');await p.mouse.click(5,5);await drag(3,4);await p.keyboard.press('m');await p.keyboard.press('h');await p.waitForSelector('#wsHooks .effect');await p.keyboard.press('1');
+const before=await p.evaluate(()=>JSON.stringify(plan.captions));
+await p.evaluate(()=>{const i=document.createElement('input');i.id='__t';document.body.appendChild(i);i.focus()});
+await p.keyboard.press('m');await p.keyboard.press('1');
+ok(await p.evaluate(()=>JSON.stringify(plan.captions))===before,'keys do nothing while typing in a field');
 ok(!errs.length,errs.join('|'));
 console.log('hook auto word ok');await b.close()})();
