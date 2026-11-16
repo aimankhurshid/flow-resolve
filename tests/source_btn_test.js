@@ -11,7 +11,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__made=false;window.__fail=t
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
 await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(500);
 const ok=(c,m)=>{if(!c){console.log('FAIL: '+m);process.exit(1)}};
-await p.click('#tabFind').catch(()=>{});await p.waitForTimeout(400);
+await p.click('#tabFind').catch(()=>{});await p.evaluate(()=>{const d=document.getElementById('fdMore');if(d)d.open=true});await p.waitForTimeout(400);
 ok(await p.isVisible('#fdSrcGo'),'button shows when the open timeline has no video');
 await p.click('#fdSrcGo');await p.waitForTimeout(400);
 ok((await p.textContent('#fdNowT')).includes('Click the source video'),'engine message shown: '+await p.textContent('#fdNowT'));

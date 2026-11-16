@@ -260,13 +260,16 @@ body{padding-bottom:26px}
   <div class="card" id="fdNow"><h3>This video</h3>
     <div class="row" id="fdSteps" style="flex-wrap:wrap;gap:6px"><span data-s="video">1 Find best clips</span><span data-s="make">2 Make timelines</span><span data-s="review">3 Review</span><span data-s="captions">4 Captions</span></div>
     <div class="hint" id="fdStepHint"></div>
-    <div class="row" id="fdSrcRow" style="display:none"><button class="pri" id="fdSrcGo" style="flex:1" title="Select the source video in the Media Pool first">Use selected video</button></div>
     <div class="row" id="fdCapRow" style="display:none"><button class="pri" id="fdCapGo" style="flex:1">Open Captions + Build</button></div>
     <div class="hint" id="fdNowT">Checking the open timeline…</div>
+    <div class="row" id="fdAutoRow"><button class="pri" id="fdAuto" style="flex:1" title="Select the source video in the Media Pool first, then press">Make clips</button></div>
+    <div class="hint" id="fdAutoMsg"></div></div>
+  <details id="fdMore" class="card"><summary>Advanced (analyze, smart pass, load picks, pack path, proxies, YouTube info, several videos)</summary>
+  <div class="card"><h3>Step by step</h3>
+<div class="row" id="fdSrcRow" style="display:none"><button class="pri" id="fdSrcGo" style="flex:1" title="Select the source video in the Media Pool first">Use selected video</button></div>
     <div class="row"><button class="pri" id="fdFind" style="flex:1">Find best clips</button></div>
     <div class="bar"><i id="fdFindBar"></i></div>
     <div class="hint" id="fdFindHint">Put the video on a timeline (Media Pool: right-click it &gt; Create New Timeline Using Selected Clips), then press Find best clips.</div></div>
-  <details id="fdMore" class="card"><summary>Advanced (analyze, smart pass, load picks, pack path, proxies, YouTube info, several videos)</summary>
   <div class="card" id="fdProxy"><h3>Proxies <span id="fdProxyS">not checked</span></h3><div class="hint" id="fdProxyT"></div><div class="row"><button id="fdProxyB">Check</button></div></div>
   <div class="card"><h3>1 · Episode <span id="fdInfo"></span></h3>
     <div class="row"><button id="fdUse" class="on">This timeline's video</button><button id="fdPick">Pick video(s)…</button></div>
@@ -1191,18 +1194,36 @@ $('fdSrcGo').onclick=async()=>{$('fdSrcGo').disabled=true;try{const r=await runJ
   if(r&&r.type==='tl_from_source'){log((r.reused?'Opened the timeline already made from ':'Made a timeline from ')+fbn(r.file)+'.'+(r.note?' '+r.note:''));await fdNow(true)}
   else{const m=(r&&r.msg)||'Could not make a timeline. Select the source video in the Media Pool and try again.';$('fdNowT').textContent=m;log(m)}}
   finally{$('fdSrcGo').disabled=false}};
+// ONE button: source timeline -> analyse + Claude picks -> short tag -> tick the picks -> make timelines. Keep/Skip stays yours.
+function fdAutoTag(){document.querySelectorAll('#fdTags input.fdTag').forEach(i=>{if(i.value.trim())return;const e=fd.eps[i.dataset.key];
+  const base=fbn((e&&e.file)||'').replace(/\.[^.]+$/,'').replace(/[^A-Za-z0-9 ]/g,' ');const w=base.split(/\s+/).filter(Boolean);
+  i.value=(w.length>1?w.slice(0,3).map(x=>x[0]).join(''):base.slice(0,2)).toUpperCase()})}
+$('fdAuto').onclick=async()=>{if(fd.auto)return;fd.auto=true;const B=$('fdAuto'),T=$('fdAutoMsg');B.disabled=true;const say=m=>{T.textContent=m;log(m)};
+  try{let r=await fdNow();if(!r){say('Resolve is busy. Try again in a few seconds.');return}
+    if(!r.file){say('Step 1 of 3: making a timeline from the selected video…');const s=await runJob('tl_from_source',{});
+      if(!s||s.type!=='tl_from_source'){say((s&&s.msg)||'Select the source video in the Media Pool first.');return}
+      r=await fdNow(true);if(!r||!r.file){say('Could not read the new timeline. Press Refresh.');return}}
+    if(!r.analysed||!r.smart){say('Step 2 of 3: analysing the video and picking clips (a few minutes the first time)…');await fdFindRun();r=await fdNow(true);
+      if(!r||!r.smart){say('Finding clips failed. See the log.');return}}
+    if(!fd.ep||!(fd.ep.keys||[]).includes(r.key)){const e=await runJob('episode_load',{key:r.key});if(e&&e.type==='episode')fdSetAll([e])}
+    if(!fd.ep){say('No clips were loaded.');return}
+    fdAutoTag();const picks=fd.ep.clips.filter(c=>c.smart),use=picks.length?picks:fd.ep.clips.slice(0,3);fd.sel=new Set(use.map(c=>c.id));fdList();
+    say('Step 3 of 3: making timelines for '+use.length+' clip'+(use.length===1?'':'s')+'…');await $('fdMake').onclick();await fdNow(true);
+    say('Done. Keep or Skip each timeline below.')}
+  finally{fd.auto=false;B.disabled=false}};
 // guided steps: the ENGINE says which step (flow_step, from disk); the panel only dims the others
-const FD_STEPS=['video','make','review','captions'],FD_HINT={video:'Press Find best clips.',make:'Tick clips, give a short tag, press Make timelines.',review:'Keep, Skip or Fix each timeline (J/K, 1 / 2 / 3).',captions:'Open a kept timeline and build its captions.'};
+const FD_STEPS=['video','make','review','captions'],FD_HINT={video:'Select the source video in the Media Pool (or open its timeline), then press Make clips.',make:'Press Make clips (picks, tag and timelines are done for you).',review:'Keep, Skip or Fix each timeline (J/K, 1 / 2 / 3).',captions:'Open a kept timeline and build its captions.'};
 function fdStepApply(step){if(!FD_STEPS.includes(step))step='video';fd.step=step;const i=FD_STEPS.indexOf(step);
   document.querySelectorAll('#fdSteps span').forEach(e=>{const j=FD_STEPS.indexOf(e.dataset.s);e.classList.toggle('cur',j===i);e.classList.toggle('done',j<i)});
   $('fdStepHint').textContent=FD_HINT[step];
-  $('fdMakeCard').classList.toggle('fdOff',step!=='make');$('fdCapRow').style.display=step==='captions'?'flex':'none'}
+  $('fdMakeCard').classList.toggle('fdOff',step!=='make');$('fdAutoRow').style.display=(step==='video'||step==='make')?'flex':'none';$('fdCapRow').style.display=step==='captions'?'flex':'none'}
 $('fdCapGo').onclick=()=>showTab('clip');
 // "Redo analysis" re-asks Claude and the picks can change: first press asks, second press (within 4 s) runs
 $('fdFind').onclick=async()=>{if($('fdFind').textContent==='Redo analysis'&&!fd.armed){fd.armed=true;$('fdFind').textContent='Sure? Claude\'s picks can change (press again)';
     log('Press again to re-run: the video is analysed again and Claude picks again (old picks kept as smart.json.bak).');
     fd.armT=setTimeout(()=>{fd.armed=false;$('fdFind').textContent='Redo analysis'},4000);return}
-  clearTimeout(fd.armT);fd.armed=false;
+  clearTimeout(fd.armT);fd.armed=false;await fdFindRun()};
+async function fdFindRun(){
   const r=await fdNow();if(!r||!r.file)return;$('fdFind').disabled=true;$('fdFindBar').style.width='5%';
   try{fd.files=[];$('fdUse').classList.add('on');$('fdPick').classList.remove('on');
     if(!r.analysed||(r.analysed&&r.smart)){log('Step 1 of 2: analysing the video…');await $('fdGo').onclick()}

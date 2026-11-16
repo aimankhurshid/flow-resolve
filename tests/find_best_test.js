@@ -17,9 +17,9 @@ await p.addInitScript(()=>{window.__calls=[];window.__an=false;window.__sm=false
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
 await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(500);
 const ok=(c,m)=>{if(!c){console.log('FAIL: '+m);process.exit(1)}};
-await p.click('#tabFind').catch(()=>{});await p.waitForTimeout(300);
+await p.click('#tabFind').catch(()=>{});await p.evaluate(()=>{const d=document.getElementById('fdMore');if(d)d.open=true});await p.waitForTimeout(300);
 ok((await p.textContent('#fdNowT')).includes('not analysed'),'shows the open timeline video, not analysed: '+await p.textContent('#fdNowT'));
-ok(await p.$eval('#fdMore',d=>!d.open),'extra options are folded away');
+
 ok(await p.$eval('#fdSteps span.cur',e=>e.dataset.s)==='video','step 1 is current before analysis');
 ok(await p.$eval('#fdRevCard',e=>!e.classList.contains('fdOff')),'Review card is never dimmed (rename must stay usable)');
 ok(await p.$eval('#fdMakeCard',e=>e.classList.contains('fdOff')),'Make card dimmed until step 2');

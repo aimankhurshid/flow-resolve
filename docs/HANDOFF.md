@@ -1,5 +1,8 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## ONE button "Make clips" DONE (2026-11-17), mock-tested only, NOT live
+Panel `#fdAuto` (top of "This video", shown at steps video/make): no video on timeline -> `tl_from_source`; not analysed/no picks -> analyse + smart pass (`fdFindRun`, extracted from the Find button); empty tag -> initials of the file name (George washington -> GW); ticks Claude's picks (else top 3); runs `fdMake`; refreshes the step to Review. A failed step stops the chain with the engine's message. Step-by-step buttons (Use selected video, Find best clips) moved into Advanced. Keep/Skip stays manual. Test tests/one_button_test.js. Not done: auto Captions Build on Keep; live test (Aiman: select the video, press Make clips on a fresh bin).
+
 ## Use selected video DONE (2026-11-16), mock-tested only, NOT live
 Engine `tl_from_source` (QUIET_AFTER): makes a timeline from the media pool clip (`GetSelectedClips`; none selected -> the only video in the open bin). Edge cases handled + tested (tests/tl_from_source_test.py): 2+ selected, not a video (audio/timeline/still/offline), none/many in bin, name taken (numbered), same file already has a timeline (reopens it, no duplicate), Resolve refuses, selection API missing, fps mismatch note, V1 read back. Panel: "Use selected video" button in "This video" when the open timeline has no video (tests/source_btn_test.js). Not handled: several videos at once (use Advanced > Pick video(s)). Live test: Aiman selects George washington.mp4 in the Media Pool, presses the button.
 
