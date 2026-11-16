@@ -15,6 +15,9 @@ await p.addInitScript(()=>{window.__calls=[];
    return{type:'error',msg:'x'}},
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
 await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(700);await p.click('#tabClip');await p.waitForTimeout(100);
+if(await p.$eval('#tblWrap',e=>e.style.display)!=='none'){console.log('FAIL: caption table must be folded by default');process.exit(1)}
+await p.click('#tabClip');await p.click('#listView');   // List view opens it
+if(await p.$eval('#tblWrap',e=>e.style.display)!=='block'){console.log('FAIL: List view must open the caption table');process.exit(1)}
 const ok=(c,m)=>{if(!c){console.log('FAIL: '+m);process.exit(1)}};
 ok((await p.textContent('#plan')).includes('Build captioned timeline'),'button label');
 await p.click('#plan');await p.waitForTimeout(500);
@@ -37,6 +40,7 @@ ok(await p.$eval('#chgInfo',e=>/changed/.test(e.textContent)),'change counter sh
 ok(await p.$eval('#tbl tr:nth-child(2)',e=>e.classList.contains('chg')),'changed row marked');
 ok(await p.$eval('#lpStage',e=>e.offsetHeight>100),'preview stage visible');
 ok(await p.$eval('#exGo',e=>e.closest('.card').style.display==='none'),'export card hidden (export is not part of FLOW)');
+await p.evaluate(()=>{setListView(false);$('lpStage').scrollIntoView({block:'center'})});   // table clicks scrolled the column: bring the preview back for the drag
 // framing: auto-placed before the first build, boxes drawn, drag + size slider move things
 ok(await p.evaluate(()=>window.__calls.join(' ')).then(c=>/textscan.*build/.test(c)),'text scan runs before the first build');
 ok(await p.evaluate(()=>window.__built.y)===0.45||await p.evaluate(()=>Math.abs(window.__built.y-0.45)<1e-6),'build gets the auto-placed height');

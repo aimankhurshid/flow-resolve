@@ -228,7 +228,8 @@ body{padding-bottom:26px}
     <div class="row"><label class="hint"><input type="checkbox" id="bWm"> Add the campaign's watermark after building</label></div>
     <div class="row" style="margin-top:6px"><button class="pri" id="build" disabled>Rebuild with my edits</button><span class="hint" id="chgInfo">Edit text, tap a colour dot to change it, click a time to jump there.</span></div>
     <div class="bar"><i id="bBar"></i></div>
-    <div style="max-height:360px;overflow:auto;margin-top:8px"><table id="tbl"></table></div>
+    <div class="row" style="margin-top:6px"><button id="listView" title="Every caption as a list (text, colour, style). The word strip above does the same, faster.">List view ▸</button><span class="hint">Style words on the strip above; the list is for bulk text fixes.</span></div>
+    <div id="tblWrap" style="max-height:360px;overflow:auto;margin-top:8px;display:none"><table id="tbl"></table></div>
   </div>
 
   <div class="card" id="exCard" style="display:none"><h3>8 · Export <span id="exInfo"></span></h3>
@@ -358,6 +359,8 @@ function vid(f){const v=document.createElement('video');v.muted=true;v.loop=true
 
 const LOOK_HINT={viral:'White words, yellow numbers, red punch words, black outline.',viral_red:'White words, red punch words, yellow numbers.',glow:'Soft glowing words, red glow on punch words.',clean:'All white, no colour changes.',pack:'Use the styles from your own pack (set under Advanced).'};
 function savePrefs(){flow.prefs(prefs)}
+// the caption table folds away: the word strip is the main editor; both edit the same plan.captions, so they can't drift
+function setListView(on){prefs.listView=!!on;$('tblWrap').style.display=on?'block':'none';$('listView').textContent=on?'List view ▾':'List view ▸'}
 function setPill(k,v){prefs[k]=v;document.querySelectorAll('.pills[data-k="'+k+'"] button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));savePrefs();
   if(k==='look'){$('roles').style.display=v==='pack'?'':'none';$('lookHint').textContent=LOOK_HINT[v]||''}
   if(k==='hookOn')$('hookBox').style.display='none'; if(k==='hookMode'||k==='hookOn')renderHookLines(); if(k.startsWith('story_'))queueStory()}
@@ -1236,7 +1239,7 @@ async function fdProxy(){const files=(fd.ep&&fd.ep.files)||fd.files;const list=f
 $('fdProxyB').onclick=fdProxy;
 
 (async()=>{TOOLS=await flow.tools();STY=(await flow.readJSON('previews/styles_index.json'))||[];HK=(await flow.readJSON('previews/hooks_index.json'))||[];
-  prefs=Object.assign({},D,(await flow.prefs())||{});prefs.rulebook=Object.assign({},D.rulebook,prefs.rulebook||{});
+  prefs=Object.assign({},D,(await flow.prefs())||{});prefs.rulebook=Object.assign({},D.rulebook,prefs.rulebook||{});setListView(!!prefs.listView);$('listView').onclick=()=>{setListView(!prefs.listView);savePrefs()};
   for(const k of ['look','pacing','words','size','hookOn','hookMode','hookTiming'])setPill(k,prefs[k]);
   setPill('exPreset',prefs.exPreset||'9x16');exSync();setPill('ti_thr',prefs.ti_thr||'0.35');setPill('ti_pad',prefs.ti_pad||'0.1');
   for(const [k,v] of [['story_goal','auto'],['story_mode','auto'],['story_profile','balanced'],['story_scope','auto']])setPill(k,prefs[k]||v);

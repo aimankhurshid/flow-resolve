@@ -22,6 +22,7 @@ await p.addInitScript(()=>{window.__calls=[];
    return{type:'error',msg:'x'}},
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
 await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(700);await p.click('#tabClip');await p.waitForTimeout(100);
+await p.evaluate(()=>setListView(true));   // the caption table is folded by default
 const ok=(c,m)=>{if(!c){console.log('FAIL: '+m);process.exit(1)}};
 await p.click('#plan');await p.waitForTimeout(600);
 const W=()=>p.$$eval('#wsStrip .w',s=>s.map(x=>x.textContent));

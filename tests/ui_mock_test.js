@@ -13,6 +13,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__tl={name:'T1',key:'k1'};
   readJSON:async(r)=>r.includes('index')?[]:null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,
   prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
 await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html')+'');await p.waitForTimeout(600);await p.click('#tabClip');await p.waitForTimeout(100);
+await p.evaluate(()=>setListView(true));   // the caption table is folded by default
 const calls=()=>p.evaluate(()=>window.__calls.map(c=>c.join(':')));
 console.log('1 startup auto-load:',await calls(), errs.join('|'));
 console.log('  info:',await p.textContent('#anInfo'));
