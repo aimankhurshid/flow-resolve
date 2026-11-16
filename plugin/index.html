@@ -101,6 +101,8 @@ body.adv #tbl select.adv{display:inline-block}
 #wsHooks .effectHead{flex-basis:100%;font-size:11px;font-weight:700;color:#9ecbff;margin-top:3px}
 kbd{display:inline-block;min-width:13px;padding:0 3px;margin:0 3px;border:1px solid #556;border-radius:3px;font:10px/14px ui-monospace,monospace;color:#9ecbff;text-align:center}
 #wsHooks .effect kbd{float:right}
+#followBar{position:fixed;top:52px;left:50%;transform:translateX(-50%);width:min(900px,92vw);z-index:50;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;box-shadow:0 4px 16px rgba(0,0,0,.5);border:1px solid #8a6d1a;border-radius:6px;background:#3a3214;color:#ffe9a8}
+#followBar span{flex:1}
 #wsHooks .effect.best{border-color:#e9b949}.bestTag{display:block;font-style:normal;font-size:10px;font-weight:700;color:#e9b949}.bestWhy{color:#e9b949}
 #wsHooks .effect.on{border-color:var(--a);background:#203249}
 #wsEffectPreview:not(:empty){display:flex;align-items:center;gap:8px;padding:7px;border-top:1px solid var(--b)}
@@ -137,6 +139,7 @@ body{padding-bottom:26px}
 <header><b>FLOW</b><button id="tabFind" class="on">Find clips</button><button id="tabClip">Captions</button><button id="tabCamp">Campaigns</button><span id="st">Checking…</span><span style="flex:1"></span><button id="mkClip" class="pri">Make clip</button><button id="refresh">Refresh</button></header>
 <div id="mc" style="display:none;position:sticky;top:0;z-index:5;padding:8px 14px;background:#1d2a44;border-bottom:1px solid #3b5a99;align-items:center;gap:10px;font-size:13px"><span id="mcTxt" style="flex:1"></span><button class="pri" id="mcGo">Continue</button><button id="mcX">Cancel</button></div>
 <main>
+<div id="followBar" style="display:none"></div>
 <div class="col" id="left">
   <div class="card"><h3>1 · Transcript <span id="anInfo"></span></h3>
     <div class="row"><button class="pri" id="analyze">Analyze current timeline</button><button id="reanalyze" title="Ignore saved transcript">Redo</button></div>
@@ -422,8 +425,17 @@ async function analyze(force){$('analyze').disabled=true;$('anBar').style.width=
 // the panel can reload (FLOW update, reopen): bring back this clip's saved captions + edits instead of an empty list
 async function loadSavedPlan(){if(!analysis||(plan&&plan.key===analysis.key))return;
   const r=await runJob('plan',{key:analysis.key,reuse:true,only_saved:true,timeline:analysis.timeline});
-  if(r&&r.type==='planned'&&analysis&&r.key===analysis.key&&!(plan&&plan.key===r.key)){plan=r;restorePlace();renderPlan(true);$('build').disabled=false;   // keep=true: no auto preview (Load preview asks for it)
-    log('Loaded this clip\'s saved captions'+(r.built?' (on '+r.built+')':'')+'. Your edits are kept.')}}
+  if(r&&r.type==='planned'&&analysis&&r.key===analysis.key&&!(plan&&plan.key===r.key)){plan=r;restorePlace();
+    origCaps=plan.captions.filter(c=>!c.edited).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));   // the baseline edits are counted against (was empty after a reload: edits never counted)
+    renderPlan(true);$('build').disabled=false;   // keep=true: no auto preview (Load preview asks for it)
+    log('Loaded this clip\'s saved captions'+(r.built?' (on '+r.built+')':'')+'. Your edits are kept.');
+    const d=await readDraft(r.key);
+    if(d&&(d.built||null)===(r.built||null)){useDraft(d);log('Restored '+d.n+' unapplied edit'+(d.n>1?'s':'')+'.')}
+    else if(d)showDraftChoice(d,r)}}
+// a draft made on another build of this clip (rebuilt since): never applied silently, he chooses
+function showDraftChoice(d,r){const b=$('followBar');b.innerHTML='<span>'+d.n+' unapplied edit'+(d.n>1?'s':'')+' from '+esc(d.built||'before the first build')+'. This clip is now '+esc(r.built||'not built')+'.</span><button id="drUse">Restore them</button><button id="drDrop">Discard</button>';b.style.display='flex';
+  $('drUse').onclick=()=>{useDraft(d);b.style.display='none';log('Restored '+d.n+' edits.')};
+  $('drDrop').onclick=()=>{flow.writeJSON('cache/'+d.key+'/draft.json',{key:d.key,cleared:true,at:Date.now()});b.style.display='none';log('Discarded the old edits.')}}
 $('analyze').onclick=()=>analyze(false);$('reanalyze').onclick=()=>analyze(true);
 
 async function makePlan(fresh){if(!await ensureAnalysis(true))return;
@@ -553,12 +565,24 @@ async function lpLoad(){if(!plan){const m='Press Build captioned timeline first:
   if(r&&r.type==='pvsource'){pvInfo=r;$('lpVid').src='file://'+r.path;$('lpEmpty').style.display='none';$('lpInfo').textContent='live: every edit shows here at once'}
   else $('lpEmpty').textContent='Could not make the live preview. You can still use Real render below.'}
 $('lpLoad').onclick=lpLoad;
+// pending (unapplied) edits, counted from the data, not the table on screen (the table can be folded)
+function pendingEdits(){if(!plan)return 0;const om=new Map(origCaps.map(o=>[o.id,o]));let n=0;
+  plan.captions.forEach(c=>{const o=om.get(c.id);if(c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1))))n++});
+  return n+origCaps.filter(o=>!plan.captions.some(c=>c.id===o.id)).length}
+// drafts: unapplied edits live on disk per clip (cache/<key>/draft.json), so a switch or a panel reload never loses them
+let draftT=null;
+function saveDraft(now){if(!plan||!plan.key)return;clearTimeout(draftT);const key=plan.key;
+  const go=()=>{if(!plan||plan.key!==key)return;const n=pendingEdits();
+    flow.writeJSON('cache/'+key+'/draft.json',n?{key,built:plan.built||null,at:Date.now(),n,captions:plan.captions,hook:plan.hook||null,orig:origCaps}:{key,cleared:true,at:Date.now()})};
+  if(now)return go();draftT=setTimeout(go,800)}
+async function readDraft(key){const d=await flow.readJSON('cache/'+key+'/draft.json');return d&&!d.cleared&&d.key===key&&Array.isArray(d.captions)?d:null}
+function useDraft(d){plan.captions=d.captions;if(d.hook!==undefined)plan.hook=d.hook;origCaps=d.orig||[];renderPlan(true);chgCount();lpFrame()}
 function chgCount(){let n=0;const om=new Map(origCaps.map(o=>[o.id,o]));
   document.querySelectorAll('#tbl tr').forEach((tr,i)=>{const c=plan.captions[i],o=om.get(c.id);const ch=!!(c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1))));tr.classList.toggle('chg',ch);if(ch)n++});
   n+=origCaps.filter(o=>!plan.captions.some(c=>c.id===o.id)).length;   // captions that were hidden
   $('chgInfo').textContent=n?(n+' line'+(n>1?'s':'')+' changed (orange bar). Press Apply to put them on the timeline.'):'Edit text, tap a colour dot to change it, click a time to jump there.';
   const has=plan&&((built&&built.key===plan.key)||plan.built);
-  $('plan').textContent=has?(n?'Apply '+n+' change'+(n>1?'s':''):'Apply changes'):'Build captioned timeline'}
+  $('plan').textContent=has?(n?'Apply '+n+' change'+(n>1?'s':''):'Apply changes'):'Build captioned timeline';saveDraft()}
 function renderPlan(keep){const T=$('tbl');T.innerHTML='';$('planInfo').textContent=plan.captions.length+' captions';
   plan.captions.forEach((c,i)=>{if(c.id==null)c.id=i});ws.nid=Math.max(ws.nid,...plan.captions.map(c=>c.id+1));
   if(!keep){origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));ws.a=ws.b=-1;ws.hist=[]}

@@ -538,9 +538,28 @@ def cmd_status(_):
             b = flow_base(p, t) or t        # on a FLOW build, everything works from the clean timeline it came from
             k = tl_key(p, b)
             ok.update(key=k, cached=os.path.exists(os.path.join(CACHE, k, "words.json")), base=b.GetName())
+        ok.update(open_timeline(p, t))
     except (SystemExit, Exception):
         ok["resolve"] = False
     emit("status", **ok)
+
+
+HOOK_LIB = re.compile(r"^FLOW hook\b")
+
+
+def open_timeline(p, t):
+    """Which clip the open timeline belongs to, decided once here for the panel's follow logic (docs/FOLLOW_TIMELINE.md):
+    open_kind none | clip | build (a FLOW build: its clean source's key) | orphan (FLOW build, source gone: don't analyse
+    it, its captions would stack) | hook_lib (a hook style copy, not a clip). open_key is None when there's nothing to follow."""
+    if not t:
+        return {"open_kind": "none", "open_key": None}
+    name = t.GetName()
+    if HOOK_LIB.search(name):
+        return {"open_kind": "hook_lib", "open_key": None}
+    if FLOW_SUFFIX.search(name):
+        b = flow_base(p, t)
+        return {"open_kind": "build", "open_key": tl_key(p, b)} if b else {"open_kind": "orphan", "open_key": None}
+    return {"open_kind": "clip", "open_key": tl_key(p, t)}
 
 
 # ---------------------------------------------------------------- analyze
