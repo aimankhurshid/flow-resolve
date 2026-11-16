@@ -166,3 +166,7 @@ Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)`
 
 ## Reopen keeps the preview (latest)
 Panel reopen: `loadSavedPlan` calls `lpLoad(true)` -> `pvsource {cached_only:true}`; engine returns the cached `pv_src.mp4` or `none:true` (never renders). Red boxes now say "text in the footage" and only draw over a loaded video; cleared on plan switch. Test: `tests/reopen_preview_test.js`. Live-tested by Aiman (Resolve): reopen brings the preview back, works good.
+
+
+## Live in Resolve: verified live
+Aiman tested Live in Resolve (drag caption in preview -> Resolve follows by itself): works. Still open live tests: pack caption height via Apply, Make clips on fresh bin, Rename / Change tag, short names step 5.
