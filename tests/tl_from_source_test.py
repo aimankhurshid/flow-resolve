@@ -76,5 +76,5 @@ MP.folder = Folder([Clip(mk("f.mp4"))]); E.cmd_tl_from_source({}); assert ev[-1]
 # 9 frame rate differs -> note, still made
 MP.GetSelectedClips = lambda s: [Clip(mk("g.mp4"), fps="25")]
 E.cmd_tl_from_source({}); assert "25 fps" in ev[-1][1]["note"]
-assert "tl_from_source" in E.COMMANDS and "tl_from_source" in E.QUIET_AFTER
+assert "tl_from_source" in E.COMMANDS and "tl_from_source" not in E.QUIET_AFTER  # no quiet window: the panel re-reads the timeline right after
 print("tl_from_source ok")

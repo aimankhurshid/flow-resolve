@@ -208,7 +208,7 @@ _lock_fd = None
 # Heavy jobs mark "quiet until now + QUIET_S"; polls answer busy without connecting to Resolve until then.
 QUIET_S = float(os.environ.get("FLOW_QUIET_S", "15"))
 QUIET_FILE = os.path.join(TOOLS, "quiet_until")
-QUIET_AFTER = HEAVY | {"tl_from_source", "apply", "hook_apply", "hook_remove", "clips_shape", "story_apply", "watermark", "tidy"}   # real Resolve work
+QUIET_AFTER = HEAVY | {"apply", "hook_apply", "hook_remove", "clips_shape", "story_apply", "watermark", "tidy"}   # real Resolve work
 
 
 def _mark_quiet():
