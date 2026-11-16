@@ -260,7 +260,7 @@ body{padding-bottom:26px}
   <div class="card" id="fdNow"><h3>This video</h3>
     <div class="row" id="fdSteps" style="flex-wrap:wrap;gap:6px"><span data-s="video">1 Find best clips</span><span data-s="make">2 Make timelines</span><span data-s="review">3 Review</span><span data-s="captions">4 Captions</span></div>
     <div class="hint" id="fdStepHint"></div>
-    <div class="row" id="fdCapRow" style="display:none"><button class="pri" id="fdCapGo" style="flex:1">Open Captions + Build</button></div>
+    <div class="row" id="fdCapRow" style="display:none"><button class="pri" id="fdCapGo" style="flex:1">Open Captions</button></div>
     <div class="hint" id="fdNowT">Checking the open timeline…</div>
     <div class="row" id="fdAutoRow"><button class="pri" id="fdAuto" style="flex:1" title="Select the source video in the Media Pool first, then press">Make clips</button></div>
     <div class="hint" id="fdAutoMsg"></div></div>
@@ -1212,7 +1212,7 @@ $('fdAuto').onclick=async()=>{if(fd.auto)return;fd.auto=true;const B=$('fdAuto')
     say('Done. Keep or Skip each timeline below.')}
   finally{fd.auto=false;B.disabled=false}};
 // guided steps: the ENGINE says which step (flow_step, from disk); the panel only dims the others
-const FD_STEPS=['video','make','review','captions'],FD_HINT={video:'Select the source video in the Media Pool (or open its timeline), then press Make clips.',make:'Press Make clips (picks, tag and timelines are done for you).',review:'Keep, Skip or Fix each timeline (J/K, 1 / 2 / 3).',captions:'Open a kept timeline and build its captions.'};
+const FD_STEPS=['video','make','review','captions'],FD_HINT={video:'Select the source video in the Media Pool (or open its timeline), then press Make clips.',make:'Press Make clips (picks, tag and timelines are done for you).',review:'Keep, Skip or Fix each timeline (J/K, 1 / 2 / 3).',captions:'Open a kept timeline in Captions. You choose the look and press Build yourself.'};
 function fdStepApply(step){if(!FD_STEPS.includes(step))step='video';fd.step=step;const i=FD_STEPS.indexOf(step);
   document.querySelectorAll('#fdSteps span').forEach(e=>{const j=FD_STEPS.indexOf(e.dataset.s);e.classList.toggle('cur',j===i);e.classList.toggle('done',j<i)});
   $('fdStepHint').textContent=FD_HINT[step];
