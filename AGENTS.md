@@ -62,3 +62,12 @@ Resume from the checkpoint first. For the backlog see `docs/HANDOFF.md` 'Next ta
 
 ## Commits
 Casual, human, college-student voice. No AI/Codex/Claude attribution or co-author lines. Push after every change.
+
+## Usage rules (keep plan usage low)
+Aiman runs out of usage fast. Follow these and **say it out loud when a threshold is hit**:
+- **Task done** → update `docs/HANDOFF.md`, commit, then say: "Done. Start a new chat for the next task (say: read HANDOFF, do X)."
+- **Long session** (context compacted once, or ~40+ tool calls, or 2 hours) → stop at the next safe point, update HANDOFF, commit, and suggest a new chat.
+- **Stuck** (same test failing 3 times) → stop, say what you tried, suggest high effort or a new chat. Don't keep looping.
+- **Live tests** → never drive the mouse or take screenshots yourself. Give Aiman 3-5 clicks at once; he sends ONE screenshot.
+- **Big files** (`plugin/index.html`, `engine/flow_engine.py`) → grep and read line ranges, never the whole file.
+- **Effort** → medium by default; high only when stuck. Don't start side work he didn't ask for.
