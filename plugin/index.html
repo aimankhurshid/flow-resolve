@@ -116,7 +116,7 @@ kbd{display:inline-block;min-width:13px;padding:0 3px;margin:0 3px;border:1px so
 #wsBar .cd{width:18px;height:18px;min-width:18px;border-radius:50%;border:2px solid #666;cursor:pointer;padding:0}
 #lpSafe{position:absolute;inset:8% 14% 22% 4%;border:1.5px dashed rgba(120,200,255,.8);border-radius:6px;pointer-events:none}
 #lpBoxes div{position:absolute;left:3%;right:3%;border:1.5px solid rgba(255,70,70,.9);background:rgba(255,70,70,.14);border-radius:4px;pointer-events:none}
-#lpBoxes div::after{content:"already text here";position:absolute;right:4px;top:1px;font:10px sans-serif;color:#ff8a8a}
+#lpBoxes div::after{content:"text in the footage";position:absolute;right:4px;top:1px;font:10px sans-serif;color:#ff8a8a}
 #lpGuide{position:absolute;left:0;right:0;height:0;border-top:1px dashed rgba(255,255,255,.7);display:none;pointer-events:none}
 
 .fgrid{display:grid;grid-template-columns:420px 1fr;height:calc(100vh - 45px)}
@@ -468,14 +468,14 @@ async function analyze(force){$('analyze').disabled=true;$('anBar').style.width=
   if(r&&r.type==='analyzed'){if(plan&&plan.key!==r.key)saveDraft(true);   // a pending (debounced) save would be lost with the plan
     analysis=r;curTl=r.timeline;curKey=r.key;story=null;
     // a caption plan belongs to one timeline: drop it when another timeline is loaded, so Build can't put it on the wrong one
-    if(plan&&plan.key!==r.key){plan=null;built=null;$('tbl').innerHTML='';ws.a=ws.b=-1;ws.hist=[];wsHooksClose();wsBuild();$('wsHookList').innerHTML='';origCaps=[];$('plan').textContent='Build captioned timeline';$('planInfo').textContent='';$('hookSummary').textContent='';$('build').disabled=true;$('preview').disabled=true;$('pvHook').disabled=true;pvInfo=null;$('lpVid').removeAttribute('src');$('lpCap').textContent='';$('lpPill').innerHTML='';$('lpEmpty').style.display='';$('lpEmpty').textContent='Press Build captioned timeline to see the clip here.'}
+    if(plan&&plan.key!==r.key){plan=null;built=null;$('tbl').innerHTML='';ws.a=ws.b=-1;ws.hist=[];wsHooksClose();wsBuild();$('wsHookList').innerHTML='';origCaps=[];$('plan').textContent='Build captioned timeline';$('planInfo').textContent='';$('hookSummary').textContent='';$('build').disabled=true;$('preview').disabled=true;$('pvHook').disabled=true;pvInfo=null;$('lpVid').removeAttribute('src');$('lpBoxes').innerHTML='';$('lpCap').textContent='';$('lpPill').innerHTML='';$('lpEmpty').style.display='';$('lpEmpty').textContent='Press Build captioned timeline to see the clip here.'}
     punchLoad();$('storyCard').style.display='none';$('anInfo').textContent=r.timeline+' · '+r.words.length+' words'+(r.cached?' (saved)':'');log('Transcript ready.');loadSavedPlan()}else log('Analyze failed.')}
 // the panel can reload (FLOW update, reopen): bring back this clip's saved captions + edits instead of an empty list
 async function loadSavedPlan(){if(!analysis||(plan&&plan.key===analysis.key))return;
   const r=await runJob('plan',{key:analysis.key,reuse:true,only_saved:true,timeline:analysis.timeline});
   if(r&&r.type==='planned'&&analysis&&r.key===analysis.key&&!(plan&&plan.key===r.key)){plan=r;restorePlace();
     origCaps=plan.captions.filter(c=>!c.edited).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));   // the baseline edits are counted against (was empty after a reload: edits never counted)
-    renderPlan(true);$('build').disabled=false;   // keep=true: no auto preview (Load preview asks for it)
+    renderPlan(true);$('build').disabled=false;lpLoad(true);   // keep=true: no new render; a saved preview video comes back by itself (cached_only)
     log('Loaded this clip\'s saved captions'+(r.built?' (on '+r.built+')':'')+'. Your edits are kept.');
     const d=await readDraft(r.key);
     if(d&&(d.built||null)===(r.built||null)){useDraft(d);log('Restored '+d.n+' unapplied edit'+(d.n>1?'s':'')+'.')}
@@ -606,7 +606,7 @@ function noteEdit(){plan.framed=true;const has=(built&&built.key===plan.key)||pl
 $('lpSize').oninput=()=>setScale(parseInt($('lpSize').value)/100);
 $('lpSafeOn').onchange=()=>{$('lpSafe').style.display=$('lpSafeOn').checked?'block':'none'};
 $('lpReset').onclick=()=>{if(!plan)return;plan.y=null;plan.scale=1;setPlace(null);setScale(1);$('lpBoxes').innerHTML=''};
-function drawBoxes(text){const b=$('lpBoxes');b.innerHTML='';(text||[]).forEach(t=>{const d=document.createElement('div');d.style.top=(100*(1-t.hi))+'%';d.style.height=(100*(t.hi-t.lo))+'%';b.appendChild(d)})}
+function drawBoxes(text){const b=$('lpBoxes');b.innerHTML='';if(!$('lpVid').getAttribute('src'))return;(text||[]).forEach(t=>{const d=document.createElement('div');d.style.top=(100*(1-t.hi))+'%';d.style.height=(100*(t.hi-t.lo))+'%';b.appendChild(d)})}
 async function autoPlace(){if(!plan)return;$('lpHint').textContent='Looking for text already in the footage…';
   const r=await runJob('textscan',{key:plan.key});
   if(r&&r.type==='textscan'){drawBoxes(r.text);
@@ -624,12 +624,14 @@ $('lpVid').addEventListener('seeked',lpFrame);$('lpVid').addEventListener('loade
 $('lpPlay').onclick=()=>{const v=$('lpVid');if(!v.src)return lpLoad();v.paused?v.play().catch(()=>{}):v.pause()};
 $('lpSeek').oninput=()=>{const v=$('lpVid');if(v.duration)v.currentTime=v.duration*$('lpSeek').value/1000};
 function lpSeekTo(f){const v=$('lpVid');if(!v.src)return;v.currentTime=Math.max(0,(f-(pvInfo?pvInfo.start:plan.start))/plan.fps);lpFrame()}
-async function lpLoad(){if(!plan){const m='Press Build captioned timeline first: the preview needs the captions.';log(m);$('lpEmpty').textContent=m;toast(m);return}
+async function lpLoad(quiet){if(!plan){const m='Press Build captioned timeline first: the preview needs the captions.';log(m);$('lpEmpty').textContent=m;toast(m);return}
   if(pvInfo&&pvInfo.key===plan.key&&$('lpVid').src)return;
-  $('lpLoad').disabled=true;$('lpEmpty').textContent='Making the live preview video (once per clip)…';
-  const r=await runJob('pvsource',{key:plan.key});$('lpLoad').disabled=false;
+  const k0=plan.key;if(!quiet){$('lpLoad').disabled=true;$('lpEmpty').textContent='Making the live preview video (once per clip)…'}
+  const r=await runJob('pvsource',quiet?{key:k0,cached_only:true}:{key:k0});$('lpLoad').disabled=false;
+  if(!plan||plan.key!==k0)return;
+  if(r&&r.type==='pvsource'&&r.none)return;   // quiet reload: no saved preview yet, Load preview makes it
   if(r&&r.type==='pvsource'){pvInfo=r;$('lpVid').src='file://'+r.path;$('lpEmpty').style.display='none';$('lpInfo').textContent='live: every edit shows here at once'}
-  else $('lpEmpty').textContent='Could not make the live preview. You can still use Real render below.'}
+  else if(!quiet)$('lpEmpty').textContent='Could not make the live preview. You can still use Real render below.'}
 $('lpLoad').onclick=lpLoad;
 // pending (unapplied) edits, counted from the data, not the table on screen (the table can be folded)
 function pendingEdits(){if(!plan)return 0;const om=new Map(origCaps.map(o=>[o.id,o]));let n=0;

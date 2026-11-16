@@ -162,3 +162,7 @@ Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)`
 - WATCH: user hand-renamed a build to "Current edit - 0m22 Mike Majlak meets George FLOW v1": flow_base finds sources by NAME, so renames break the link. Link by stored id/metadata (plan.json / clip property), not name, before adding renames.
 - Clutter done 2026-11-16: Reordered FLOW v1-v8 + 9 unused hook copies moved to Old (delete me). Kept: Reordered v9, Spoken v2, 0m22 build, hook copies in use (15 "50 The 2", 15 "who are you", 6 "pays 8", "pays 9").
 - Disk clutter (caches/renders) not measured yet: measure, show list + sizes, ask before deleting files.
+
+
+## Reopen keeps the preview (latest)
+Panel reopen: `loadSavedPlan` calls `lpLoad(true)` -> `pvsource {cached_only:true}`; engine returns the cached `pv_src.mp4` or `none:true` (never renders). Red boxes now say "text in the footage" and only draw over a loaded video; cleared on plan switch. Test: `tests/reopen_preview_test.js`. Mock-tested only; live check: close FLOW, reopen, preview video should be back.

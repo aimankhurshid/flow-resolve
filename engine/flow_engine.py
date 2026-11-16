@@ -1883,6 +1883,9 @@ def cmd_pvsource(args):
     if os.path.exists(out) and os.path.getsize(out) > 1000 and not args.get("force"):
         emit("pvsource", key=key, path=out, cached=True, fps=fps, start=lo, end=hi)
         return
+    if args.get("cached_only"):   # panel reopened: bring the saved preview back, never render just for that
+        emit("pvsource", key=key, path=None, cached=False, none=True, fps=fps, start=lo, end=hi)
+        return
     if (hi - lo) / fps > float(args.get("max_s", 240)):
         fail("The live preview is for clips up to 4 minutes. Cut the clip first.")
     log("Making the live preview video (once per clip)…")
