@@ -15,6 +15,7 @@ await p.addInitScript(()=>{window.__calls=[];
    if(c==='analyze')return{type:'analyzed',key:O.key,timeline:O.base,cached:true,fps:25,start:90000,end:91000,cuts:[],words:[['HELLO',90000,90008]],proxy:null};
    if(c==='plan'&&a&&a.only_saved){const cs=caps();if(a.key!=='k1')cs.forEach(x=>x.text='OTHER '+x.text);
      return{type:'planned',key:a.key,fps:25,start:90000,look:'viral',size:'medium',saved:true,built:a.key==='k1'?(window.__built||'T1 FLOW v1'):'T2 FLOW v1',captions:cs}}
+   if(c==='slowjob'){await new Promise(r=>setTimeout(r,1000));return{type:'ok'}}
    if(c==='build'&&window.__slow)await new Promise(r=>setTimeout(r,1500));
    if(c==='apply')return{type:'applied',timeline:a.timeline,key:'k1',done:1,removed:0,rebuild:[]};
    if(c==='build')return{type:'built',timeline:'T1 FLOW v2',key:'k1',captions:2,verified:2,hook_layers:0,problems:[]};
@@ -115,5 +116,10 @@ ok((await p.evaluate(()=>window.__keepArg&&window.__keepArg.timeline))===onTl,'K
 ok(/Moved to FLOW clips \/ Keep/.test(await p.textContent('#log')),'log says where it went');
 ok(await p.evaluate(()=>plan.key==='k2b'&&analysis.key==='k2b'&&analysis.timeline==='Current edit - T1'&&plan.built==='Current edit - T1 FLOW v1'),'renamed: panel moves to the new key and name: '+(await p.evaluate(()=>[plan.key,analysis.key,analysis.timeline,plan.built].join('|'))));
 ok(/Rebuild Current edit - T1/.test(await p.textContent('#build')),'Build label shows the new name: '+(await p.textContent('#build')));
+// live bug: a status during a job that doesn't call status itself left the panel on "waiting" for good
+await setOpen({timeline:'T2',base:'T2',key:'k2',kind:'clip',cached:true});
+const w=await p.evaluate(async()=>{followStay=null;const sp=runJob('status',{});runJob('slowjob',{});return follow(await sp)});
+await p.waitForTimeout(1800);
+ok(w==='wait'&&await K()==='k2','after any job it looks again by itself and follows: '+w+' '+(await K()));
 ok(!errs.length,errs.join('|'));
 console.log('follow ok');await b.close()})();

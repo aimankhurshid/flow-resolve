@@ -127,3 +127,7 @@ Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)`
   Note: a placement/size change makes Apply rewrite every caption (many Fusion edits = crash risk, rule 5). Watch it.
 - **Next:** live-test steps 2+3 in the panel (Build once → edit → Apply), then "Hey," own space (move leftover caption clear of
   the hook instead of joining it, his choice), then step 4.
+
+## Follow timeline (2026-11-16, steps 1-6 done, live test half done)
+- Live test found 2 bugs, fixed + tests: Build label plain until first edit; "follow: waiting: a job is running" never re-checked (now re-checks when the job queue empties).
+- Next: redo live test (open 0m49 Reordered in FLOW clips > Skip, edit a caption, open 0m22 Spoken in Keep, click FLOW -> Switch/Stay bar, Switch, go back -> edit back). Then step 9 docs.
