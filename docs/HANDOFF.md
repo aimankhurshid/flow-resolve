@@ -169,4 +169,4 @@ Panel reopen: `loadSavedPlan` calls `lpLoad(true)` -> `pvsource {cached_only:tru
 
 
 ## Live in Resolve: verified live
-Aiman tested Live in Resolve (drag caption in preview -> Resolve follows by itself): works. Still open live tests: pack caption height via Apply, Make clips on fresh bin, Rename / Change tag, short names step 5.
+Aiman tested Live in Resolve (drag caption in preview -> Resolve follows by itself): works. Aiman also live-checked: pack caption height via Apply, Make clips on fresh bin, Rename / Change tag, short names step 5 (Build, hook, v2). All work. No open live tests.
