@@ -851,6 +851,15 @@ PILL_STYLE = "FLOW Title Pill"
 # an edited .setting until it restarts (seen live 2026-11-13). Keep in sync with scripts/make_titles.py.
 FLOW_Y = {"FLOW Viral White": 0.32, "FLOW Viral Yellow": 0.32, "FLOW Viral Red": 0.32, "FLOW Viral Green": 0.32,
           "FLOW Viral Glow": 0.36, "FLOW Viral Glow Red": 0.36, "FLOW Hook Big": 0.70, "FLOW Hook Glow": 0.70, PILL_STYLE: 0.865}
+def caption_center_y(style, y):
+    """Vertical Center for a caption title, or None to leave the template's own. FLOW styles use place_y; styles from the
+    user's own pack (not in FLOW_Y) used to ignore the height they dragged in the preview (bug 2026-11-17: pack captions
+    stayed mid-frame while the preview showed them low). Auto (y None) leaves a pack template where it is."""
+    if style in FLOW_Y:
+        return place_y(style, y)
+    return clamp_y(y)
+
+
 def place_y(style, y):
     """Where a FLOW style sits. y (0 bottom .. 1 top) moves the caption styles; glow sits a little higher; the hook
     goes to the other half when the captions are in the upper part, so the two never meet."""
@@ -1586,8 +1595,9 @@ def _build(p, src, plan, temps, hooks=()):
         it.AddMarker(0, "Blue", "FLOW caption", "", 1, "flow:caption")
         x.SetInput("StyledText", txt)
         x.SetInput("Size", size)
-        if st in FLOW_Y:
-            x.SetInput("Center", {1: 0.5, 2: place_y(st, plan.get("y"))})
+        cy = caption_center_y(st, plan.get("y"))
+        if cy is not None:
+            x.SetInput("Center", {1: 0.5, 2: cy})
     for hi in hook_items:
         its = [i for i in nt.GetItemListInTrack("video", hi["track"]) or [] if i.GetStart() == hi["start"]]
         x = text_tool(its[0]) if its else None
@@ -1798,8 +1808,9 @@ def write_one(it, x, c, o, ost, base, new):
         x.SetInput("Red1", r)
         x.SetInput("Green1", g)
         x.SetInput("Blue1", bl)
-    if st in FLOW_Y:
-        x.SetInput("Center", {1: 0.5, 2: place_y(st, new.get("y"))})
+    cy = caption_center_y(st, new.get("y"))
+    if cy is not None:
+        x.SetInput("Center", {1: 0.5, 2: cy})
     if not any(m.get("customData") == "flow:caption" for m in (it.GetMarkers() or {}).values()):
         it.AddMarker(0, "Blue", "FLOW caption", "", 1, "flow:caption")
     if (x.GetInput("StyledText") or "") != txt:     # SetInput returns None even when it works: read back
