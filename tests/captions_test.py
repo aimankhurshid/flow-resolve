@@ -152,6 +152,12 @@ assert len({x["fit"] for x in fq.values()}) > 1, ("fits must differ between styl
 assert fq["Gradient Pop Slide"]["fit"] > fq["Retro Letter Typewriter"]["fit"], fq
 long9 = [["w%d" % k, 1000 + k * 3, 1002 + k * 3] for k in range(9)]                  # 9 words in under 1 s
 fl = {x["name"]: x for x in E.suggest_caption_styles(long9, 30, pack, limit=5)}
+bests = [x for x in E.suggest_caption_styles(q, 30, pack, limit=5) if x.get("best")]
+assert len(bests) == 1 and bests[0]["name"] == "Gradient Pop Slide" and "said in 0.5 s" in bests[0]["why_best"], bests
+same = [{"name": "Glow Pop Up"}, {"name": "Border Pop Up"}]       # equal fit: the one that needs no Rebuild wins
+E.STYLE_FAMILY.update({"Glow Pop Up": "popup", "Border Pop Up": "x-other"})
+pick = [x for x in E.suggest_caption_styles(q, 30, same, current="Glow Pop Up", limit=2) if x.get("best")][0]
+assert pick["name"] == "Glow Pop Up" and "no Rebuild" in pick["why_best"], pick
 assert fl["Retro Letter Typewriter"]["fit"] < 50 and "needs" in fl["Retro Letter Typewriter"]["reason"], fl
 one = [["BOOM", 1000, 1012]]
 f1 = {x["name"]: x for x in E.suggest_caption_styles(one, 30, pack, limit=5)}

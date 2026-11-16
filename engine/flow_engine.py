@@ -3435,9 +3435,10 @@ def suggest_caption_styles(words, fps, styles, current="", limit=4):
         layout = min(1.0, LINE_CHARS / max(1, chars))
         suit = _word_suit(motion, n, chars)
         fit = round(100 * timing * layout * suit)
-        score = fit + (4 if name.startswith(family_now + " ") else 0)
         rebuild = bool(current and current != name and not (
             STYLE_FAMILY.get(current) and STYLE_FAMILY.get(current) == STYLE_FAMILY.get(name)))
+        # near-equal fits: prefer what applies straight away (no Rebuild) and stays in the captions' own family
+        score = fit + (0 if rebuild else 8) + (4 if name.startswith(family_now + " ") else 0)
         why = []
         if timing < .9:
             why.append("needs %.1f s, said in %.1f s" % (need, said))
@@ -3464,6 +3465,11 @@ def suggest_caption_styles(words, fps, styles, current="", limit=4):
         if item["name"].split(" ")[0] not in families:
             chosen.append(item)
             families.add(item["name"].split(" ")[0])
+    if chosen:      # one clear pick, with the reason it won
+        top = chosen[0]
+        top["best"] = True
+        top["why_best"] = "Best fit for %d word%s said in %.1f s (%d%%)" % (n, "" if n == 1 else "s", said, top["fit"]) + \
+            ("" if top["rebuild"] else " · applies now, no Rebuild")
     return chosen
 
 
@@ -3477,8 +3483,12 @@ def cmd_effect_suggest(args):
     styles = json.load(open(styles_file)) if os.path.exists(styles_file) else []
     hooks = json.load(open(HOOKS_CAT)) if os.path.exists(HOOKS_CAT) else []
     nxt = next_word_start(args["key"], words[-1][1]) if args.get("key") else None
+    hk = suggest_hooks(words, args.get("fps"), hooks)
+    if hk:
+        hk[0]["best"] = True
+        hk[0]["why_best"] = "Best hook: its %d line%s fit these words %d%%" % (hk[0]["layers"], "" if hk[0]["layers"] == 1 else "s", hk[0]["fit"])
     emit("effect_suggest", captions=suggest_caption_styles(words, args.get("fps"), styles, args.get("current_style", "")),
-         hooks=suggest_hooks(words, args.get("fps"), hooks), n=len(words),
+         hooks=hk, n=len(words),
          range=[words[0][1], hook_end(words, args.get("fps"), nxt)])
 
 

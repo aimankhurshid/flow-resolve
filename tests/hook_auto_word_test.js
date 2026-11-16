@@ -11,7 +11,7 @@ await p.addInitScript(()=>{window.__sug=[];
      {text:'WHO THIS IS, BRO?',start:90000,end:90040,role:'Normal',style:'FLOW Viral White',words:[['who',90000,90008],['this',90008,90014],['is,',90014,90022],['bro?',90024,90036]]},
      {text:'GOD BLESS.',start:90040,end:90070,role:'Normal',style:'FLOW Viral White',words:[['God',90042,90050],['bless.',90050,90066]]},
      {text:'MIKE MALAK',start:90200,end:90230,role:'Normal',style:'FLOW Viral White',words:[['Mike',90200,90210],['Malak',90212,90228]]}]};
-   if(c==='effect_suggest'){window.__sug.push(a.words.map(w=>w[0]).join(' '));return{type:'effect_suggest',n:a.words.length,captions:[{name:'Glow Pop Up',text:a.words.map(w=>w[0]).join(' '),fit:90,reason:'Fits the spoken time'}],hooks:[{id:10,family:'X',layers:2,texts:['a','b'],plen:40,secs:1.3,hidden:0,fit:90,score:.9}]}}
+   if(c==='effect_suggest'){window.__sug.push(a.words.map(w=>w[0]).join(' '));return{type:'effect_suggest',n:a.words.length,captions:[{name:'Glow Pop Up',text:a.words.map(w=>w[0]).join(' '),fit:90,reason:'Fits the spoken time',best:true,why_best:'Best fit for 2 words said in 0.4 s (90%)'},{name:'Minimal Fade',text:a.words.map(w=>w[0]).join(' '),fit:70,reason:'needs 0.9 s'}],hooks:[{id:10,family:'X',layers:2,texts:['a','b'],plen:40,secs:1.3,hidden:0,fit:90,score:.9}]}}
    if(c==='pvsource')return{type:'pvsource',key:'k1',path:'/x/pv.mp4',cached:true,fps:30,start:90000,end:91000};
    if(c==='textscan')return{type:'textscan',key:'k1',text:[],y:null,moved:false,busy:false};
    if(c==='build')return{type:'built',timeline:'T1 FLOW v1',key:a.key,captions:3,verified:3,hook_layers:0,problems:[]};
@@ -37,6 +37,10 @@ await p.mouse.click(5,5);await drag(5,5);await p.click('#wsHk');await p.waitForS
 const one=await p.evaluate(()=>window.__sug.pop());ok(one==='BLESS.','one word remains exact: '+one);
 await p.mouse.click(5,5);await drag(4,5);await p.click('#wsHk');await p.waitForSelector('#wsHooks .hkc');
 const two=await p.evaluate(()=>window.__sug.pop());ok(two==='GOD BLESS.','two words remain exact: '+two);
+ok((await p.textContent('#wsHooks .effect.best[data-kind="caption"]')).includes('★ Best fit'),'the best caption card is marked');
+ok((await p.textContent('#wsHooks .hint')).includes('Best fit for 2 words'),'the hint says which one fits best and why');
+ok((await p.textContent('#wsEffectPreview')).includes('Use caption style')&&await p.$eval('#wsHooks .effect.best[data-kind="caption"]',e=>e.classList.contains('on')),
+  'the best card is preselected with its preview, so Apply or 1 uses it');
 await p.mouse.click(5,5);await drag(3,4);await p.click('#wsOwn');
 const group=await p.evaluate(()=>plan.captions.find(c=>c.grouped));
 ok(group&&group.text==='BRO? GOD'&&group.words.length===2,'cross-caption selection became one caption: '+JSON.stringify(group));
@@ -61,7 +65,7 @@ ok((await p.evaluate(()=>plan.captions.map(c=>c.text).join('|')))==='WHO THIS IS
 await p.mouse.click(5,5);await drag(3,4);await p.keyboard.press('m');
 ok(await p.evaluate(()=>plan.captions.some(c=>c.grouped&&c.text==='BRO? GOD')),'M makes the picked words one caption');
 await p.keyboard.press('h');await p.waitForSelector('#wsHooks .effect');
-ok((await p.$$eval('#wsHooks .effect kbd',k=>k.map(x=>x.textContent))).join(',')==='1,2','first cards show their number key');
+ok((await p.$$eval('#wsHooks .effect kbd',k=>k.map(x=>x.textContent))).join(',')==='1,2,3','first cards show their number key');
 await p.keyboard.press('1');
 ok(await p.evaluate(()=>plan.captions.some(c=>c.grouped&&c.style==='Glow Pop Up')),'1 applies the first suggestion');
 await p.click('#wsUndo');ok(!/pending/i.test(await p.textContent('#wsHint')),'Undo clears the Style pending hint');await p.click('#wsUndo');await p.mouse.click(5,5);await drag(3,4);await p.keyboard.press('m');await p.keyboard.press('h');await p.waitForSelector('#wsHooks .effect');await p.keyboard.press('1');

@@ -101,6 +101,7 @@ body.adv #tbl select.adv{display:inline-block}
 #wsHooks .effectHead{flex-basis:100%;font-size:11px;font-weight:700;color:#9ecbff;margin-top:3px}
 kbd{display:inline-block;min-width:13px;padding:0 3px;margin:0 3px;border:1px solid #556;border-radius:3px;font:10px/14px ui-monospace,monospace;color:#9ecbff;text-align:center}
 #wsHooks .effect kbd{float:right}
+#wsHooks .effect.best{border-color:#e9b949}.bestTag{display:block;font-style:normal;font-size:10px;font-weight:700;color:#e9b949}.bestWhy{color:#e9b949}
 #wsHooks .effect.on{border-color:var(--a);background:#203249}
 #wsEffectPreview:not(:empty){display:flex;align-items:center;gap:8px;padding:7px;border-top:1px solid var(--b)}
 #wsEffectPreview button{margin-left:auto}
@@ -683,9 +684,9 @@ async function wsHookOpen(again){let r=wsRange();if(!r||!plan)return;
   if(!o||o.type!=='effect_suggest'){wsHooksShow('<span class="hint">'+esc((o&&o.msg)||'Suggestions unavailable.')+'</span>');return}
   const next=added.length?null:wsAutoExtend(r),extra=next&&(next[0]!==r[0]||next[1]!==r[1])?
     ws.tok[next[0]<r[0]?next[0]:next[1]].word[0]:null;
-  const captions=o.captions.map((x,k)=>'<button class="hkc effect" data-kind="caption" data-i="'+k+'"><b>'+esc(x.name)+'</b><span>'+esc(x.text)+'</span><i>Estimated fit '+x.fit+'% · '+esc(x.reason)+(x.rebuild?' · Rebuild needed':'')+'</i></button>').join('');
-  const hooks=o.hooks.map((x,k)=>'<button class="hkc effect" data-kind="hook" data-i="'+k+'"><b>Hook #'+x.id+' '+esc(x.family)+'</b><span>'+esc(x.texts.join(' / '))+'</span><i>Text fit '+x.fit+'% · '+x.secs+' s</i></button>').join('');
-  wsHooksShow('<span class="hint">Selected: <b>'+esc(W.map(w=>w[0]).join(' '))+'</b> · Choose a card to preview. Fit is an estimate, not a quality score.</span>'+
+  const captions=o.captions.map((x,k)=>'<button class="hkc effect'+(x.best?' best':'')+'" data-kind="caption" data-i="'+k+'">'+(x.best?'<em class="bestTag" title="'+esc(x.why_best||'')+'">★ Best fit</em>':'')+'<b>'+esc(x.name)+'</b><span>'+esc(x.text)+'</span><i>Estimated fit '+x.fit+'% · '+esc(x.reason)+(x.rebuild?' · Rebuild needed':'')+'</i></button>').join('');
+  const hooks=o.hooks.map((x,k)=>'<button class="hkc effect'+(x.best?' best':'')+'" data-kind="hook" data-i="'+k+'">'+(x.best?'<em class="bestTag" title="'+esc(x.why_best||'')+'">★ Best fit</em>':'')+'<b>Hook #'+x.id+' '+esc(x.family)+'</b><span>'+esc(x.texts.join(' / '))+'</span><i>Text fit '+x.fit+'% · '+x.secs+' s</i></button>').join('');
+  wsHooksShow('<span class="hint">Selected: <b>'+esc(W.map(w=>w[0]).join(' '))+'</b> · '+(o.captions.find(x=>x.best)?'<b class="bestWhy">★ '+esc(o.captions.find(x=>x.best).why_best)+'</b> · press 1 or Use caption style. ':'')+'Fit is an estimate, not a quality score.</span>'+
     (added.length?'<button id="hkNoAuto">Use only my words</button>':extra?'<button id="hkAddWord">Include “'+esc(extra)+'”?</button>':'')+
     '<div class="effectHead">Caption animations</div>'+captions+'<div class="effectHead">Animated hooks</div>'+
     (hooks||'<span class="hint">No hook fits these words. Caption animation keeps them.</span>')+
@@ -698,9 +699,10 @@ async function wsHookOpen(again){let r=wsRange();if(!r||!plan)return;
     document.querySelectorAll('#wsHooks .effect').forEach(c=>c.classList.toggle('on',c===b));
     const motion=/pop|scale/i.test(x.name||'')?'pop':/slide/i.test(x.name||'')?'slide':'fade';
     $('wsEffectPreview').innerHTML='<div class="effectSample '+motion+'"><b>'+esc(W.map(w=>w[0]).join(' '))+'</b></div><span>Approximate motion preview · '+
-      (kind==='hook'?'Hook replaces captions under it.':'Caption style keeps these words.')+'</span>'+
+      (x.best&&x.why_best?esc(x.why_best)+' · ':'')+(kind==='hook'?'Hook replaces captions under it.':'Caption style keeps these words.')+'</span>'+
       '<button id="wsEffectApply">'+(kind==='hook'?'Apply hook':'Use caption style')+'</button>';
-    $('wsEffectApply').onclick=()=>kind==='hook'?wsApplyHook(x,W):wsApply('style',x.name)})}
+    $('wsEffectApply').onclick=()=>kind==='hook'?wsApplyHook(x,W):wsApply('style',x.name)});
+  const bc=document.querySelector('#wsHooks .effect.best[data-kind="caption"]');if(bc)bc.click()}   // the pick is preselected: Apply or 1 uses it
 // FLOW's own undo for a hook: Resolve's Cmd+Z doesn't undo script edits. Clips off, captions under it back on.
 async function wsRemoveHook(h){if(!plan||!h)return;$('wsHint').textContent='Removing hook #'+h.preset+'…';
   const r=await runJob('hook_remove',{key:plan.key,id:h.id,timeline:h.timeline});
