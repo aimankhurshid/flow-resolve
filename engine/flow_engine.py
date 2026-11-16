@@ -4363,10 +4363,12 @@ def _hook_apply(args):
             tool.SetInput("StyledText", text)
             if (tool.GetInput("StyledText") or "") != text:
                 fail("Resolve couldn't preserve the caption words outside the hook.")
-        # deleted, not switched off (tidy timeline, Aiman 2026-11-17): the hook record keeps the caption dicts, so
-        # Remove hook puts them back in the plan (the timeline gets them again on Rebuild)
-        if gone and not t.DeleteClips(gone):
-            fail("Resolve couldn't delete the captions under the hook. Nothing was placed.")
+        # hidden (switched off), not deleted: Aiman chose instant undo over a Rebuild (2026-11-17). Remove hook switches
+        # them back on in a second; Resolve's Cmd+Z doesn't undo script edits
+        for it in gone:
+            it.SetClipEnabled(False)
+        if any(it.GetClipEnabled() for it in gone):
+            fail("Resolve couldn't hide the captions under the hook. Nothing was placed.")
         ratio = (fps_of(lib) or 30.0) / (fps_of(t) or 30.0)   # the library runs at its own frame rate
         first = max(a - 2, min((ch[0][1] - 2) if ch else a for ch in chunks))
         tracks = hook_tracks_for(t, len(layers), first, hend + 1)   # one place for hooks: shared tracks, not new ones
@@ -4418,9 +4420,9 @@ def unhook_captions(captions, rec):
 
 
 def take_off_hook(p, t, rec, pf=None):
-    """Delete a hook's clips from t, switch back on captions an older hook switched off, put moved words back, drop
-    empty tracks at the top, and give the saved plan its captions again. Returns the caption dicts that are back in the
-    plan but not on the timeline (the hook deleted them: Rebuild brings them back)."""
+    """Delete a hook's clips from t, switch the captions it hid back on, put moved words back, drop empty tracks at the
+    top, and give the saved plan its captions again. Returns caption dicts back in the plan but not on the timeline
+    (only hooks placed while FLOW deleted captions, 2026-11-17: Rebuild brings those back)."""
     hook_items, back = [], []
     for n in range(1, t.GetTrackCount("video") + 1):
         for it in t.GetItemListInTrack("video", n) or []:
@@ -4430,7 +4432,7 @@ def take_off_hook(p, t, rec, pf=None):
             elif not rec and HOOK_LIB.search(nm):     # an older hook with no record: take its clips off
                 hook_items.append(it)
             elif rec and it.GetStart() in rec.get("off", []) and not it.GetClipEnabled():
-                back.append(it)                     # older hooks switched captions off instead of deleting them
+                back.append(it)                     # captions the hook hid: back on
     if hook_items and not t.DeleteClips(hook_items):
         fail("Resolve couldn't remove the hook clips.")
     for it in back:
