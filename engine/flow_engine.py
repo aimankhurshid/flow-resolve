@@ -1212,6 +1212,18 @@ def flow_base(p, t):
     return timeline_by_name(p, FLOW_SUFFIX.sub("", t.GetName()))
 
 
+def built_done(plan, built_key=None):
+    """A build put every edit on the new timeline: nothing is waiting for a rebuild any more (bug 2026-11-17: the saved
+    plan kept `edited` and the panel's draft.json kept "2 unapplied edits", so after reload it said Rebuild 2 changes again)."""
+    for c in plan.get("captions") or []:
+        c.pop("edited", None)
+    for k in {plan.get("key"), built_key} - {None}:
+        try:
+            os.remove(os.path.join(CACHE, k, "draft.json"))
+        except OSError:
+            pass
+
+
 def remember_build_source(plan, src, built, built_key):
     """Persist the link per build as well as on the source plan (later builds replace that plan)."""
     plan["source_id"] = timeline_id(src)
@@ -1784,6 +1796,7 @@ def _build(p, src, plan, temps, hooks=()):
     plan["fonts"] = dict(plan.get("fonts") or {}, **{k: v for k, v in fonts.items() if v[0]})
     plan["built"] = name
     plan["hook_lines"] = [{"track": hi["track"], "start": hi["start"]} for hi in hook_items]   # Apply moves them with y
+    built_done(plan, tl_key(p, nt))
     remember_build_source(plan, src, nt, tl_key(p, nt))
     placed, lost = replace_hooks(plan["key"], name, hooks)
     if hooks:
