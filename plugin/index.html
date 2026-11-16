@@ -356,8 +356,8 @@ const log=m=>{const l=$('log');l.textContent+=m+'\n';l.scrollTop=1e9;
 // engine calls run one at a time (the engine refuses a second job while one runs), so they queue instead of being lost
 let jobChain=Promise.resolve();
 // a call that throws still comes back as an error result, so no button is left disabled forever
-let jobsPending=0;
-function runJob(c,a){jobsPending++;const p=jobChain.then(()=>flow.run(c,a)).catch(e=>{log('ERROR: '+(e&&e.message||e));return {type:'error',msg:String(e&&e.message||e)}});jobChain=p;return p.finally(()=>{jobsPending--;if(toastKind==='busy')toast('')})}
+let jobsPending=0,followRetry=false;   // a status that came during a job: look again once the queue is empty
+function runJob(c,a){jobsPending++;const p=jobChain.then(()=>flow.run(c,a)).catch(e=>{log('ERROR: '+(e&&e.message||e));return {type:'error',msg:String(e&&e.message||e)}});jobChain=p;return p.finally(()=>{jobsPending--;if(!jobsPending&&followRetry){followRetry=false;setTimeout(()=>{if(!jobsPending)status()},300)}if(toastKind==='busy')toast('')})}
 const vsrc=f=>'file://'+TOOLS+'/previews/'+f;
 const styleFile=n=>{const s=STY.find(x=>x.name===n);return s?s.file:null};
 const io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting){if(!v.src)v.src=v.dataset.src;v.play().catch(()=>{})}else v.pause()}),{rootMargin:'150px'});
@@ -404,8 +404,11 @@ flow.onEvent(ev=>{if(ev.type==='log')log(ev.msg);else if(ev.type==='error')log('
 
 let curTl=null,curKey=null,curCached=false,curProj='',lastOpen=null;
 // the Build button names the clip it builds, so a click never builds a different clip than he thinks
-async function keepHere(){const tl=(plan&&plan.built)||(analysis&&analysis.timeline);if(!tl)return;$('keepBtn').disabled=true;
+async function keepHere(){const tl=(plan&&plan.built)||(analysis&&analysis.timeline);if(!tl)return;saveDraft(true);$('keepBtn').disabled=true;
   const r=await runJob('keep',{timeline:tl});$('keepBtn').disabled=false;
+  if(r&&r.type==='kept'&&r.new_key){const nm=r.renamed||{},sw=x=>nm[x]||x;      // renamed: the clip's key moved with its name
+    if(analysis){analysis.key=r.new_key;analysis.timeline=sw(analysis.timeline)}if(plan){plan.key=r.new_key;if(plan.built)plan.built=sw(plan.built)}
+    curKey=r.new_key;if(built&&built.timeline)built.timeline=sw(built.timeline);buildLabel()}
   if(r&&r.type==='kept')log('Moved to '+r.bin+': '+r.kept.join(', ')+(r.failed.length?' · couldn\'t move: '+r.failed.join(', '):'')+'. Rebuilds land there too.');
   else log('Keep failed'+(r&&r.msg?': '+r.msg:'.'))}
 function buildLabel(){$('keepBtn').disabled=!(analysis&&analysis.timeline);const n=analysis&&analysis.timeline;$('build').textContent=n?'Rebuild '+(n.length>28?n.slice(0,27)+'…':n)+' with my edits':'Rebuild with my edits';$('build').title=n||''}
@@ -429,7 +432,7 @@ function followMsg(html,btns){const b=$('followBar');b.innerHTML='<span>'+html+'
 function followHide(){const b=$('followBar');if(b.dataset.kind==='follow'){b.style.display='none';b.dataset.kind=''}}
 function follow(s){
   if(!s||s.type!=='status')return 'skip';
-  if(jobsPending>0){flog('waiting: a job is running');return 'wait'}
+  if(jobsPending>0){flog('waiting: a job is running');followRetry=true;return 'wait'}
   if(!s.resolve)return 'keep';
   if(!analysis)return 'keep';          // nothing loaded yet: the startup / Analyze path loads the first clip
   const k=s.open_key||null,kind=s.open_kind||'clip';
@@ -613,13 +616,13 @@ function saveDraft(now){if(!plan||!plan.key)return;clearTimeout(draftT);const ke
   if(now)return go();draftT=setTimeout(go,800)}
 async function readDraft(key){const d=await flow.readJSON('cache/'+key+'/draft.json');return d&&!d.cleared&&d.key===key&&Array.isArray(d.captions)?d:null}
 function useDraft(d){plan.captions=d.captions;if(d.hook!==undefined)plan.hook=d.hook;origCaps=d.orig||[];renderPlan(true);chgCount();lpFrame()}
-function chgCount(){buildLabel();let n=0;const om=new Map(origCaps.map(o=>[o.id,o]));
+function chgCount(){let n=0;const om=new Map(origCaps.map(o=>[o.id,o]));
   document.querySelectorAll('#tbl tr').forEach((tr,i)=>{const c=plan.captions[i],o=om.get(c.id);const ch=!!(c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1))));tr.classList.toggle('chg',ch);if(ch)n++});
   n+=origCaps.filter(o=>!plan.captions.some(c=>c.id===o.id)).length;   // captions that were hidden
   $('chgInfo').textContent=n?(n+' line'+(n>1?'s':'')+' changed (orange bar). Press Apply to put them on the timeline.'):'Edit text, tap a colour dot to change it, click a time to jump there.';
   const has=plan&&((built&&built.key===plan.key)||plan.built);
   $('plan').textContent=has?(n?'Apply '+n+' change'+(n>1?'s':''):'Apply changes'):'Build captioned timeline';saveDraft()}
-function renderPlan(keep){const T=$('tbl');T.innerHTML='';$('planInfo').textContent=plan.captions.length+' captions';
+function renderPlan(keep){buildLabel();const T=$('tbl');T.innerHTML='';$('planInfo').textContent=plan.captions.length+' captions';
   plan.captions.forEach((c,i)=>{if(c.id==null)c.id=i});ws.nid=Math.max(ws.nid,...plan.captions.map(c=>c.id+1));
   if(!keep){origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));ws.a=ws.b=-1;ws.hist=[]}
   $('hookSummary').textContent=plan.hook?('Hook #'+plan.hook.preset+' ('+plan.hook.mode+', '+plan.hook.timing+' timing) · '+fmt(plan.hook.range[0])+'–'+fmt(plan.hook.range[1])+' s'+(plan.hook.text?' · "'+plan.hook.text+'"':'')):'';

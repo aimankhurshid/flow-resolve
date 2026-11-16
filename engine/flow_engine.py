@@ -3253,7 +3253,83 @@ def keep_together(p, mp, t):
     for g in group:
         f = folder_of(mp, g)
         (kept if f and f.GetName() == KEEP_BIN else failed).append(g.GetName())
-    return kept, failed
+    return kept, failed, group
+
+
+CUR_EDIT = "Current edit - "
+
+
+def current_edit_name(name, taken=()):
+    """'George washington 0m22 - Mike Majlak meets George - Spoken' -> 'Current edit - 0m22 Mike Majlak meets George'.
+    Taken by another timeline (two versions of one clip kept) -> the version goes on the end: '... (Reordered)'."""
+    if name.startswith(CUR_EDIT):
+        return name
+    parts = name.split(" - ")
+    tm = re.search(r"\b\d+m\d+\b", parts[0])
+    if len(parts) >= 2:
+        stem = CUR_EDIT + ((tm.group(0) + " ") if tm else "") + parts[1]
+        variant = " - ".join(parts[2:])
+    else:
+        stem, variant = CUR_EDIT + name, ""
+    if stem in taken and variant:
+        stem += " (%s)" % variant
+    n, out = 2, stem
+    while out in taken:
+        out, n = "%s %d" % (stem, n), n + 1
+    return out
+
+
+def _swap_names(obj, names):
+    """Same JSON with every timeline name in names {old: new} swapped (whole strings only)."""
+    if isinstance(obj, str):
+        return names.get(obj, obj)
+    if isinstance(obj, list):
+        return [_swap_names(x, names) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _swap_names(v, names) for k, v in obj.items()}
+    return obj
+
+
+def rename_kept(p, group):
+    """Kept timelines get readable names. FLOW finds a clip by its key (hash incl. the name), so the clip's cache folder
+    (transcript, plan, draft) moves to the new key and plan/draft/made.json get the new names: nothing is re-analysed.
+    group[0] is the clean clip, the rest its FLOW builds. Returns (names {old: new}, old_key, new_key)."""
+    base = group[0]
+    if FLOW_SUFFIX.search(base.GetName()):          # clean clip gone: leave the names alone
+        return {}, None, None
+    taken = {p.GetTimelineByIndex(k).GetName() for k in range(1, p.GetTimelineCount() + 1)} - {g.GetName() for g in group}
+    stem = current_edit_name(base.GetName(), taken)
+    if stem == base.GetName():
+        return {}, None, None
+    old_key = tl_key(p, base)
+    names = {}
+    for g in group:
+        old = g.GetName()
+        m = FLOW_SUFFIX.search(old)
+        new = stem + (m.group(0) if m else "")
+        if g.SetName(new) and g.GetName() == new:   # read back
+            names[old] = new
+        else:
+            log("Couldn't rename %s." % old)
+    if base.GetName() != stem:
+        return names, None, None
+    new_key = tl_key(p, base)
+    src, dst = os.path.join(CACHE, old_key), os.path.join(CACHE, new_key)
+    if os.path.isdir(src) and not os.path.exists(dst):
+        os.rename(src, dst)
+    for f in ("plan.json", "draft.json", "pv_src.json"):
+        fp = os.path.join(dst, f)
+        o = _jload(fp, None)
+        if isinstance(o, dict):
+            o = _swap_names(o, names)
+            if o.get("key") == old_key:
+                o["key"] = new_key
+            json.dump(o, open(fp, "w"))
+    for fp in glob.glob(os.path.join(EPI, "*", "made.json")):
+        o = _jload(fp, None)
+        if o and json.dumps(o) != json.dumps(_swap_names(o, names)):
+            json.dump(_swap_names(o, names), open(fp, "w"))
+    return names, old_key, new_key
 
 
 def cmd_keep(args):
@@ -3261,11 +3337,13 @@ def cmd_keep(args):
     t = timeline_by_name(p, args["timeline"]) if args.get("timeline") else p.GetCurrentTimeline()
     if not t:
         fail("No timeline to keep. Open the clip in Resolve first.")
-    kept, failed = keep_together(p, p.GetMediaPool(), t)
+    kept, failed, group = keep_together(p, p.GetMediaPool(), t)
     if failed:
         log("Couldn't move %s into Keep; it stays where it is." % ", ".join(failed))
+    names, old_key, new_key = rename_kept(p, group) if group else ({}, None, None)
     save()
-    emit("kept", kept=kept, failed=failed, bin=CLIPS_BIN + " / " + KEEP_BIN)
+    emit("kept", kept=[names.get(k, k) for k in kept], failed=failed, bin=CLIPS_BIN + " / " + KEEP_BIN,
+         renamed=names, old_key=old_key, new_key=new_key)
 
 
 def cmd_clips_post(args):

@@ -27,6 +27,7 @@ const draft=()=>store['cache/k1/draft.json']?JSON.parse(store['cache/k1/draft.js
 
 await open();
 ok(await p.evaluate(()=>plan&&plan.key==='k1'),'saved plan loads');
+ok(/Rebuild T1 with my edits/.test(await p.textContent('#build')),'a freshly loaded clip names itself on the Build button (live bug: plain label until the first edit): '+(await p.textContent('#build')));
 await p.fill('#tbl tr:nth-child(1) input','HELLO YOU');await p.dispatchEvent('#tbl tr:nth-child(1) input','input');await p.waitForTimeout(1100);
 ok(draft()&&draft().n>=1&&draft().captions[0].text==='HELLO YOU'&&draft().built==='T1 FLOW v1','an edit is saved as a draft on disk: '+JSON.stringify(draft()));
 
@@ -84,6 +85,7 @@ await p.click('#flNo');
 await p.evaluate(()=>{window.__slow=true});await setOpen({timeline:'T1',base:'T1',key:'k1',kind:'clip',cached:true});
 p.once('dialog',d=>d.accept());const r=await p.evaluate(async()=>{const sp=runJob('status',{});const b=build();const out=follow(await sp);const k=plan&&plan.key;await b;return out+' '+k});
 ok(r==='wait k2','a status that arrives during a job never switches: '+r+' key='+(await K()));
+await p.waitForTimeout(900);ok(await K()==='k1','after the job, it looks again and follows (live bug: stuck on "waiting: a job is running")');
 // ---- step 5: the Build button names the clip; a build for a clip that isn't open asks first
 await p.evaluate(()=>{window.__slow=false});
 await setOpen({timeline:'T2',base:'T2',key:'k2',kind:'clip',cached:true});await st();await p.waitForTimeout(500);
@@ -106,10 +108,12 @@ ok(await K()==='k1','focus followed the open timeline');
 await p.evaluate(async()=>{focusAt=0;window.__calls=[];window.__slow=true;p0=build();window.dispatchEvent(new Event('focus'));await p0;window.__slow=false});
 await p.waitForTimeout(500);ok(await p.evaluate(()=>window.__calls.filter(c=>c==='status').length)===1,'focus during a job: no status poll: '+(await p.evaluate(()=>window.__calls.join())));
 // ---- Keep in one place: sends the build he is on (or the clip) to the engine's keep
-await p.evaluate(()=>{window.__calls=[];window.__keepArg=null;const r0=flow.run;flow.run=async(c,a)=>{if(c==='keep'){window.__calls.push(c);window.__keepArg=a;return{type:'kept',kept:['T2','T2 FLOW v1'],failed:[],bin:'FLOW clips / Keep'}}return r0(c,a)}});
+await p.evaluate(()=>{window.__calls=[];window.__keepArg=null;const r0=flow.run;flow.run=async(c,a)=>{if(c==='keep'){window.__calls.push(c);window.__keepArg=a;return{type:'kept',kept:['Current edit - T2','Current edit - T2 FLOW v1'],failed:[],bin:'FLOW clips / Keep',renamed:{'T1':'Current edit - T1','T1 FLOW v1':'Current edit - T1 FLOW v1'},old_key:'k2',new_key:'k2b'}}return r0(c,a)}});
 ok(!(await p.$eval('#keepBtn',e=>e.disabled)),'Keep button is on once a clip is loaded');
-await p.click('#keepBtn');await p.waitForTimeout(300);
-ok((await p.evaluate(()=>window.__keepArg&&window.__keepArg.timeline))===(await p.evaluate(()=>plan.built||analysis.timeline)),'Keep sends the timeline he is on: '+(await p.evaluate(()=>JSON.stringify(window.__keepArg))));
+const onTl=await p.evaluate(()=>plan.built||analysis.timeline);await p.click('#keepBtn');await p.waitForTimeout(300);
+ok((await p.evaluate(()=>window.__keepArg&&window.__keepArg.timeline))===onTl,'Keep sends the timeline he is on: '+(await p.evaluate(()=>JSON.stringify(window.__keepArg))));
 ok(/Moved to FLOW clips \/ Keep/.test(await p.textContent('#log')),'log says where it went');
+ok(await p.evaluate(()=>plan.key==='k2b'&&analysis.key==='k2b'&&analysis.timeline==='Current edit - T1'&&plan.built==='Current edit - T1 FLOW v1'),'renamed: panel moves to the new key and name: '+(await p.evaluate(()=>[plan.key,analysis.key,analysis.timeline,plan.built].join('|'))));
+ok(/Rebuild Current edit - T1/.test(await p.textContent('#build')),'Build label shows the new name: '+(await p.textContent('#build')));
 ok(!errs.length,errs.join('|'));
 console.log('follow ok');await b.close()})();

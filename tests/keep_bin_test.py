@@ -64,7 +64,7 @@ def ok(c, m):
 
 
 mp, p = MP(), P()
-kept, failed = E.keep_together(p, mp, A2)                 # pressed on the FLOW build he is editing
+kept, failed, _ = E.keep_together(p, mp, A2)                 # pressed on the FLOW build he is editing
 keep = E.find_folder(clips, E.KEEP_BIN)
 ok(keep and kept == [A.GetName(), A2.GetName()] and not failed, "build + its clean clip go to Keep: %r %r" % (kept, failed))
 ok(A.item in keep.clips and A2.item in keep.clips, "both are in Keep")
@@ -72,7 +72,7 @@ ok(A1.item in old.clips, "an older version in Old stays in Old")
 ok(B.item in review.clips and B1.item in review.clips, "another clip is untouched")
 A3 = TL("GW 0m22 - Spoken FLOW v3", hooks); TLS.append(A3)
 ok(E.place_next_to(mp, A3, A) == E.KEEP_BIN, "a rebuild after Keep lands in Keep too")
-kept, _ = E.keep_together(p, mp, B)                       # pressed on the clean clip
+kept, _, _ = E.keep_together(p, mp, B)                       # pressed on the clean clip
 ok(sorted(kept) == sorted([B.GetName(), B1.GetName()]), "from the clean clip its builds come along: %r" % kept)
 try:
     E.keep_together(p, mp, H); ok(False, "a hook style copy must be refused")
