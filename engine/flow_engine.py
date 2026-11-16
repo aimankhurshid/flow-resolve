@@ -1097,13 +1097,52 @@ FLOW_SUFFIX = re.compile(r"\s+FLOW v\d+$")
 OLD_BIN = "Old (delete me)"
 
 
+def timeline_id(t):
+    """Stable Resolve timeline ID; older API versions/mocks may not expose it."""
+    try:
+        return t.GetUniqueId() or None
+    except (AttributeError, TypeError):
+        return None
+
+
 def flow_base(p, t):
-    """A FLOW build ('X FLOW v2') is never what to analyse, preview or build from: it already carries FLOW's own captions
-    and hook, which would be read back as 'text already in the footage' and stacked under the new ones. Returns the clean
-    timeline it was made from ('X'), or None if t isn't a FLOW build or the clean one is gone."""
-    if not t or not FLOW_SUFFIX.search(t.GetName()):
+    """Find a build's clean source by saved IDs, even after either timeline is renamed.
+    Name lookup remains for old builds without a saved link. Never mutate either timeline."""
+    if not t:
+        return None
+    uid = timeline_id(t)
+    links = []
+    for f in glob.glob(os.path.join(CACHE, "*", "plan.json")):
+        try:
+            with open(f) as stream:
+                d = json.load(stream)
+            if not isinstance(d, dict) or not d.get("source_id"):
+                continue
+            # An ID-bearing record must never match a different build merely by name.
+            if (uid and d.get("built_id") == uid) or (not d.get("built_id") and d.get("built") == t.GetName()):
+                links.append((os.path.getmtime(f), d["source_id"]))
+        except (ValueError, OSError):
+            continue
+    if links:
+        source_id = max(links, key=lambda link: link[0])[1]
+        for k in range(1, p.GetTimelineCount() + 1):
+            source = p.GetTimelineByIndex(k)
+            if timeline_id(source) == source_id and source_id != uid:
+                return source
+        return None  # source gone: don't substitute another timeline with its old name
+    if not FLOW_SUFFIX.search(t.GetName()):
         return None
     return timeline_by_name(p, FLOW_SUFFIX.sub("", t.GetName()))
+
+
+def remember_build_source(plan, src, built, built_key):
+    """Persist the link per build as well as on the source plan (later builds replace that plan)."""
+    plan["source_id"] = timeline_id(src)
+    plan["built_id"] = timeline_id(built)
+    save_plan(plan)
+    if built_key != plan["key"]:
+        os.makedirs(os.path.join(CACHE, built_key), exist_ok=True)
+        save_plan(dict(plan, key=built_key))
 
 
 def archive_old_builds(p, new_name):
@@ -1581,7 +1620,7 @@ def _build(p, src, plan, temps, hooks=()):
     plan["base_size"] = dict(plan.get("base_size") or {}, **base_size)   # lets Apply resize lines in place later
     plan["fonts"] = dict(plan.get("fonts") or {}, **{k: v for k, v in fonts.items() if v[0]})
     plan["built"] = name
-    save_plan(plan)
+    remember_build_source(plan, src, nt, tl_key(p, nt))
     placed, lost = replace_hooks(plan["key"], name, hooks)
     if hooks:
         make_current(p, nt)     # copying a hook style from the library can leave another timeline open: show the build
