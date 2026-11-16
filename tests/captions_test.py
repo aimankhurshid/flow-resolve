@@ -144,6 +144,18 @@ for chosen in (W4[:1], W4[:2]):
     assert suggestions and all(x["text"] == " ".join(w[0] for w in chosen) for x in suggestions), suggestions
     assert all(0 <= x["fit"] <= 100 for x in suggestions), suggestions
     assert any(x["rebuild"] for x in suggestions if x["name"] != "Glow Pop Up"), suggestions
+# the fit is calculated, not a flat 100 (bug 2026-11-16: every card said "Estimated fit 100%")
+pack = [{"name": n} for n in ("Gradient Pop Slide", "Retro Letter Typewriter", "Shine Word Fade", "Minimal Fade", "Glow Letter Fade")]   # one per family (the list shows one style per family)
+q = [["As", 1000, 1002], ["the", 1002, 1004], ["president?", 1005, 1015]]           # said in 0.5 s
+fq = {x["name"]: x for x in E.suggest_caption_styles(q, 30, pack, limit=5)}
+assert len({x["fit"] for x in fq.values()}) > 1, ("fits must differ between styles", fq)
+assert fq["Gradient Pop Slide"]["fit"] > fq["Retro Letter Typewriter"]["fit"], fq
+long9 = [["w%d" % k, 1000 + k * 3, 1002 + k * 3] for k in range(9)]                  # 9 words in under 1 s
+fl = {x["name"]: x for x in E.suggest_caption_styles(long9, 30, pack, limit=5)}
+assert fl["Retro Letter Typewriter"]["fit"] < 50 and "needs" in fl["Retro Letter Typewriter"]["reason"], fl
+one = [["BOOM", 1000, 1012]]
+f1 = {x["name"]: x for x in E.suggest_caption_styles(one, 30, pack, limit=5)}
+assert f1["Gradient Pop Slide"]["fit"] >= f1["Shine Word Fade"]["fit"] and "3-6 words" in f1["Shine Word Fade"]["reason"], f1
 os.makedirs(os.path.join(E.TOOLS, "previews"), exist_ok=True)
 json.dump(styles, open(os.path.join(E.TOOLS, "previews", "styles_index.json"), "w"))
 effect = run(E.cmd_effect_suggest, {"words": W4[:1], "fps": 30, "current_style": "Glow Pop Up"})

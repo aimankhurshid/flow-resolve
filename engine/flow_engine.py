@@ -3385,12 +3385,41 @@ def cmd_hook_suggest(args):
          range=[words[0][1], hook_end(words, args.get("fps"), nxt)])
 
 
+# How long each kind of caption animation takes to show its text, and which word counts it suits. Estimates for
+# ranking, not a quality score: a caption must be on screen long enough to animate in AND be read.
+ANIM_IN = {"typewriter": ("char", .06), "letter": ("char", .045), "word": ("word", .12), "pop": ("fixed", .18),
+           "slide": ("fixed", .25), "fade": ("fixed", .3), "flicker": ("fixed", .35), "tracking": ("fixed", .4)}
+READ_CPS = 30.0      # characters per second when the viewer also hears the words (silent reading is ~15-17)
+HOLD_S = .25         # a caption stays up a moment after its last word
+LINE_CHARS = 32      # about 2 lines of ~16 characters at caption size
+
+
+def _style_motion(low):
+    return next((m for m in ("typewriter", "letter", "word", "pop", "slide", "fade", "flicker", "tracking") if m in low), "other")
+
+
+def _word_suit(motion, n, chars):
+    """How well this kind of animation suits n words (1.0 best)."""
+    if motion == "pop":
+        return 1.0 if n <= 3 else .85 if n <= 5 else .7
+    if motion == "word":
+        return 1.0 if 3 <= n <= 6 else .8 if n < 3 else .85
+    if motion in ("letter", "typewriter"):
+        return 1.0 if chars <= 20 else .75
+    if motion in ("flicker", "tracking"):
+        return .95 if n <= 3 else .8
+    return .95
+
+
 def suggest_caption_styles(words, fps, styles, current="", limit=4):
-    """Estimate layout and speech-time compatibility for the installed caption pack; no creative-quality claim."""
+    """Rank the installed caption styles for exactly these words: time needed (animate in + read) against the time
+    they're said, length on screen, and the word count each kind of animation suits. An estimate, not a quality score."""
     if not words:
         return []
     text = " ".join(str(w[0]) for w in words)
-    secs = max(0.01, (max(int(w[2]) for w in words) - int(words[0][1])) / float(fps or 30))
+    n, chars = len(words), len(text)
+    said = max(0.01, (max(int(w[2]) for w in words) - int(words[0][1])) / float(fps or 30))
+    have = said + HOLD_S
     family_now = (current or "").split(" ")[0]
     out = []
     for item in styles:
@@ -3398,19 +3427,27 @@ def suggest_caption_styles(words, fps, styles, current="", limit=4):
         if not name or "no animation" in name.lower():
             continue
         low = name.lower()
-        minimum = .7 if "typewriter" in low else .5 if "letter" in low else .3 if "slide" in low else .2
-        timing = min(1.0, secs / minimum)
-        layout = max(.15, min(1.0, 28 / max(1, len(text))))
-        fit = round(100 * (.55 * layout + .45 * timing))
+        motion = _style_motion(low)
+        unit, per = ANIM_IN.get(motion, ("fixed", .25))
+        anim = per * (chars if unit == "char" else n if unit == "word" else 1)
+        need = anim + max(.3, chars / READ_CPS)
+        timing = min(1.0, have / need)
+        layout = min(1.0, LINE_CHARS / max(1, chars))
+        suit = _word_suit(motion, n, chars)
+        fit = round(100 * timing * layout * suit)
         score = fit + (4 if name.startswith(family_now + " ") else 0)
-        if len(words) <= 2 and ("word" in low or "pop" in low):
-            score += 3
         rebuild = bool(current and current != name and not (
             STYLE_FAMILY.get(current) and STYLE_FAMILY.get(current) == STYLE_FAMILY.get(name)))
-        motion = next((tag for tag in ("pop", "word", "letter", "slide", "fade", "flicker", "tracking") if tag in low), "other")
+        why = []
+        if timing < .9:
+            why.append("needs %.1f s, said in %.1f s" % (need, said))
+        if layout < .9:
+            why.append("long for the screen")
+        if suit < .9:
+            why.append({"pop": "best for 1-3 words", "word": "best for 3-6 words", "letter": "best for short lines",
+                        "typewriter": "best for short lines"}.get(motion, "better for fewer words"))
         out.append(dict(name=name, file=item.get("file"), text=text, fit=fit, score=score, rebuild=rebuild, motion=motion,
-                        reason=("May finish after speech" if timing < .9 else "Fits the spoken time") +
-                               (" · long text" if layout < .9 else " · readable length")))
+                        reason=" · ".join(why) if why else "fits: animates in and reads in time"))
     out.sort(key=lambda x: (-x["score"], x["name"]))
     chosen, families, motions = [], set(), set()
     for item in out:
