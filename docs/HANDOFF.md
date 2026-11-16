@@ -193,4 +193,5 @@ Cause: (1) a stray `GW hook 15` sat on clean GW-01 Spoken V2/V3 (old reload bug)
 2. Captions under a hook: delete instead of switch off (overrides design rule 2 for this case; Aiman chose tidy over Cmd+Z-safety). Keep the deleted caption dicts in the hook record; Remove hook brings them back via Apply-style insert or Rebuild (decide: inserting titles is the freeze-prone step).
 3. New builds: delete stray hook copies (not switch off); drop empty tracks only at the top.
 4. One blue button (Build first time → Apply N changes → "Up to date ✓"; Rebuild only offered inside it when Apply reports `rebuild`), separate Rebuild button gone. Aiman asked for this; not built.
-5. Update AGENTS.md rule 2 to match.
+5. Rebuild replaces in place (Aiman: "put the edit on the same place instead of adding versions"): Resolve can't re-fill an existing timeline from a .drt or move/retime title clips by script, so Rebuild still imports a new one, but then it takes the old build's name (no v2/v3/v4), sits in the same bin, and the old one is deleted after the new one is read back OK (today: moved to Old bin). One build per clip: `GW-01 Spoken` (clean) + `GW-01 Spoken captioned`.
+6. Update AGENTS.md rule 2 to match.
