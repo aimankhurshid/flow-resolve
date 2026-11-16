@@ -3396,7 +3396,7 @@ def keep_together(p, mp, t):
     base = flow_base(p, t) if FLOW_SUFFIX.search(name) else t
     group = [base] if base else []
     stem = base.GetName() if base else FLOW_SUFFIX.sub("", name)
-    pat = re.compile(r"^%s FLOW v\d+$" % re.escape(stem))
+    pat = re.compile(r"^%s (?:FLOW )?v\d+$" % re.escape(stem))
     for k in range(1, p.GetTimelineCount() + 1):
         b = p.GetTimelineByIndex(k)
         if pat.match(b.GetName()):
@@ -3455,12 +3455,19 @@ def rename_kept(p, group):
     (transcript, plan, draft) moves to the new key and plan/draft/made.json get the new names: nothing is re-analysed.
     group[0] is the clean clip, the rest its FLOW builds. Returns (names {old: new}, old_key, new_key)."""
     base = group[0]
-    if FLOW_SUFFIX.search(base.GetName()):          # clean clip gone: leave the names alone
+    if FLOW_SUFFIX.search(base.GetName()) or SHORT_CLIP.match(base.GetName()):   # clean clip gone, or already a short name: leave alone
         return {}, None, None
     taken = {p.GetTimelineByIndex(k).GetName() for k in range(1, p.GetTimelineCount() + 1)} - {g.GetName() for g in group}
     stem = current_edit_name(base.GetName(), taken)
     if stem == base.GetName():
         return {}, None, None
+    return rename_group(p, group, stem)
+
+
+def rename_group(p, group, stem):
+    """Rename group[0] (the clean clip) to stem and each build to stem + its ' v<n>' / ' FLOW v<n>' ending. The clip's cache
+    folder, plan/draft and made.json move with the names. Returns (names {old: new}, old_key, new_key)."""
+    base = group[0]
     old_key = tl_key(p, base)
     names = {}
     for g in group:
@@ -3490,6 +3497,40 @@ def rename_kept(p, group):
         if o and json.dumps(o) != json.dumps(_swap_names(o, names)):
             json.dump(_swap_names(o, names), open(fp, "w"))
     return names, old_key, new_key
+
+
+def cmd_rename_family(args):
+    """One rename for a clip and all its builds: 'GW-01 Reordered' + 'GW-01 Reordered v1/v2' -> '<new>' + '<new> v1/v2'.
+    args: timeline (the clip or any of its builds), name (the new clip name). Nothing is renamed if the name is empty or taken."""
+    new = re.sub(r"\s+", " ", str(args.get("name") or "")).strip()
+    if not new or FLOW_SUFFIX.search(new) or HOOK_LIB.search(new):
+        fail("Pick a name for the clip (it can't end in 'v2' or look like a hook name).")
+    p = project()
+    mp = p.GetMediaPool()
+    t = timeline_by_name(p, args["timeline"]) if args.get("timeline") else p.GetCurrentTimeline()
+    if not t:
+        fail("Can't find that timeline (it may have been renamed).")
+    base = flow_base(p, t) if FLOW_SUFFIX.search(t.GetName()) else t
+    if not base:
+        fail("The clean clip for %s is gone, so I can't rename its family." % t.GetName())
+    stem = base.GetName()
+    pat = re.compile(r"^%s (?:FLOW )?v\d+$" % re.escape(stem))
+    group = [base]
+    for k in range(1, p.GetTimelineCount() + 1):
+        b = p.GetTimelineByIndex(k)
+        if pat.match(b.GetName()):
+            group.append(b)
+    if new == stem:
+        emit("renamed", renamed={}, old_key=None, new_key=None, family=[g.GetName() for g in group])
+        return
+    mine = {g.GetName() for g in group}
+    taken = {p.GetTimelineByIndex(k).GetName() for k in range(1, p.GetTimelineCount() + 1)} - mine
+    clash = [n for n in taken if n == new or re.match(r"^%s (?:FLOW )?v\d+$" % re.escape(new), n)]
+    if clash:
+        fail("'%s' is already used by %s. Nothing was renamed." % (new, clash[0]))
+    names, old_key, new_key = rename_group(p, group, new)
+    save()
+    emit("renamed", renamed=names, old_key=old_key, new_key=new_key, family=list(names.values()))
 
 
 def cmd_keep(args):
@@ -4295,7 +4336,7 @@ def cmd_tl_video(args):
          smart=os.path.exists(os.path.join(EPI, key, "smart.json")))
 
 
-COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "rename_family": cmd_rename_family, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 OFFLINE = {"selftest", "mtranscribe", "moments", "story"}   # never touch Resolve: no call watcher
 
