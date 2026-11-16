@@ -475,7 +475,7 @@ async function loadSavedPlan(){if(!analysis||(plan&&plan.key===analysis.key))ret
   const r=await runJob('plan',{key:analysis.key,reuse:true,only_saved:true,timeline:analysis.timeline});
   if(r&&r.type==='planned'&&analysis&&r.key===analysis.key&&!(plan&&plan.key===r.key)){plan=r;restorePlace();
     origCaps=plan.captions.filter(c=>!c.edited).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));   // the baseline edits are counted against (was empty after a reload: edits never counted)
-    renderPlan(true);$('build').disabled=false;lpLoad(true);   // keep=true: no new render; a saved preview video comes back by itself (cached_only)
+    renderPlan(true);if(r.built)liveSig=liveSigNow();$('build').disabled=false;lpLoad(true);   // saved plan = what the build shows: no Live re-apply on reload. keep=true: no new render; a saved preview video comes back by itself (cached_only)
     log('Loaded this clip\'s saved captions'+(r.built?' (on '+r.built+')':'')+'. Your edits are kept.');
     const d=await readDraft(r.key);
     if(d&&(d.built||null)===(r.built||null)){useDraft(d);log('Restored '+d.n+' unapplied edit'+(d.n>1?'s':'')+'.')}
@@ -502,16 +502,17 @@ async function applyNow(live){const tl=(built&&built.key===plan.key&&built.timel
   if(!live){$('bBar').style.width='10%';log('Applying your changes to '+tl+'…')}
   const r=await runJob('apply',{timeline:tl,plan});$('bBar').style.width='100%';
   if(live&&r&&r.type==='apply_missing'){log('Live: '+tl+' is gone. Press Build captioned timeline to make a new one.');return}
-  if(r&&r.type==='apply_missing'){log(tl+' is gone, so FLOW builds a new captioned timeline.');plan.built=null;built=null;await build();return}
+  if(r&&r.type==='apply_missing'){if(!confirm(tl+' is gone (deleted or renamed in Resolve). Build a new captioned timeline?')){log(tl+' is gone. Nothing built.');return}
+    log(tl+' is gone, so FLOW builds a new captioned timeline.');plan.built=null;built=null;await build();return}
   if(!r||r.type!=='applied'){log('Apply failed'+(r&&r.msg?': '+r.msg:'.'));return}
   built=Object.assign(built||{},{timeline:r.timeline,key:r.key});plan.built=r.timeline;
   const later=new Set(r.rebuild.map(x=>x.start));
   origCaps=plan.captions.filter(c=>!later.has(c.start)).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));
-  plan.captions.forEach(c=>{c.edited=later.has(c.start)});chgCount();wsBuild();
-  liveSig=liveSigNow();log((live?'Live: ':'')+'Applied '+r.done+' caption'+(r.done===1?'':'s')+' on '+r.timeline+(r.removed?', '+r.removed+' hidden':'')+'. No rebuild.'+
+  plan.captions.forEach(c=>{c.edited=later.has(c.start)});liveSig=liveSigNow();chgCount();wsBuild();
+  log((live?'Live: ':'')+'Applied '+r.done+' caption'+(r.done===1?'':'s')+' on '+r.timeline+(r.removed?', '+r.removed+' hidden':'')+'. No rebuild.'+
     (r.rebuild.length?' '+r.rebuild.length+' change'+(r.rebuild.length>1?'s':'')+' (new timing or another kind of style) need Rebuild (the blue button).':''))}
-async function planAndBuild(){$('plan').disabled=true;try{if(!(plan&&analysis&&plan.key===analysis.key))await makePlan();
-    if(plan&&analysis&&plan.key===analysis.key&&((built&&built.key===plan.key)||plan.built)){if(chg.rb&&chg.n===chg.rb){await build();return}await applyNow();return}if(plan&&analysis&&plan.key===analysis.key&&!((prefs.place||{})[plan.key]))await autoPlace();if(plan&&analysis&&plan.key===analysis.key)await build()}finally{$('plan').disabled=false}}
+async function planAndBuild(){if(planBusy)return;if(upToDate()){log('Already up to date: nothing to build or apply.');mainBtn();return}planBusy=true;$('plan').disabled=true;try{if(!(plan&&analysis&&plan.key===analysis.key))await makePlan();
+    if(plan&&analysis&&plan.key===analysis.key&&((built&&built.key===plan.key)||plan.built)){if(chg.rb&&chg.n===chg.rb){await build();return}await applyNow();return}if(plan&&analysis&&plan.key===analysis.key&&!((prefs.place||{})[plan.key]))await autoPlace();if(plan&&analysis&&plan.key===analysis.key)await build()}finally{planBusy=false;$('plan').disabled=false;mainBtn()}}
 $('plan').onclick=planAndBuild;
 // Start over = the only way to re-plan a clip (throws its edits away), so it asks first: press twice within 4 s
 let soArm=0;$('startOver').onclick=async()=>{if(!soArm){$('startOver').textContent='Sure? Edits are lost (press again)';
@@ -596,7 +597,7 @@ async function liveRun(){if(!plan||!liveOn())return;
   try{await applyNow(true)}finally{liveBusy=false;liveSchedule()}}
 const LIVE_MS=window.__liveMs||1500;
 function noteEdit(){plan.framed=true;const has=(built&&built.key===plan.key)||plan.built;   // Apply moves/resizes in place: no rebuild needed
-  $('chgInfo').textContent='Placement or size changed. '+(has&&liveOn()?'Updating Resolve by itself…':'Press '+(has?'Apply':'Build captioned timeline')+' to put it on the timeline.');liveSchedule()}
+  $('chgInfo').textContent='Placement or size changed. '+(has&&liveOn()?'Updating Resolve by itself…':'Press '+(has?'Apply':'Build captioned timeline')+' to put it on the timeline.');mainBtn();liveSchedule()}
 (()=>{const st=$('lpStage');let drag=false;
   const at=e=>{const r=st.getBoundingClientRect();let y=1-(e.clientY-r.top)/r.height;if(Math.abs(y-.5)<.025)y=.5;
     const g=$('lpGuide');g.style.display=y===.5?'block':'none';g.style.top='50%';return y};
@@ -645,14 +646,21 @@ function saveDraft(now){if(!plan||!plan.key)return;clearTimeout(draftT);const ke
   if(now)return go();draftT=setTimeout(go,800)}
 async function readDraft(key){const d=await flow.readJSON('cache/'+key+'/draft.json');return d&&!d.cleared&&d.key===key&&Array.isArray(d.captions)?d:null}
 function useDraft(d){plan.captions=d.captions;if(d.hook!==undefined)plan.hook=d.hook;origCaps=d.orig||[];renderPlan(true);chgCount();lpFrame()}
-let chg={n:0,rb:0};   // n = changed lines, rb = the ones Apply/Live can't do in place (engine said rebuild)
+let chg={n:0,rb:0};
+// fail-safe (2026-11-17): nothing changed since the last build/apply = nothing to run. Placement/size count too (liveSig).
+function isBuilt(){return !!(plan&&((built&&built.key===plan.key)||plan.built))}
+function upToDate(){return isBuilt()&&!chg.n&&liveSigNow()===liveSig}
+function mainBtn(){if(!plan)return;const has=isBuilt(),k=chg.n-chg.rb,rb=chg.rb,pend=has&&!chg.n&&liveSigNow()!==liveSig;
+  $('plan').textContent=!has?'Build captioned timeline':k>0?'Apply '+k+' change'+(k>1?'s':''):rb?'Rebuild '+rb+' change'+(rb>1?'s':''):pend?'Apply placement':'Up to date ✓';
+  if(!planBusy)$('plan').disabled=upToDate()}
+let planBusy=false;   // n = changed lines, rb = the ones Apply/Live can't do in place (engine said rebuild)
 function chgCount(){if(hookPlacing){$('chgInfo').textContent='Putting the hook on the timeline…';return}let n=0;const om=new Map(origCaps.map(o=>[o.id,o]));
   document.querySelectorAll('#tbl tr').forEach((tr,i)=>{const c=plan.captions[i],o=om.get(c.id);const ch=!!(c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1))));tr.classList.toggle('chg',ch);if(ch)n++});
   n+=origCaps.filter(o=>!plan.captions.some(c=>c.id===o.id)).length;   // captions that were hidden
   $('chgInfo').textContent=n?(n+' line'+(n>1?'s':'')+' changed (orange bar). '+(liveOn()&&((built&&built.key===plan.key)||plan.built)?'Updating Resolve by itself…':'Press Apply to put them on the timeline.')):'Edit text, tap a colour dot to change it, click a time to jump there.';
   const has=plan&&((built&&built.key===plan.key)||plan.built),rb=plan.captions.filter(c=>c.edited).length,k=n-rb;chg={n,rb};
   // one blue button: Build -> Apply N -> Up to date. Rebuild only shows up when an edit needs a new timeline
-  $('plan').textContent=!has?'Build captioned timeline':k>0?'Apply '+k+' change'+(k>1?'s':''):rb?'Rebuild '+rb+' change'+(rb>1?'s':''):'Up to date ✓';
+  mainBtn();
   $('plan').title=has&&!k&&rb?'Timing, a different kind of style, or captions back from a removed hook: Live can\'t change those on the timeline, so FLOW makes it again (same name, old one deleted).':'';
   $('build').style.display=has&&k>0&&rb?'':'none';
   $('build').textContent='Then rebuild '+rb+' change'+(rb>1?'s':'')+' Live can\'t do';
@@ -907,7 +915,8 @@ async function mcNext(){if(mcBusy)return;mcBusy=true;$('mcGo').disabled=true;
       mcShow('2 of 2 · Check the captions in card 6, then press Continue to build and preview.','Build + preview','review');
       $('tbl').scrollIntoView({block:'center',behavior:'smooth'})}
     else if(mcStage==='review'){
-      mcShow('Building the timeline…',null,'run');built=null;await build();
+      if(upToDate()){log('Already built, nothing changed: using '+((built&&built.timeline)||plan.built)+'.');built=built||{timeline:plan.built,key:plan.key}}
+      else{mcShow('Building the timeline…',null,'run');built=null;await build()}
       if(!built||built.timeline==null){mcShow('Build failed. Check the log.','Try again','review');return}
       if(plan.hook){mcShow('Rendering the hook preview…',null,'run');await preview(plan.hook.range[0],Math.max(plan.hook.range[1],plan.hook.range[0]+Math.round(2*plan.fps)))}
       const bad=((story&&story.campaign)||[]).filter(c=>c.status==='fail').map(c=>c.msg);
