@@ -806,10 +806,11 @@ async function wsHookOpen(again){let r=wsRange();if(!r||!plan)return;
 async function wsRemoveHook(h){if(!plan||!h)return;$('wsHint').textContent='Removing hook #'+h.preset+'…';
   const r=await runJob('hook_remove',{key:plan.key,id:h.id,timeline:h.timeline});
   if(!r||r.type!=='hook_removed'){$('wsHint').textContent='The hook was not removed'+(r&&r.msg?': '+r.msg:'.');return}
-  if(r.captions){plan.captions=r.captions;origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}))}
+  const later=new Set((r.rebuild||[]).map(x=>x.start));   // captions the hook deleted: back in the plan, on the timeline after Rebuild
+  if(r.captions){plan.captions=r.captions;origCaps=plan.captions.filter(c=>!later.has(c.start)).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));plan.captions.forEach(c=>{if(later.has(c.start))c.edited=true})}
   plan.hooks=r.hooks||[];if(plan.hook&&plan.hook.preset===h.preset)plan.hook=null;
   ws.a=ws.b=-1;renderPlan(true);chgCount();lpFrame();
-  $('wsHint').textContent='Hook #'+h.preset+' removed from '+r.timeline+': '+r.restored+' caption'+(r.restored===1?'':'s')+' back on.';log($('wsHint').textContent)}
+  $('wsHint').textContent='Hook #'+h.preset+' removed from '+r.timeline+(later.size?': '+later.size+' caption'+(later.size===1?'':'s')+' back in the list, press Rebuild to put them on the timeline.':': '+r.restored+' caption'+(r.restored===1?'':'s')+' back on.');log($('wsHint').textContent)}
 async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
   if(ws.tok.slice(r[0],r[1]+1).some(t=>t.ci<0)){$('wsHint').textContent='Undo the current hook before replacing its words.';return}
   const a=W[0][1],b=Math.max(...W.map(w=>w[2])),fr=plan.fps||30,nx=ws.tok.slice(r[1]+1).find(t=>t.s>W[W.length-1][1]),

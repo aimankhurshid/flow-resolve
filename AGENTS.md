@@ -15,9 +15,12 @@ Read `docs/HANDOFF.md` first (current goal, plan, what is and isn't tested), the
    what Apply can do in place) is computed once in `engine/flow_engine.py`. The panel uses the engine's answer
    (`hook_suggest.range`, `hook_applied.removed_at/texts/hooks`, `applied.rebuild`) and never re-derives it.
    Two copies of one rule drifted apart three times (hook length, lead-in frames, captions to drop).
-2. **Never delete, switch off.** Resolve's Cmd+Z does not undo script edits. FLOW edits are reversible by FLOW:
-   captions under a hook and hidden captions are `SetClipEnabled(False)` (marked `flow:caption`), every hook has a
-   record in plan.json `hooks`, and `hook_remove` undoes it. Clips FLOW placed itself may be deleted on undo.
+2. **Tidy timeline: edit in place, keep a record.** (Aiman 2026-11-17, replaces "never delete, switch off".) Resolve's
+   Cmd+Z does not undo script edits, so FLOW keeps what it needs to undo in plan.json: captions under a hook are DELETED
+   and their dicts kept in the hook record (`caps`); `hook_remove` puts them back in the plan and Rebuild puts them back on
+   the timeline. Hooks share fixed tracks above the captions (`hook_tracks_for`), no new layers per placement; empty
+   tracks drop only at the top. Rebuild takes the old build's name and deletes the old build after the new one reads back
+   OK (`replace_old_builds`). Stray hook copies on new builds are deleted. Never touch the user's clean timeline.
 3. **Disk is the truth.** The panel's memory dies on every reload (installs reload it). Plan, edits, hooks and built
    timeline live in `cache/<key>/plan.json`; the panel re-reads them (`plan` with `only_saved`). Keys include the timeline
    name: a build finds its plan through `built` (`adopt_built_plan`).

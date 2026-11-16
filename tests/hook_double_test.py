@@ -1,6 +1,6 @@
 """Hook drawn 2-3 times (bug 2026-11-17, GW-01 Spoken v3/v4): a stray 'GW hook 15' on the clean clip came along into
 every build, and the old-style plan.hook was built in next to the placed hook record that Rebuild puts back.
-Builds now switch off stray hook copies and skip plan.hook when a placed hook covers it."""
+Builds now delete stray hook copies (tidy timeline) and skip plan.hook when a placed hook covers it."""
 import os, sys, tempfile
 os.environ["FLOW_TOOLS"] = tempfile.mkdtemp()
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "engine"))
@@ -40,11 +40,16 @@ class TL:
     def GetItemListInTrack(self, kind, tr):
         return self.tracks.get(tr, [])
 
+    def DeleteClips(self, items):
+        for k in self.tracks:
+            self.tracks[k] = [i for i in self.tracks[k] if i not in items]
+        return True
+
 
 h1, h2, h3, cap, other = Item("GW hook 15"), Item("GW hook 15"), Item("FLOW hook 6 - pays"), Item("Fusion Title"), Item("B-roll.mp4")
 nt = TL({2: [h1], 3: [h2], 4: [cap, h3], 5: [other]})
-n = E.switch_off_stray_hooks(nt, range(2, 6))
-t("stray hook copies switched off", n == 3 and not h1.on and not h2.on and not h3.on)
-t("captions and footage left on", cap.on and other.on)
+n = E.delete_stray_hooks(nt, range(2, 6))
+t("stray hook copies deleted", n == 3 and nt.tracks[2] == [] and nt.tracks[3] == [] and nt.tracks[4] == [cap])
+t("captions and footage left alone", cap.on and other.on and nt.tracks[5] == [other])
 
 print("hook double ok" if not fails else "FAIL " + ", ".join(fails)); sys.exit(1 if fails else 0)

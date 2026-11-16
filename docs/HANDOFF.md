@@ -186,12 +186,17 @@ Cause: (1) a stray `GW hook 15` sat on clean GW-01 Spoken V2/V3 (old reload bug)
 **Live cleanup (Aiman said yes, script with lock, read back):** deleted `GW hook 15` from GW-01 Spoken V2/V3, and from v3 + v4 V2/V3 plus the built-in hook (V5/V6). Left: v3 `GW hook 15 #2` V7/V8, v4 `GW hook 15 #3` V7/V8, captions V4 (103, 3 off under hook). Empty tracks V2/V3/V5/V6 left (deleting tracks shifts indexes the hook records use).
 **Open bug:** saved plan.json (3ece916a80a3 and fdde136e535b) has `hooks: []` after the 03:07 build: the hook record was lost, so ✕ Remove can't find `GW hook 15 #3`. Find why replace_hooks' record isn't in the saved plan.
 
-## NEXT TASK: tidy timeline (Aiman, 2026-11-17)
-**His words:** one place for the hook, base captions stay, every change edits that specific thing in place: no new layers, no switched-off clips (clutter).
-**Plan (not started):**
-1. Hook on fixed tracks: reuse the hook's own tracks (first empty ones above captions) instead of `AddTrack` per placement; replacing a hook deletes the old copy clips first.
-2. Captions under a hook: delete instead of switch off (overrides design rule 2 for this case; Aiman chose tidy over Cmd+Z-safety). Keep the deleted caption dicts in the hook record; Remove hook brings them back via Apply-style insert or Rebuild (decide: inserting titles is the freeze-prone step).
-3. New builds: delete stray hook copies (not switch off); drop empty tracks only at the top.
-4. One blue button (Build first time → Apply N changes → "Up to date ✓"; Rebuild only offered inside it when Apply reports `rebuild`), separate Rebuild button gone. Aiman asked for this; not built.
-5. Rebuild replaces in place (Aiman: "put the edit on the same place instead of adding versions"): Resolve can't re-fill an existing timeline from a .drt or move/retime title clips by script, so Rebuild still imports a new one, but then it takes the old build's name (no v2/v3/v4), sits in the same bin, and the old one is deleted after the new one is read back OK (today: moved to Old bin). One build per clip: `GW-01 Spoken` (clean) + `GW-01 Spoken captioned`.
-6. Update AGENTS.md rule 2 to match.
+## Tidy timeline: steps 1, 2, 3, 5, 6 DONE (2026-11-17), mock-tested only, NOT live
+**His words:** one place for the hook, base captions stay, every change edits that specific thing in place: no new layers, no switched-off clips.
+- **Hook on fixed tracks:** `_hook_apply` uses `hook_tracks_for(t, n, a, b)` = first n tracks in a row above the highest non-hook track that are free over the hook's time; tracks are only added past the top. A new hook overlapping an older one on the same timeline takes the old one off first (`take_off_hook`), carrying its deleted captions into the new record.
+- **Captions under a hook are DELETED** (`DeleteClips`), dicts kept in the record `caps`. `hook_remove` (now `take_off_hook`) deletes the hook clips, re-enables captions from OLD records that were switched off, puts moved words back, drops empty tracks only at the top, restores the plan, and emits `rebuild: [{start}]` for captions it can't put back (inserting titles = freeze-prone). Panel `wsRemoveHook` marks those captions edited (orange) and says "press Rebuild".
+- **New builds delete stray hook copies** (`delete_stray_hooks`, was switch off).
+- **Rebuild replaces in place:** `replace_old_builds(p, nt, name, plan.built)` after the build reads back OK: deletes all older `<clip> vN` / `FLOW vN` builds of the clip (DeleteTimelines, NOT the Old bin any more) and renames the new one to the last build's name (`plan.built`, else highest vN). Runs before words.json copy / plan save / replace_hooks, so the key and hook records use the final name. `archive_old_builds` is no longer called (kept for its test).
+- **AGENTS.md design rule 2** rewritten ("Tidy timeline").
+- Tests: `tests/tidy_timeline_test.py` (new), `hook_double_test.py` updated.
+- **NOT done: step 4** (one blue button: Build → Apply N → "Up to date ✓", Rebuild only inside it, separate Rebuild button gone). Needs `chgCount` label + `planAndBuild` to call `build()` when only `c.edited` (rebuild-needed) changes are left, hide `#build`, and update the ~5 UI tests that click `#build` (one_click_build, word_edit, follow, stale_plan, plan_once).
+- Naming not changed: first build still `GW-01 Spoken v1`; the handoff idea `GW-01 Spoken captioned` would touch `_BuildSuffix`/rename_family, so skipped.
+- **Live check (Aiman):** on GW-01 Spoken v4 (has `GW hook 15 #3` V7/V8): (1) press Rebuild → should come back as `GW-01 Spoken v4` (or the name in plan.built), v3/v4 gone, no v5, hook on the first tracks above captions, no switched-off clips. (2) place a hook on other words → same tracks reused if free. (3) ✕ Remove hook → hook gone, captions orange, Rebuild brings them back.
+- Open bug still open: `hooks: []` in saved plan after 03:07 build (see above).
+
+## NEXT TASK: tidy timeline step 4 (one blue button), then live check above

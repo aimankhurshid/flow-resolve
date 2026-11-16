@@ -1242,6 +1242,26 @@ def archive_old_builds(p, new_name):
     return [t.GetName() for t in old]
 
 
+def replace_old_builds(p, nt, name, last=None):
+    """Rebuild edits in place (tidy timeline): Resolve can't refill a timeline, so the new build was imported, and now
+    it takes the older build's name ('GW-01 Spoken v3' stays 'GW-01 Spoken v3', no v4) and the older builds of this
+    clip are deleted. Only called after the new build read back OK. Returns (name, deleted names)."""
+    pat = re.compile(r"^%s (?:FLOW )?v\d+$" % re.escape(FLOW_SUFFIX.sub("", name)))
+    old = [p.GetTimelineByIndex(k) for k in range(1, p.GetTimelineCount() + 1)]
+    old = [t for t in old if t and not same_timeline(t, nt) and pat.match(t.GetName() or "")]
+    if not old:
+        return name, []
+    names = [t.GetName() for t in old]
+    keep = last if last in names else max(names, key=lambda x: int(re.search(r"v(\d+)$", x).group(1)))
+    if not p.GetMediaPool().DeleteTimelines(old):
+        log("Couldn't delete the older build(s); the new one is %s." % name)
+        return name, []
+    gone = [x for x in names if not timeline_by_name(p, x)]
+    if keep in gone and nt.SetName(keep) is not False and nt.GetName() == keep:
+        name = keep
+    return name, gone
+
+
 def archive_old_makes(p, base, new_name):
     """Making the same clip again replaces it: earlier '<base>' / '<base> 2' / '<base> 3' timelines go to
     'FLOW clips / Old (delete me)'. Moved, never deleted. Returns the names moved."""
@@ -1440,16 +1460,45 @@ def style_blob_tag(name):
     return ("22%02x" % len(b) + b.hex()) if len(b) < 128 else b.hex()
 
 
-def switch_off_stray_hooks(nt, tracks):
+def delete_stray_hooks(nt, tracks):
     """FLOW hook copies (GW hook 15, FLOW hook 6 - ...) that came along from the clean clip (an old bug put a hook on it)
-    are switched off on the new build, never deleted: the hooks in the plan are placed on top again (bug 2026-11-17)."""
-    n = 0
+    are deleted from the new build (tidy timeline, Aiman 2026-11-17: no switched-off clutter). The hooks in the plan
+    are placed on top again. Returns how many are gone (read back)."""
+    found = []
     for tr in tracks:
-        for it in nt.GetItemListInTrack("video", tr) or []:
-            if HOOK_LIB.match(it.GetName() or "") and it.GetClipEnabled():
-                it.SetClipEnabled(False)
-                n += 0 if it.GetClipEnabled() else 1
+        found += [(tr, it) for it in nt.GetItemListInTrack("video", tr) or [] if HOOK_LIB.match(it.GetName() or "")]
+    if not found or not nt.DeleteClips([it for _, it in found]):
+        return 0
+    left = {id(it) for tr in {tr for tr, _ in found} for it in nt.GetItemListInTrack("video", tr) or []}
+    return sum(1 for _, it in found if id(it) not in left)
+
+
+def drop_top_empty_tracks(t, floor=1):
+    """Empty video tracks at the very top go; empty ones lower down stay (deleting them shifts the track numbers the
+    hook records use). Returns how many were dropped."""
+    n = 0
+    while t.GetTrackCount("video") > floor and not (t.GetItemListInTrack("video", t.GetTrackCount("video")) or []):
+        if not t.DeleteTrack("video", t.GetTrackCount("video")):
+            break
+        n += 1
     return n
+
+
+def hook_tracks_for(t, n, a, b):
+    """The first n tracks in a row above the captions/footage that are free from a to b: hooks share those tracks
+    (one place for the hook) instead of adding new ones per placement. Tracks only get added past the top."""
+    top = t.GetTrackCount("video")
+    base = 1
+    for k in range(1, top + 1):
+        if any(not HOOK_LIB.search(it.GetName() or "") for it in t.GetItemListInTrack("video", k) or []):
+            base = k
+
+    def free(k):
+        return k > top or not any(it.GetStart() < b and a < it.GetEnd() for it in t.GetItemListInTrack("video", k) or [])
+    k = base + 1
+    while not all(free(k + j) for j in range(n)):
+        k += 1
+    return list(range(k, k + n))
 
 
 def built_in_hook(hook, hooks):
@@ -1646,9 +1695,9 @@ def _build(p, src, plan, temps, hooks=()):
             its = nt.GetItemListInTrack("video", i) or []
             if its and all(text_tool(x) for x in its):
                 nt.SetTrackEnable("video", i, False)
-    stray = switch_off_stray_hooks(nt, range(2, n_orig + 1))
+    stray = delete_stray_hooks(nt, range(2, n_orig + 1))
     if stray:
-        log("Switched off %d old hook clip(s) that sat on %s itself (FLOW puts the hook back on top)." % (stray, src.GetName()))
+        log("Deleted %d old hook clip(s) that sat on %s itself (FLOW puts the hook back on top)." % (stray, src.GetName()))
 
     log("Writing caption text…")
     bystart = {c["start"]: c for c in caps}
@@ -1715,6 +1764,14 @@ def _build(p, src, plan, temps, hooks=()):
         x = text_tool(it)
         if c and x and (x.GetInput("StyledText") or "").replace("\n", " ") == c["text"]:
             ok += 1
+    archived = []
+    if not bad:   # a good rebuild replaces the older build: it takes its name and the old one is deleted (Aiman 2026-11-17)
+        try:
+            name, archived = replace_old_builds(p, nt, name, plan.get("built"))
+        except Exception as e:
+            log("Couldn't replace the older build: %s" % e)
+        if archived:
+            log("Replaced %s (deleted, the new build has its name)." % ", ".join(archived))
     try:  # same media and cuts on V1, so the words are still right: no second transcription for the built timeline
         nk = tl_key(p, nt)
         if nk != plan["key"] and not os.path.exists(os.path.join(CACHE, nk, "words.json")):
@@ -1722,14 +1779,6 @@ def _build(p, src, plan, temps, hooks=()):
             shutil.copy(os.path.join(CACHE, plan["key"], "words.json"), os.path.join(CACHE, nk, "words.json"))
     except Exception:
         pass
-    archived = []
-    if not bad:   # a good rebuild replaces the older FLOW versions of this timeline (moved to the Old bin, not deleted)
-        try:
-            archived = archive_old_builds(p, name)
-        except Exception as e:
-            log("Couldn't tidy the older FLOW versions: %s" % e)
-        if archived:
-            log("Moved %d older FLOW version(s) to '%s / %s'." % (len(archived), CLIPS_BIN, OLD_BIN))
     save()
     plan["base_size"] = dict(plan.get("base_size") or {}, **base_size)   # lets Apply resize lines in place later
     plan["fonts"] = dict(plan.get("fonts") or {}, **{k: v for k, v in fonts.items() if v[0]})
@@ -4271,6 +4320,15 @@ def _hook_apply(args):
     texts = [" ".join(w[0] for w in ch) for ch in chunks]
     a, b = int(words[0][1]), int(words[-1][2])
     hend = hook_end(words, fps_of(t), next_word_start(args.get("key"), int(words[-1][1])) if args.get("key") else None)
+    pf = os.path.join(CACHE, args.get("key") or "", "plan.json")
+    carry = []    # captions an older hook here deleted: they stay with the new hook record so Remove can bring them back
+    if args.get("key") and os.path.exists(pf):
+        sp0 = _jload(pf, {}) or {}
+        for h in list(sp0.get("hooks", [])):
+            r = h.get("range") or [0, 0]
+            if h.get("timeline") == t.GetName() and r[0] < hend and a < r[1]:
+                log("Replacing hook %s (its words overlap)." % h.get("id"))
+                carry += take_off_hook(p, t, h, pf)
     guard = freeze_guard(BUILD_TIMEOUT)
     try:
         lib = hook_library(p, meta)
@@ -4305,25 +4363,26 @@ def _hook_apply(args):
             tool.SetInput("StyledText", text)
             if (tool.GetInput("StyledText") or "") != text:
                 fail("Resolve couldn't preserve the caption words outside the hook.")
-        # switched off, not deleted: Resolve's Cmd+Z doesn't undo script edits, so FLOW's Remove hook turns them back on
-        for it in gone:
-            it.SetClipEnabled(False)
-        if any(it.GetClipEnabled() for it in gone):
-            fail("Resolve couldn't switch off the captions under the hook. Nothing was placed.")
+        # deleted, not switched off (tidy timeline, Aiman 2026-11-17): the hook record keeps the caption dicts, so
+        # Remove hook puts them back in the plan (the timeline gets them again on Rebuild)
+        if gone and not t.DeleteClips(gone):
+            fail("Resolve couldn't delete the captions under the hook. Nothing was placed.")
         ratio = (fps_of(lib) or 30.0) / (fps_of(t) or 30.0)   # the library runs at its own frame rate
-        top = t.GetTrackCount("video")
-        for _ in layers:
-            t.AddTrack("video")
+        first = max(a - 2, min((ch[0][1] - 2) if ch else a for ch in chunks))
+        tracks = hook_tracks_for(t, len(layers), first, hend + 1)   # one place for hooks: shared tracks, not new ones
+        while t.GetTrackCount("video") < tracks[-1]:
+            if not t.AddTrack("video"):
+                fail("Resolve couldn't add a track for the hook.")
         placed = []
         for k, l in enumerate(layers):
             st = max(a - 2, (chunks[k][0][1] - 2) if chunks[k] else a)
             sdur = max(1, min(int(round((hend - st) * ratio)), (l[1] - l[0]) + HOOK_HOLD))
             dur = int(round(sdur / ratio))
             got = mp.AppendToTimeline([{"mediaPoolItem": mpi, "startFrame": k * HOOK_SLOT, "endFrame": k * HOOK_SLOT + sdur,
-                                        "trackIndex": top + 1 + k, "recordFrame": st, "mediaType": 1}])
+                                        "trackIndex": tracks[k], "recordFrame": st, "mediaType": 1}])
             if not got:
                 fail("Resolve didn't place line %d of the hook. Press Cmd+Z in Resolve to undo the rest." % (k + 1))
-            placed.append({"track": top + 1 + k, "start": st, "end": st + dur, "text": texts[k]})
+            placed.append({"track": tracks[k], "start": st, "end": st + dur, "text": texts[k]})
     finally:
         stop_guard(guard)
     texts_at = {str(st0): text for _, text, st0 in edits}
@@ -4331,11 +4390,13 @@ def _hook_apply(args):
            "range": [a, hend], "lines": [{"track": x["track"], "start": x["start"]} for x in placed], "off": gone_at,
            "texts": old_texts, "caps": []}
     hooks = []
-    pf = os.path.join(CACHE, args.get("key") or "", "plan.json")
     if args.get("key") and os.path.exists(pf):   # the saved plan follows the timeline, so a later Apply matches it
         try:
             sp = json.load(open(pf))
             rec["caps"] = [c for c in sp.get("captions", []) if c["start"] in gone_at]
+            rec["caps"] += [c for c in carry if c["start"] not in {x["start"] for x in rec["caps"]}]
+            gone_at = gone_at + [c["start"] for c in carry if c["start"] not in gone_at]
+            rec["off"] = gone_at
             sp["captions"] = [dict(c, text=texts_at.get(str(c["start"]), c["text"])) for c in sp.get("captions", [])
                               if c["start"] not in gone_at]
             sp["hooks"] = [h for h in sp.get("hooks", []) if h.get("id") != name] + [rec]
@@ -4356,9 +4417,47 @@ def unhook_captions(captions, rec):
     return sorted(caps + [c for c in rec.get("caps", []) if c["start"] not in have], key=lambda c: c["start"])
 
 
+def take_off_hook(p, t, rec, pf=None):
+    """Delete a hook's clips from t, switch back on captions an older hook switched off, put moved words back, drop
+    empty tracks at the top, and give the saved plan its captions again. Returns the caption dicts that are back in the
+    plan but not on the timeline (the hook deleted them: Rebuild brings them back)."""
+    hook_items, back = [], []
+    for n in range(1, t.GetTrackCount("video") + 1):
+        for it in t.GetItemListInTrack("video", n) or []:
+            nm = it.GetName() or ""
+            if rec and any(l["track"] == n and l["start"] == it.GetStart() for l in rec["lines"]) and HOOK_LIB.search(nm):
+                hook_items.append(it)
+            elif not rec and HOOK_LIB.search(nm):     # an older hook with no record: take its clips off
+                hook_items.append(it)
+            elif rec and it.GetStart() in rec.get("off", []) and not it.GetClipEnabled():
+                back.append(it)                     # older hooks switched captions off instead of deleting them
+    if hook_items and not t.DeleteClips(hook_items):
+        fail("Resolve couldn't remove the hook clips.")
+    for it in back:
+        it.SetClipEnabled(True)
+    if rec:
+        for tx in rec.get("texts", []):
+            for n in range(2, t.GetTrackCount("video") + 1):
+                for it in t.GetItemListInTrack("video", n) or []:
+                    x = text_tool(it) if it.GetStart() == tx["start"] else None
+                    if x and (x.GetInput("StyledText") or "") == tx["new"]:
+                        x.SetInput("StyledText", tx["old"])
+    drop_top_empty_tracks(t, 1)
+    back_at = {it.GetStart() for it in back}
+    missing = [c for c in (rec or {}).get("caps", []) if c["start"] not in back_at]
+    if pf and rec and os.path.exists(pf):
+        sp = _jload(pf, {}) or {}
+        sp["captions"] = unhook_captions(sp.get("captions", []), rec)
+        sp["hooks"] = [h for h in sp.get("hooks", []) if h.get("id") != rec.get("id")]
+        save_plan(sp)
+    take_off_hook.last = (len(hook_items), len(back))
+    return missing
+
+
 def cmd_hook_remove(args):
-    """Take a hook FLOW placed back off: its clips go, the captions it switched off come back on, words it moved go back,
-    and the saved plan gets those captions again. Works after a panel reload (the record lives in the saved plan)."""
+    """Take a hook FLOW placed back off: its clips go, words it moved go back, and the saved plan gets its captions
+    again. Captions the hook deleted come back on the timeline with Rebuild (inserting titles is the freeze-prone step).
+    Works after a panel reload (the record lives in the saved plan)."""
     p = project()
     key = args.get("key") or ""
     pf = os.path.join(CACHE, key, "plan.json")
@@ -4370,45 +4469,23 @@ def cmd_hook_remove(args):
     if not t:
         fail("Can't find the timeline %s." % name)
     p.SetCurrentTimeline(t)
+    take_off_hook.last = (0, 0)
     guard = freeze_guard(BUILD_TIMEOUT)
     try:
-        hook_items, back, empty = [], [], set()
-        for n in range(1, t.GetTrackCount("video") + 1):
-            for it in t.GetItemListInTrack("video", n) or []:
-                nm = it.GetName() or ""
-                if rec and any(l["track"] == n and l["start"] == it.GetStart() for l in rec["lines"]) and HOOK_LIB.search(nm):
-                    hook_items.append(it)
-                    empty.add(n)
-                elif not rec and HOOK_LIB.search(nm):     # an older hook with no record: take its clips off
-                    hook_items.append(it)
-                    empty.add(n)
-                elif rec and it.GetStart() in rec["off"] and not it.GetClipEnabled():
-                    back.append(it)
-        if not hook_items and not back:
+        if not rec and not any(HOOK_LIB.search(it.GetName() or "") for n in range(1, t.GetTrackCount("video") + 1)
+                               for it in t.GetItemListInTrack("video", n) or []):
             fail("There's no FLOW hook on %s to remove." % t.GetName())
-        if hook_items and not t.DeleteClips(hook_items):
-            fail("Resolve couldn't remove the hook clips.")
-        for it in back:
-            it.SetClipEnabled(True)
-        if rec:
-            for tx in rec.get("texts", []):
-                for n in range(2, t.GetTrackCount("video") + 1):
-                    for it in t.GetItemListInTrack("video", n) or []:
-                        x = text_tool(it) if it.GetStart() == tx["start"] else None
-                        if x and (x.GetInput("StyledText") or "") == tx["new"]:
-                            x.SetInput("StyledText", tx["old"])
-        for n in sorted(empty, reverse=True):     # the tracks the hook added, if nothing else is on them now
-            if not (t.GetItemListInTrack("video", n) or []):
-                t.DeleteTrack("video", n)
+        missing = take_off_hook(p, t, rec, pf if sp else None)
     finally:
         stop_guard(guard)
-    if sp and rec:
-        sp["captions"] = unhook_captions(sp.get("captions", []), rec)
-        sp["hooks"] = [h for h in hooks if h is not rec]
-        save_plan(sp)
+    sp = _jload(pf, {}) or {} if sp else {}
     save()
-    emit("hook_removed", timeline=t.GetName(), id=(rec or {}).get("id"), clips=len(hook_items), restored=len(back),
-         captions=sp.get("captions"), hooks=sp.get("hooks", []), lost=0 if rec else None)
+    clips, restored = take_off_hook.last
+    if missing:
+        log("%d caption(s) the hook covered are back in the plan; press Rebuild to put them on the timeline." % len(missing))
+    emit("hook_removed", timeline=t.GetName(), id=(rec or {}).get("id"), clips=clips, restored=restored,
+         captions=sp.get("captions"), hooks=sp.get("hooks", []), lost=0 if rec else None,
+         rebuild=[{"start": c["start"]} for c in missing])
 
 
 # ---------------------------------------------------------------- smart pass in one click (Claude Code on this Mac)
