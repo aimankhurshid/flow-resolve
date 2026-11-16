@@ -2680,6 +2680,73 @@ def _jload(path, default):
         return default
 
 
+# ---- short names (part 2, step 1): a tag per source video -> "GW-01 Reordered", "GW-01 Reordered v2", "GW hook 6".
+TAGS_FILE = TOOLS + "/tags.json"   # {"tags": {source key: "GW"}, "counts": {"GW": 3}}
+
+
+def clean_tag(raw):
+    """2-4 letters/digits, upper-case, or None (so a typo never becomes a clip name)."""
+    t = re.sub(r"[^A-Za-z0-9]", "", str(raw or "")).upper()
+    return t if 2 <= len(t) <= 4 else None
+
+
+def _tags_load():
+    d = _jload(TAGS_FILE, {})
+    d = d if isinstance(d, dict) else {}
+    d.setdefault("tags", {})
+    d.setdefault("counts", {})
+    return d
+
+
+def _tags_save(d):
+    os.makedirs(os.path.dirname(TAGS_FILE), exist_ok=True)
+    tmp = TAGS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f)
+    os.replace(tmp, TAGS_FILE)
+
+
+def get_tag(source):
+    return _tags_load()["tags"].get(str(source))
+
+
+def set_tag(source, raw):
+    """Save the tag for a source video. Returns the clean tag, or None when it isn't valid (nothing saved)."""
+    t = clean_tag(raw)
+    if not t:
+        return None
+    d = _tags_load()
+    d["tags"][str(source)] = t
+    d["counts"].setdefault(t, 0)
+    _tags_save(d)
+    return t
+
+
+def next_clip_number(tag):
+    """Next clip number for a tag (1, 2, 3 ...), saved so it never repeats."""
+    d = _tags_load()
+    d["counts"][tag] = int(d["counts"].get(tag, 0)) + 1
+    _tags_save(d)
+    return d["counts"][tag]
+
+
+def clip_short_name(tag, n, label):
+    return "%s-%02d %s" % (tag, n, label)
+
+
+def short_build_name(names, clip_name):
+    """'GW-01 Reordered' -> 'GW-01 Reordered v<n>' (first free n). A trailing ' v<k>' on clip_name is stripped first."""
+    base = re.sub(r"\s+v\d+$", "", clip_name)
+    n = 1
+    while "%s v%d" % (base, n) in set(names):
+        n += 1
+    return "%s v%d" % (base, n)
+
+
+def short_hook_name(tag, hook_id):
+    return "%s hook %d" % (tag, hook_id)
+
+
 def _campaign_dir(path):
     """<...>/Campaigns/<Name>/... -> (<...>/Campaigns/<Name>, Name), else ('', '')."""
     parts = str(path or "").split(os.sep)

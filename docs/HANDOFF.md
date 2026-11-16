@@ -2,6 +2,8 @@
 
 ## Resume here — 2026-11-16 (late, Claude Code → Codex)
 
+**Short names part 2, step 1 of 5 DONE (2026-11-16), offline only.** Engine helpers in `engine/flow_engine.py` (before `_campaign_dir`): `clean_tag`, `set_tag/get_tag` (FlowTools/tags.json), `next_clip_number`, `clip_short_name` (GW-01 Reordered), `short_build_name` (… v2), `short_hook_name` (GW hook 6). Not wired into make/build/hooks yet. Test `tests/short_names_test.py`; full check.sh passed. Next: step 2 = engine uses the names + long name in Notes/plan.json; step 3 family rename event; step 4 panel UI (ask tag per source at FLOW start); step 5 install + live test.
+
 **Short names part 1 DONE (27fe067, 2026-11-16), mock-tested only.** `flow_base` resolves saved `built_id` → `source_id` before legacy name lookup. `_build` saves both IDs in source and per-build plan.json, preserving older build links when later builds replace the source plan. Regression `tests/build_source_id_test.py` failed before the fix and passes after (renames with/without FLOW suffix, duplicate names, missing source, persistence, later builds, legacy fallback). Full `bash scripts/check.sh` passed; `bash scripts/install.sh` passed (backup `~/Downloads/flow_build/backup_20261116_093841`), installed engine matches checkout. No live Resolve calls or timeline edits/deletes; event protocol and panel files unchanged. Existing renamed builds without IDs are NOT repaired automatically. Main checkout; implementation pushed; this checkpoint committed/pushed separately. Untracked `.codex-attachments/` preserved. Running project/timeline/panel state unknown. Next: short names part 2 only on request; stop here.
 
 
