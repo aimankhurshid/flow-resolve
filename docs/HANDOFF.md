@@ -1,11 +1,7 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
-## NEXT TASK (Aiman, 2026-11-16): redesign Find clips as a guided flow
-Aiman: the tab is confusing and not directed (20 controls, "Find again" / "Analyze episode" / "Smart pass" sound the same; only Find best clips + tag + Make are needed). Do AFTER short names step 5 live test passes. Plan:
-1. Engine decides the step: new status field (e.g. `flow_step`: video -> make -> review -> captions) computed from disk (episode.json, made.json, review state), not panel memory (design rules 1 + 3).
-2. Panel shows 4 steps, only the current one active: 1 Find best clips; 2 tag + versions + shape + Make timelines; 3 Review Keep/Skip/Fix; 4 open Captions + Build.
-3. Fold Analyze episode, Smart pass, Load smart picks, Copy pack path, proxies, YouTube info into one "Advanced" fold; rename "Find again" to "Redo analysis".
-4. Keep engine commands unchanged (analyze, smart_pass, clips_make, clip_review); test in tests/*_ui_test.js; live test by Aiman clicks.
+## Guided Find clips DONE (2026-11-16), mock-tested only, NOT live
+Engine `flow_step(analysed, smart, made)` (video -> make -> review -> captions) rides on `tl_video` as `flow_step`, from disk (smart.json, alive made.json statuses). Panel: step strip + hint in "This video" card, only the current step's card active (others dimmed `.fdOff`), step 4 shows "Open Captions + Build" (switches to Captions tab). Analyze/Smart pass/Load picks/Copy path/proxies/YouTube already folded in one "Advanced" fold; "Find again" renamed "Redo analysis". Tests: tests/flow_step_test.py, find_best_test.js (step strip). Engine commands unchanged. **Next:** Aiman live-checks the Find tab (step strip follows Make / Keep clicks within ~10 s poll); short names step 5 live test still open.
 
 ## Resume here — 2026-11-16 (late, Claude Code → Codex)
 

@@ -130,7 +130,7 @@ kbd{display:inline-block;min-width:13px;padding:0 3px;margin:0 3px;border:1px so
 .rev{display:flex;gap:8px;align-items:center;padding:6px;border:1px solid var(--b);border-radius:8px;margin:5px 0;background:var(--p2)}
 .rev.sel{border-color:var(--a)}.rev .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rev button.d.on{background:#7a2020;border-color:#a33}.rev button.k.on{background:#285c33}.rev button.s.on{background:#5c2828}.rev button.f.on{background:#5c4a28}
-#fdMore>summary{cursor:pointer;color:#aaa;font-size:13px;padding:2px 0}#fdMore[open]>summary{margin-bottom:8px}#fdMore .card{margin:8px 0 0}
+#fdSteps span{padding:2px 8px;border-radius:10px;background:#222;color:#777;font-size:12px}#fdSteps span.cur{background:#2a6df4;color:#fff}#fdSteps span.done{color:#8c8}.fdOff{opacity:.4;pointer-events:none}#fdMore>summary{cursor:pointer;color:#aaa;font-size:13px;padding:2px 0}#fdMore[open]>summary{margin-bottom:8px}#fdMore .card{margin:8px 0 0}
 #last{position:fixed;left:0;right:0;bottom:0;padding:4px 16px;font-size:12px;color:var(--m);background:var(--bg);border-top:1px solid var(--b);z-index:4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body{padding-bottom:26px}
 </style></head><body>
@@ -258,11 +258,14 @@ body{padding-bottom:26px}
 <div id="findView" style="display:none"><div class="fgrid">
 <div class="col" id="fdLeft">
   <div class="card" id="fdNow"><h3>This video</h3>
+    <div class="row" id="fdSteps" style="flex-wrap:wrap;gap:6px"><span data-s="video">1 Find best clips</span><span data-s="make">2 Make timelines</span><span data-s="review">3 Review</span><span data-s="captions">4 Captions</span></div>
+    <div class="hint" id="fdStepHint"></div>
+    <div class="row" id="fdCapRow" style="display:none"><button class="pri" id="fdCapGo" style="flex:1">Open Captions + Build</button></div>
     <div class="hint" id="fdNowT">Checking the open timeline…</div>
     <div class="row"><button class="pri" id="fdFind" style="flex:1">Find best clips</button></div>
     <div class="bar"><i id="fdFindBar"></i></div>
     <div class="hint">Put the video on a timeline (Media Pool: right-click it &gt; Create New Timeline Using Selected Clips), then press Find best clips. FLOW transcribes it, ranks it, and Claude picks the best clips. Then tick one and press Make timelines.</div></div>
-  <details id="fdMore" class="card"><summary>More options (proxies, YouTube info, several videos, manual smart pass)</summary>
+  <details id="fdMore" class="card"><summary>Advanced (analyze, smart pass, load picks, pack path, proxies, YouTube info, several videos)</summary>
   <div class="card" id="fdProxy"><h3>Proxies <span id="fdProxyS">not checked</span></h3><div class="hint" id="fdProxyT"></div><div class="row"><button id="fdProxyB">Check</button></div></div>
   <div class="card"><h3>1 · Episode <span id="fdInfo"></span></h3>
     <div class="row"><button id="fdUse" class="on">This timeline's video</button><button id="fdPick">Pick video(s)…</button></div>
@@ -279,7 +282,7 @@ body{padding-bottom:26px}
     <div class="row"><button id="fdSmart">Load smart picks</button><button id="fdCopy">Copy pack path</button></div>
     <div class="hint" id="fdPack"></div></div>
   </details>
-  <div class="card"><h3>3 · Make timelines <span id="fdMkS"></span></h3>
+  <div class="card" id="fdMakeCard"><h3>2 · Make timelines <span id="fdMkS"></span></h3>
     <div id="fdTags"></div>
     <div class="row"><label class="hint">Shape <select id="fdShape"><option value="">Project default</option><option value="9x16" selected>9:16 Shorts / Reels</option><option value="4x5">4:5 feed</option><option value="1x1">1:1 square</option><option value="16x9">16:9 original</option></select></label>
       <label class="hint">Picture <select id="fdFit"><option value="">Project default</option><option value="fill" selected>Fill (crop)</option><option value="fit">Fit (bars)</option></select></label></div>
@@ -296,7 +299,7 @@ body{padding-bottom:26px}
 </div>
 <div class="col" id="fdRight">
   <div class="card"><h3>Clips <span id="fdCount"></span></h3><div class="pills" id="fdChips"></div><div id="fdList"></div></div>
-  <div class="card" id="fdRevCard" style="display:none"><h3>Review <span id="fdRevS">J/K move, 1 keep, 2 skip, 3 fix</span></h3><div id="fdRev"></div><div class="row" id="fdRnRow"><input id="fdRnName" style="flex:1" placeholder="Rename the selected clip and all its builds"><button id="fdRnGo">Rename</button></div></div>
+  <div class="card" id="fdRevCard" style="display:none"><h3>3 · Review <span id="fdRevS">J/K move, 1 keep, 2 skip, 3 fix</span></h3><div id="fdRev"></div><div class="row" id="fdRnRow"><input id="fdRnName" style="flex:1" placeholder="Rename the selected clip and all its builds"><button id="fdRnGo">Rename</button></div></div>
 </div></div></div>
 <div id="campView" style="display:none"><div class="cgrid">
  <div class="col" id="cLeft">
@@ -1180,11 +1183,19 @@ async function fdNow(force){const r=await runJob('tl_video',{});if(r&&r.type==='
   if(r.analysed&&(force||!fd.ep||!(fd.ep.keys||[]).includes(r.key)||(r.smart&&!fd.ep.smart))){   // force: re-read made timelines (some may be gone)
   const e=await runJob('episode_load',{key:r.key});if(e&&e.type==='episode'){fd.files=[];fdSetAll([e])}}
   else if(!r.analysed&&fd.ep&&!(fd.ep.keys||[]).includes(r.key))fdClear();
-  if(!fd.armed)$('fdFind').textContent=r.analysed?(r.smart?'Find again':'Get Claude\'s picks'):'Find best clips';return r}
-// "Find again" re-asks Claude and the picks can change: first press asks, second press (within 4 s) runs
-$('fdFind').onclick=async()=>{if($('fdFind').textContent==='Find again'&&!fd.armed){fd.armed=true;$('fdFind').textContent='Sure? Claude\'s picks can change (press again)';
+  fdStepApply(r.flow_step||(r.smart?'make':'video'));
+  if(!fd.armed)$('fdFind').textContent=r.analysed?(r.smart?'Redo analysis':'Get Claude\'s picks'):'Find best clips';return r}
+// guided steps: the ENGINE says which step (flow_step, from disk); the panel only dims the others
+const FD_STEPS=['video','make','review','captions'],FD_HINT={video:'Press Find best clips.',make:'Tick clips, give a short tag, press Make timelines.',review:'Keep, Skip or Fix each timeline (J/K, 1 / 2 / 3).',captions:'Open a kept timeline and build its captions.'};
+function fdStepApply(step){if(!FD_STEPS.includes(step))step='video';fd.step=step;const i=FD_STEPS.indexOf(step);
+  document.querySelectorAll('#fdSteps span').forEach(e=>{const j=FD_STEPS.indexOf(e.dataset.s);e.classList.toggle('cur',j===i);e.classList.toggle('done',j<i)});
+  $('fdStepHint').textContent=FD_HINT[step];
+  $('fdMakeCard').classList.toggle('fdOff',step!=='make');$('fdRevCard').classList.toggle('fdOff',step!=='review');$('fdCapRow').style.display=step==='captions'?'flex':'none'}
+$('fdCapGo').onclick=()=>showTab('clip');
+// "Redo analysis" re-asks Claude and the picks can change: first press asks, second press (within 4 s) runs
+$('fdFind').onclick=async()=>{if($('fdFind').textContent==='Redo analysis'&&!fd.armed){fd.armed=true;$('fdFind').textContent='Sure? Claude\'s picks can change (press again)';
     log('Press again to re-run: the video is analysed again and Claude picks again (old picks kept as smart.json.bak).');
-    fd.armT=setTimeout(()=>{fd.armed=false;$('fdFind').textContent='Find again'},4000);return}
+    fd.armT=setTimeout(()=>{fd.armed=false;$('fdFind').textContent='Redo analysis'},4000);return}
   clearTimeout(fd.armT);fd.armed=false;
   const r=await fdNow();if(!r||!r.file)return;$('fdFind').disabled=true;$('fdFindBar').style.width='5%';
   try{fd.files=[];$('fdUse').classList.add('on');$('fdPick').classList.remove('on');

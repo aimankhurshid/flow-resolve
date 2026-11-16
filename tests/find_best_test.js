@@ -20,6 +20,8 @@ const ok=(c,m)=>{if(!c){console.log('FAIL: '+m);process.exit(1)}};
 await p.click('#tabFind').catch(()=>{});await p.waitForTimeout(300);
 ok((await p.textContent('#fdNowT')).includes('not analysed'),'shows the open timeline video, not analysed: '+await p.textContent('#fdNowT'));
 ok(await p.$eval('#fdMore',d=>!d.open),'extra options are folded away');
+ok(await p.$eval('#fdSteps span.cur',e=>e.dataset.s)==='video','step 1 is current before analysis');
+ok(await p.$eval('#fdMakeCard',e=>e.classList.contains('fdOff')),'Make card dimmed until step 2');
 await p.click('#fdFind');await p.waitForTimeout(800);
 const calls=await p.evaluate(()=>window.__calls.join(' '));
 ok(/episode .*smart_pass/.test(calls),'Find best clips analyses, then runs the smart pass: '+calls);
@@ -37,8 +39,8 @@ ok((await p.textContent('#fdList')).includes('S01'),'switching back shows its cl
 await p.evaluate(()=>{window.__other=true});await p.evaluate(()=>fdTick());await p.waitForTimeout(300);
 await p.evaluate(()=>{window.__other=false});await p.evaluate(()=>fdTick());await p.waitForTimeout(300);
 ok(await p.evaluate(()=>window.__calls.filter(c=>c==='status').length>=2),'a timeline switch re-reads status for the header');
-// "Find again" asks first: one press only arms it (no engine work), the hint shows in the bottom bar on this tab
-ok((await p.textContent('#fdFind'))==='Find again','button reads Find again: '+await p.textContent('#fdFind'));
+// "Redo analysis" asks first: one press only arms it (no engine work), the hint shows in the bottom bar on this tab
+ok((await p.textContent('#fdFind'))==='Redo analysis','button reads Redo analysis: '+await p.textContent('#fdFind'));
 const before=await p.evaluate(()=>window.__calls.length);
 await p.click('#fdFind');await p.waitForTimeout(300);
 ok((await p.textContent('#fdFind')).startsWith('Sure?'),'first press asks: '+await p.textContent('#fdFind'));
@@ -49,6 +51,6 @@ ok((await p.textContent('#fdFind')).startsWith('Sure?'),'the live check must not
 await p.click('#fdFind');await p.waitForTimeout(800);
 ok(await p.evaluate(b=>window.__calls.slice(b).includes('smart_pass'),before),'second press runs it');
 await p.click('#fdFind');await p.waitForTimeout(4300);
-ok((await p.textContent('#fdFind'))==='Find again','an unanswered ask goes back after 4 s');
+ok((await p.textContent('#fdFind'))==='Redo analysis','an unanswered ask goes back after 4 s');
 ok(!errs.length,errs.join('|'));
 console.log('find best clips ok');await b.close()})();

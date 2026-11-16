@@ -4378,6 +4378,18 @@ def cmd_smart_pass(args):
     emit("smart_done", key=key, n=len(sm["clips"]))
 
 
+def flow_step(analysed, smart, made):
+    """Guided Find clips step, computed from disk (episode.json, smart.json, made.json), never panel memory:
+    video (find clips) -> make (tag + Make timelines) -> review (Keep/Skip/Fix) -> captions (open one, Build)."""
+    if not (analysed and smart):
+        return "video"
+    if not made:
+        return "make"
+    if any((m.get("status") or "review") in ("review", "fix") for m in made):
+        return "review"
+    return "captions"
+
+
 def cmd_tl_video(args):
     """Which video is on V1 of the open timeline, and has FLOW already analysed it? (cheap: no transcription)"""
     p = project()
@@ -4393,8 +4405,10 @@ def cmd_tl_video(args):
         emit("tl_video", timeline=t.GetName() if t else None, file=None)
         return
     key = file_key(f)
-    emit("tl_video", timeline=t.GetName(), file=f, key=key, analysed=os.path.exists(os.path.join(EPI, key, "episode.json")),
-         smart=os.path.exists(os.path.join(EPI, key, "smart.json")))
+    an = os.path.exists(os.path.join(EPI, key, "episode.json"))
+    sm = os.path.exists(os.path.join(EPI, key, "smart.json"))
+    made = _alive_made(_jload(os.path.join(EPI, key, "made.json"), [])) if an else []
+    emit("tl_video", timeline=t.GetName(), file=f, key=key, analysed=an, smart=sm, flow_step=flow_step(an, sm, made))
 
 
 COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
