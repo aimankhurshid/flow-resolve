@@ -2899,6 +2899,7 @@ def _episode_payload(key):
     ep["clips"] = _smart(key) + ep["clips"]
     ep["made"] = _alive_made(_jload(os.path.join(EPI, key, "made.json"), []))
     ep["smart"] = len([c for c in ep["clips"] if c.get("smart")])
+    ep["tag"] = get_tag(ep.get("file", "")) or ""   # short tag for this source (panel asks when empty)
     return ep
 
 

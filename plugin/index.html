@@ -280,6 +280,7 @@ body{padding-bottom:26px}
     <div class="hint" id="fdPack"></div></div>
   </details>
   <div class="card"><h3>3 · Make timelines <span id="fdMkS"></span></h3>
+    <div id="fdTags"></div>
     <div class="row"><label class="hint">Shape <select id="fdShape"><option value="">Project default</option><option value="9x16" selected>9:16 Shorts / Reels</option><option value="4x5">4:5 feed</option><option value="1x1">1:1 square</option><option value="16x9">16:9 original</option></select></label>
       <label class="hint">Picture <select id="fdFit"><option value="">Project default</option><option value="fill" selected>Fill (crop)</option><option value="fit">Fit (bars)</option></select></label></div>
     <div class="row"><label class="hint"><input type="checkbox" id="vSpoken" checked> As spoken (dead air cut)</label></div>
@@ -295,7 +296,7 @@ body{padding-bottom:26px}
 </div>
 <div class="col" id="fdRight">
   <div class="card"><h3>Clips <span id="fdCount"></span></h3><div class="pills" id="fdChips"></div><div id="fdList"></div></div>
-  <div class="card" id="fdRevCard" style="display:none"><h3>Review <span id="fdRevS">J/K move, 1 keep, 2 skip, 3 fix</span></h3><div id="fdRev"></div></div>
+  <div class="card" id="fdRevCard" style="display:none"><h3>Review <span id="fdRevS">J/K move, 1 keep, 2 skip, 3 fix</span></h3><div id="fdRev"></div><div class="row" id="fdRnRow"><input id="fdRnName" style="flex:1" placeholder="Rename the selected clip and all its builds"><button id="fdRnGo">Rename</button></div></div>
 </div></div></div>
 <div id="campView" style="display:none"><div class="cgrid">
  <div class="col" id="cLeft">
@@ -1203,6 +1204,13 @@ let focusAt=0;
 function onFocus(){fdTick();if($('findView').style.display!=='none'||jobsPending||Date.now()-focusAt<5000)return;focusAt=Date.now();status()}
 window.addEventListener('focus',onFocus);
 // merge one or more episode packs into one list. Clip ids get a file prefix so they stay unique across videos.
+// short name tag per source video (GW -> "GW-01 Reordered"). Empty = old long names. Saved by the engine on Make.
+function fdTagBox(){const box=$('fdTags');if(!box||!fd.ep)return;box.innerHTML='';
+  fd.ep.keys.forEach((k,i)=>{const e=fd.eps[k]||{};const d=document.createElement('div');d.className='row';
+    d.innerHTML='<label class="hint" style="flex:1">Short tag for '+esc(fbn(e.file||''))+' <input class="fdTag" data-key="'+esc(k)+'" maxlength="4" style="width:60px;text-transform:uppercase" placeholder="e.g. GW" value="'+esc(e.tag||'')+'"></label>';
+    box.appendChild(d)});
+  const h=document.createElement('div');h.className='hint';h.textContent='Clips are named like GW-01 Reordered. Leave empty for the long names.';box.appendChild(h)}
+function fdTagFor(key){const i=document.querySelector('#fdTags input[data-key="'+key+'"]');return i?i.value.trim():''}
 function fdSetAll(list){fd.eps={};list.forEach(e=>fd.eps[e.key]=e);const multi=list.length>1;
   const clips=[],made=[];let dur=0,st={laughs:0,pauses:0,unsure_words:0,scene_cuts:0,speaker_turns:0},smart=0;
   list.forEach((e,i)=>{dur+=e.duration||0;smart+=e.smart||0;for(const k of Object.keys(st))st[k]+=(e.stats||{})[k]||0;
@@ -1211,7 +1219,7 @@ function fdSetAll(list){fd.eps={};list.forEach(e=>fd.eps[e.key]=e);const multi=l
     (e.made||[]).forEach(m=>made.push({...m,key:e.key}))});
   clips.sort((a,b)=>(b.adj!=null?b.adj:b.score)-(a.adj!=null?a.adj:a.score));
   fd.ep={key:list[0].key,keys:list.map(e=>e.key),files:list.map(e=>e.file),duration:dur,stats:st,clips,smart,pack:list.map(e=>e.pack).join('\n'),multi};
-  fd.made=made;prefs.fdKeys=fd.ep.keys;savePrefs();
+  fd.made=made;prefs.fdKeys=fd.ep.keys;savePrefs();fdTagBox();
   $('fdFile').textContent=multi?(list.length+' videos'):list[0].file;$('fdInfo').textContent=mmss(dur)+' long'+(multi?' in total':'');
   $('fdStats').textContent=st.laughs+' laughs/applause · '+st.pauses+' long pauses · '+st.unsure_words+' shaky words · '+st.scene_cuts+' scene cuts'+(st.speaker_turns?(' · '+st.speaker_turns+' speaker turns'):'');
   $('fdPack').textContent=fd.ep.pack;$('fdSmartS').textContent=smart?(smart+' smart picks loaded'):'none yet';
@@ -1272,7 +1280,7 @@ $('fdMake').onclick=async()=>{if(!fd.ep)return;document.querySelectorAll('#fdLis
   $('fdMake').disabled=true;$('fdMkBar').style.width='3%';$('fdMkOut').textContent='Making timelines…';let n=0,bad=[],folder='',warns=[],lrn=[],gone=0;
   for(const key of Object.keys(byKey)){
     const clips=byKey[key].map(c=>({id:c.id,start:c.start,end:c.end,title:c.title||'',hook:c.hook||'',tags:c.tags||[],why:c.why||[],order:c.order||null,cuts:c.cuts||null,setup:fdSetup(c)||null}));
-    const r=await runJob('clips_make',{key,clips,variants,tighten:$('fdTight').checked,pace:$('fdPace').value,fade:$('fdFade').checked,punch:$('fdPunch').checked,cut_mode:$('fdCutMode').value,shape:$('fdShape').value||undefined,fit:$('fdFit').value||undefined});
+    const r=await runJob('clips_make',{key,clips,variants,tighten:$('fdTight').checked,pace:$('fdPace').value,fade:$('fdFade').checked,punch:$('fdPunch').checked,cut_mode:$('fdCutMode').value,shape:$('fdShape').value||undefined,fit:$('fdFit').value||undefined,tag:fdTagFor(key)||undefined});
     if(r&&r.type==='clips_made'){const mm=r.made.map(m=>({...m,key}));fd.made=[...fd.made.filter(m=>!mm.some(x=>x.timeline===m.timeline)),...mm];if(r.learn)lrn.push(r.learn);n+=r.made.length;gone+=(r.archived||[]).length;bad=bad.concat(r.failed);folder=r.folder;(r.warn||[]).forEach(w=>{if(!warns.includes(w))warns.push(w)})}else bad.push(key)}
   $('fdMake').disabled=false;$('fdMkBar').style.width='100%';
   $('fdMkOut').textContent='Made '+n+' timelines in '+(folder||'FLOW clips / To review')+(gone?(' · '+gone+' older version'+(gone===1?'':'s')+' moved to Old (delete me)'):'')+(bad.length?(' · '+bad.length+' failed: '+bad.join(', ')):'')+'.'+(warns.length?(' '+warns.join(' ')):'')+(lrn.length?(' Video type: '+lrn.map(l=>l.type).join(', ')+'. Cut model trained on '+(lrn[0].n||0)+' sentences'+(lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)?((lrn[0].mode==='cut'?', cut applied in ':', red Cut? markers in ')+lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)+' clips.'):', nothing to cut.')):'');fdRev()};
@@ -1294,6 +1302,16 @@ async function fdReshape(e){const names=fd.made.map(m=>m.timeline),el=e&&e.targe
   if(r&&r.type==='clips_shaped'){$('fdMkOut').textContent='Changed '+r.done.length+' timelines in review to '+($('fdShape').selectedOptions[0].text)+', '+($('fdFit').selectedOptions[0].text)+'.'+(r.failed.length?(' '+r.failed.length+' failed.'):'')+(r.warn.length?(' '+r.warn.join(' ')):'')}
   else $('fdMkOut').textContent='Could not change the shape.'}
 $('fdShape').onchange=fdReshape;$('fdFit').onchange=fdReshape;['fdShape','fdFit'].forEach(id=>{$(id).dataset.was=$(id).value;$(id).addEventListener('focus',()=>{$(id).dataset.was=$(id).value})});
+// one rename for the selected clip + all its builds (engine rename_family)
+$('fdRnGo').onclick=async()=>{const m=fd.made[fd.cur];const name=$('fdRnName').value.trim();
+  if(!m){$('fdMkOut').textContent='Click a clip in the Review list first.';return}
+  if(!name){$('fdMkOut').textContent='Type the new clip name first (no "v2" at the end).';return}
+  $('fdRnGo').disabled=true;$('fdMkOut').textContent='Renaming…';
+  try{const r=await runJob('rename_family',{timeline:m.timeline,name});
+    if(r&&r.type==='renamed'){const map=r.renamed||{};fd.made.forEach(x=>{if(map[x.timeline])x.timeline=map[x.timeline]});$('fdRnName').value='';fdRev();
+      const n=Object.keys(map).length;$('fdMkOut').textContent=n?('Renamed '+n+' timeline'+(n===1?'':'s')+' to '+name+'.'):'Nothing to rename.'}
+    else $('fdMkOut').textContent='Could not rename: '+((r&&r.msg)||'see the message above')}
+  finally{$('fdRnGo').disabled=false}};
 // review queue
 function fdRev(){const all=fd.made;$('fdRevCard').style.display=all.length?'block':'none';
   const box=$('fdRev');box.innerHTML='';all.forEach((m,i)=>{const d=document.createElement('div');d.className='rev'+(i===fd.cur?' sel':'');
