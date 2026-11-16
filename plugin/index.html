@@ -232,6 +232,7 @@ body{padding-bottom:26px}
   <div class="card" id="capCard"><h3>Captions <span id="planInfo">Press Build captioned timeline</span></h3>
     <div id="hookSummary" class="hint"></div>
     <div class="row"><label class="hint"><input type="checkbox" id="bWm"> Add the campaign's watermark after building</label></div>
+    <div class="row" style="margin-top:6px"><label class="hint" title="Edits in the preview reach the built timeline by themselves, about a second after you stop. Off = press Apply yourself."><input type="checkbox" id="liveOn" checked> Live in Resolve</label></div>
     <div class="row" style="margin-top:6px"><button class="pri" id="build" disabled>Rebuild with my edits</button><button id="keepBtn" disabled title="Move this clip and its FLOW build to FLOW clips › Keep, so what you work on is in one place. Later rebuilds land there too. Nothing is deleted.">Keep in one place</button><span class="hint" id="chgInfo">Edit text, tap a colour dot to change it, click a time to jump there.</span></div>
     <div class="bar"><i id="bBar"></i></div>
     <div class="row" style="margin-top:6px"><button id="listView" title="Every caption as a list (text, colour, style). The word strip above does the same, faster.">List view ▸</button><span class="hint">Style words on the strip above; the list is for bulk text fixes.</span></div>
@@ -497,16 +498,17 @@ async function makePlan(fresh){if(!await ensureAnalysis(true))return;
     log(r.saved?'Using this clip\'s saved captions (your edits are kept). Start over makes new ones.':'New captions made for this clip.')}else log('Plan failed.')}
 // one click: make the captions, then build straight away (the list stays below for fixes + Rebuild)
 // after the first build the main button applies edits ON the built timeline (no rebuild = no Resolve build freeze)
-async function applyNow(){const tl=(built&&built.key===plan.key&&built.timeline)||plan.built;
-  $('bBar').style.width='10%';log('Applying your changes to '+tl+'…');
+async function applyNow(live){const tl=(built&&built.key===plan.key&&built.timeline)||plan.built;
+  if(!live){$('bBar').style.width='10%';log('Applying your changes to '+tl+'…')}
   const r=await runJob('apply',{timeline:tl,plan});$('bBar').style.width='100%';
+  if(live&&r&&r.type==='apply_missing'){log('Live: '+tl+' is gone. Press Build captioned timeline to make a new one.');return}
   if(r&&r.type==='apply_missing'){log(tl+' is gone, so FLOW builds a new captioned timeline.');plan.built=null;built=null;await build();return}
   if(!r||r.type!=='applied'){log('Apply failed'+(r&&r.msg?': '+r.msg:'.'));return}
   built=Object.assign(built||{},{timeline:r.timeline,key:r.key});plan.built=r.timeline;
   const later=new Set(r.rebuild.map(x=>x.start));
   origCaps=plan.captions.filter(c=>!later.has(c.start)).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));
   plan.captions.forEach(c=>{c.edited=later.has(c.start)});chgCount();wsBuild();
-  log('Applied '+r.done+' caption'+(r.done===1?'':'s')+' on '+r.timeline+(r.removed?', '+r.removed+' hidden':'')+'. No rebuild.'+
+  liveSig=liveSigNow();log((live?'Live: ':'')+'Applied '+r.done+' caption'+(r.done===1?'':'s')+' on '+r.timeline+(r.removed?', '+r.removed+' hidden':'')+'. No rebuild.'+
     (r.rebuild.length?' '+r.rebuild.length+' change'+(r.rebuild.length>1?'s':'')+' (new timing or another kind of style) need Rebuild with my edits.':''))}
 async function planAndBuild(){$('plan').disabled=true;try{if(!(plan&&analysis&&plan.key===analysis.key))await makePlan();
     if(plan&&analysis&&plan.key===analysis.key&&((built&&built.key===plan.key)||plan.built)){await applyNow();return}if(plan&&analysis&&plan.key===analysis.key&&!((prefs.place||{})[plan.key]))await autoPlace();if(plan&&analysis&&plan.key===analysis.key)await build()}finally{$('plan').disabled=false}}
@@ -576,8 +578,25 @@ function setPlace(y,keep){if(!plan)return;plan.y=y==null?null:Math.min(.78,Math.
   if($('lpVid').paused)lpFrame();if(!keep)noteEdit()}
 function setScale(sc){if(!plan)return;plan.scale=sc;$('lpSizeV').textContent=Math.round(sc*100)+'%';$('lpSize').value=Math.round(sc*100);
   prefs.place=prefs.place||{};prefs.place[plan.key]={y:plan.y==null?null:plan.y,scale:sc};savePrefs();lpFrame();noteEdit()}
+// ---- live in Resolve: edits in the preview (drag, size, colour, text, hide) reach the built timeline by themselves.
+// Debounced; only through the same `apply` path as the button (changed captions only), one at a time, never while a job runs.
+let liveSig='',liveT=0,liveBusy=false,liveTries=0;
+function liveOn(){return prefs.live!==false}
+function liveSigNow(){if(!plan)return '';const om=new Map(origCaps.map(o=>[o.id,o]));
+  const ch=plan.captions.filter(c=>{const o=om.get(c.id);return c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1)))}).map(c=>[c.id,c.text,c.style,c.mul||1]);
+  const gone=origCaps.filter(o=>!plan.captions.some(c=>c.id===o.id)).map(o=>o.id);
+  return JSON.stringify([ch,gone,plan.y==null?null:plan.y,plan.scale||1])}
+function liveSchedule(){if(!plan||!liveOn())return;if(!((built&&built.key===plan.key)||plan.built))return;
+  const now=liveSigNow();if(now===liveSig)return;clearTimeout(liveT);
+  let slow=false;try{const a=JSON.parse(now),b=JSON.parse(liveSig||'[[],[],null,1]');slow=a[2]!==b[2]||a[3]!==b[3]}catch(e){}   // height/size rewrites every caption: wait longer (Resolve crashed on bursts of Fusion edits)
+  liveT=setTimeout(liveRun,slow?LIVE_MS*5/3:LIVE_MS)}
+async function liveRun(){if(!plan||!liveOn())return;
+  if(liveBusy||jobsPending>0||(ws&&ws.drag)){if(++liveTries<40)liveT=setTimeout(liveRun,LIVE_MS);return}   // wait for the queue, never stack applies
+  liveTries=0;if(liveSigNow()===liveSig)return;liveBusy=true;liveSig=liveSigNow();
+  try{await applyNow(true)}finally{liveBusy=false;liveSchedule()}}
+const LIVE_MS=window.__liveMs||1500;
 function noteEdit(){plan.framed=true;const has=(built&&built.key===plan.key)||plan.built;   // Apply moves/resizes in place: no rebuild needed
-  $('chgInfo').textContent='Placement or size changed. Press '+(has?'Apply':'Build captioned timeline')+' to put it on the timeline.'}
+  $('chgInfo').textContent='Placement or size changed. '+(has&&liveOn()?'Updating Resolve by itself…':'Press '+(has?'Apply':'Build captioned timeline')+' to put it on the timeline.');liveSchedule()}
 (()=>{const st=$('lpStage');let drag=false;
   const at=e=>{const r=st.getBoundingClientRect();let y=1-(e.clientY-r.top)/r.height;if(Math.abs(y-.5)<.025)y=.5;
     const g=$('lpGuide');g.style.display=y===.5?'block':'none';g.style.top='50%';return y};
@@ -629,10 +648,10 @@ function chgCount(){let n=0;const om=new Map(origCaps.map(o=>[o.id,o]));
   n+=origCaps.filter(o=>!plan.captions.some(c=>c.id===o.id)).length;   // captions that were hidden
   $('chgInfo').textContent=n?(n+' line'+(n>1?'s':'')+' changed (orange bar). Press Apply to put them on the timeline.'):'Edit text, tap a colour dot to change it, click a time to jump there.';
   const has=plan&&((built&&built.key===plan.key)||plan.built);
-  $('plan').textContent=has?(n?'Apply '+n+' change'+(n>1?'s':''):'Apply changes'):'Build captioned timeline';saveDraft()}
+  $('plan').textContent=has?(n?'Apply '+n+' change'+(n>1?'s':''):'Apply changes'):'Build captioned timeline';saveDraft();liveSchedule()}
 function renderPlan(keep){buildLabel();const T=$('tbl');T.innerHTML='';$('planInfo').textContent=plan.captions.length+' captions';
   plan.captions.forEach((c,i)=>{if(c.id==null)c.id=i});ws.nid=Math.max(ws.nid,...plan.captions.map(c=>c.id+1));
-  if(!keep){origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));ws.a=ws.b=-1;ws.hist=[]}
+  if(!keep){origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));ws.a=ws.b=-1;ws.hist=[];liveSig=liveSigNow()}
   $('hookSummary').textContent=plan.hook?('Hook #'+plan.hook.preset+' ('+plan.hook.mode+', '+plan.hook.timing+' timing) · '+fmt(plan.hook.range[0])+'–'+fmt(plan.hook.range[1])+' s'+(plan.hook.text?' · "'+plan.hook.text+'"':'')):'';
   const names=[...new Set([...plan.captions.map(c=>c.style),...STY.map(s=>s.name)])];
   const opts=names.map(n=>'<option>'+n.replace(/</g,'&lt;')+'</option>').join('');
@@ -839,7 +858,7 @@ async function build(){if(!plan)return;
   const r=await runJob('build',plan);$('build').disabled=false;$('bBar').style.width='100%';
   if(r&&r.type==='built'){built=r;if(r.plan_captions)plan.captions=r.plan_captions;if(r.hooks)plan.hooks=r.hooks;if(r.fonts)plan.fonts=r.fonts;if(r.base_size)plan.base_size=r.base_size;   // hooks went back on: the engine's saved plan is the truth
     if(!pvInfo||pvInfo.key!==plan.key)setTimeout(()=>lpLoad(),0);log('Built '+r.timeline+': '+r.verified+'/'+r.captions+' captions verified, '+r.hook_layers+' hook layers'+(r.problems.length?' · problems at '+r.problems.join(','):'')+(r.archived&&r.archived.length?' · '+r.archived.length+' older version(s) moved to Old (delete me)':''));
-    $('preview').disabled=false;$('pvHook').disabled=!plan.hook;origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));plan.captions.forEach(c=>{c.edited=false});chgCount();wsBuild();if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed'+(r&&r.msg?': '+r.msg:'.'))}
+    $('preview').disabled=false;$('pvHook').disabled=!plan.hook;origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));plan.captions.forEach(c=>{c.edited=false});liveSig=liveSigNow();chgCount();wsBuild();if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed'+(r&&r.msg?': '+r.msg:'.'))}
 $('build').onclick=build;
 
 async function preview(a,b){if(!built||!plan){log('Build the timeline first.');return}$('preview').disabled=true;log('Rendering preview…');
@@ -1396,7 +1415,7 @@ async function fdProxy(){const files=(fd.ep&&fd.ep.files)||fd.files;const list=f
 $('fdProxyB').onclick=fdProxy;
 
 (async()=>{TOOLS=await flow.tools();STY=(await flow.readJSON('previews/styles_index.json'))||[];HK=(await flow.readJSON('previews/hooks_index.json'))||[];
-  prefs=Object.assign({},D,(await flow.prefs())||{});prefs.rulebook=Object.assign({},D.rulebook,prefs.rulebook||{});setListView(!!prefs.listView);$('listView').onclick=()=>{setListView(!prefs.listView);savePrefs()};
+  prefs=Object.assign({},D,(await flow.prefs())||{});prefs.rulebook=Object.assign({},D.rulebook,prefs.rulebook||{});setListView(!!prefs.listView);$('liveOn').checked=prefs.live!==false;$('liveOn').onchange=()=>{prefs.live=$('liveOn').checked;savePrefs();if(prefs.live)liveSchedule();else clearTimeout(liveT)};$('listView').onclick=()=>{setListView(!prefs.listView);savePrefs()};
   for(const k of ['look','pacing','words','size','hookOn','hookMode','hookTiming'])setPill(k,prefs[k]);
   setPill('exPreset',prefs.exPreset||'9x16');exSync();setPill('ti_thr',prefs.ti_thr||'0.35');setPill('ti_pad',prefs.ti_pad||'0.1');
   for(const [k,v] of [['story_goal','auto'],['story_mode','auto'],['story_profile','balanced'],['story_scope','auto']])setPill(k,prefs[k]||v);
