@@ -131,3 +131,9 @@ Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)`
 ## Follow timeline (2026-11-16, steps 1-6 done, live test half done)
 - Live test found 2 bugs, fixed + tests: Build label plain until first edit; "follow: waiting: a job is running" never re-checked (now re-checks when the job queue empties).
 - Next: redo live test (open 0m49 Reordered in FLOW clips > Skip, edit a caption, open 0m22 Spoken in Keep, click FLOW -> Switch/Stay bar, Switch, go back -> edit back). Then step 9 docs.
+
+## Next: short names (user asked 2026-11-16, style chosen: "GW-01 Reordered")
+- At FLOW start: ask a short tag per source video (e.g. GW). Clips: `GW-01 Reordered`, builds `GW-01 Reordered v2`, hooks `GW hook 6`. Long original name kept in clip Notes/metadata. One rename place in the panel renames the whole family.
+- WATCH: user hand-renamed a build to "Current edit - 0m22 Mike Majlak meets George FLOW v1": flow_base finds sources by NAME, so renames break the link. Link by stored id/metadata (plan.json / clip property), not name, before adding renames.
+- Clutter done 2026-11-16: Reordered FLOW v1-v8 + 9 unused hook copies moved to Old (delete me). Kept: Reordered v9, Spoken v2, 0m22 build, hook copies in use (15 "50 The 2", 15 "who are you", 6 "pays 8", "pays 9").
+- Disk clutter (caches/renders) not measured yet: measure, show list + sizes, ask before deleting files.
