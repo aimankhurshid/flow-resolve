@@ -1,5 +1,12 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## NEXT TASK (Aiman, 2026-11-16): redesign Find clips as a guided flow
+Aiman: the tab is confusing and not directed (20 controls, "Find again" / "Analyze episode" / "Smart pass" sound the same; only Find best clips + tag + Make are needed). Do AFTER short names step 5 live test passes. Plan:
+1. Engine decides the step: new status field (e.g. `flow_step`: video -> make -> review -> captions) computed from disk (episode.json, made.json, review state), not panel memory (design rules 1 + 3).
+2. Panel shows 4 steps, only the current one active: 1 Find best clips; 2 tag + versions + shape + Make timelines; 3 Review Keep/Skip/Fix; 4 open Captions + Build.
+3. Fold Analyze episode, Smart pass, Load smart picks, Copy pack path, proxies, YouTube info into one "Advanced" fold; rename "Find again" to "Redo analysis".
+4. Keep engine commands unchanged (analyze, smart_pass, clips_make, clip_review); test in tests/*_ui_test.js; live test by Aiman clicks.
+
 ## Resume here — 2026-11-16 (late, Claude Code → Codex)
 
 **Short names: tag rename + hook names DONE (2026-11-16), mock-tested only, NOT live.** Engine `rename_tag` (args old, new; renames all `GW-NN ...` clips + builds + `GW hook N` copies, moves tags.json tags/counts, refuses clashes/used tags); panel "Change tag" button per source (confirm first). Hook copies that collide are now `GW hook 6 #2` (was `GW hook 6 2`, read like hook 62). Tests tests/rename_tag_test.py, short_names_ui_test.js. **Disk (measured, nothing deleted):** FlowTools 4.3 GB = FlowEnv.sparseimage 2.3 GB, cache 772 MB (104 folders; biggest a79b6701ef41 197 MB, m_e7cd68920047 54 MB, m_8407d7ae4c2d 53 MB), py 614 MB, models 549 MB, episodes 103 MB, freezes 7.5 MB; ~/Downloads/flow_build 19 MB (install backups). Ask Aiman before deleting any. **Still open:** step 5 live test (Aiman clicks), backlog ("Hey" own space, captions redesign step 4/bug #6, bug #9) not started.
