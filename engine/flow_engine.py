@@ -227,13 +227,72 @@ def quiet_left():
         return 0.0
 
 
+# Resolve's own busy moments (2026-11-17): it crashed in RemoteApp::Connect 12 s after making a timeline backup, and a
+# check hung while it was starting up. Polls don't connect then; jobs (he pressed a button) still run.
+RESOLVE_LOG = os.path.expanduser("~/Library/Application Support/Blackmagic Design/DaVinci Resolve/logs/ResolveDebug.txt")
+START_QUIET_S = float(os.environ.get("FLOW_START_QUIET_S", "90"))
+SELF_QUIET_S = float(os.environ.get("FLOW_SELF_QUIET_S", "20"))
+SELF_BUSY = re.compile(r"\| (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d),\d+ \| .*(timeline backup is created|Start saving project|"
+                       r"Saving project took|Template changes detected|Loading project|Entering sleep mode|Exiting sleep mode)")
+
+
+def resolve_age():
+    """Seconds since Resolve started (None when it isn't running or ps can't tell)."""
+    try:
+        pid = subprocess.run(["pgrep", "-x", "Resolve"], capture_output=True, text=True, timeout=5).stdout.split()
+        if not pid:
+            return None
+        out = subprocess.run(["ps", "-o", "etime=", "-p", pid[0]], capture_output=True, text=True, timeout=5).stdout.strip()
+        parts = out.replace("-", ":").split(":")          # [[dd-]hh:]mm:ss
+        n = [int(x) for x in parts]
+        mul = [1, 60, 3600, 86400]
+        return sum(v * mul[i] for i, v in enumerate(reversed(n)))
+    except Exception:
+        return None
+
+
+def resolve_self_busy(log=RESOLVE_LOG, now=None, window=SELF_QUIET_S):
+    """Seconds left of a quiet window after Resolve's own save/backup/template scan (read from its log), 0 if none."""
+    now = time.time() if now is None else now
+    try:
+        if now - os.path.getmtime(log) > window:
+            return 0.0                                     # log untouched lately: nothing recent in it
+        with open(log, "rb") as f:
+            f.seek(max(0, os.path.getsize(log) - 32768))
+            tail = f.read().decode(errors="replace")
+    except OSError:
+        return 0.0
+    last = 0.0
+    for m in SELF_BUSY.finditer(tail):
+        try:
+            last = max(last, time.mktime(time.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")))
+        except ValueError:
+            pass
+    return max(0.0, last + window - now) if last else 0.0
+
+
+def poll_quiet_reason():
+    """Why a background poll should not connect right now ('' = go ahead)."""
+    left = quiet_left()
+    if left > 0:
+        return "Resolve settling after the last job (%.0f s)" % left
+    age = resolve_age()
+    if age is not None and age < START_QUIET_S:
+        return "Resolve settling: it started %d s ago" % age
+    left = resolve_self_busy()
+    if left > 0:
+        return "Resolve settling: it is saving or backing up (%.0f s)" % left
+    return ""
+
+
 def resolve_lock(cmd, wait=None):
     """Take the Resolve lock. Polls emit {"type":"busy"} and exit 0 when another job holds it; jobs wait up to
     LOCK_WAIT seconds, then fail naming the job that holds it."""
     global _lock_fd
     import fcntl
-    if cmd in POLLS and quiet_left() > 0:      # Resolve may still be busy after the last job: don't connect yet
-        emit("busy", cmd=cmd, holder="Resolve settling after the last job (%.0f s)" % quiet_left())
+    why = poll_quiet_reason() if cmd in POLLS else ""
+    if why:                     # Resolve may be busy (after a job, starting up, saving): don't connect yet
+        emit("busy", cmd=cmd, holder=why)
         sys.exit(0)
     path = os.path.join(TOOLS, "resolve.lock")
     try:
@@ -397,14 +456,24 @@ def call_watch(cmd):
     catcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "flow_freeze.py")
     if not os.path.exists(catcher):
         return None
-    ev = json.dumps({"type": "error", "froze": True, "cmd": cmd,
-                     "msg": "Resolve stopped responding (%s). This is a Resolve bug. Force-quit Resolve "
-                            "(Cmd+Option+Esc), open it again, then try again. Your original timeline is not changed."
-                            % cmd.replace("_", " ")})
+    env = None
+    if cmd in POLLS:
+        # a background check that hangs is not a frozen Resolve (2026-11-17 05:20: it hung while Resolve was still
+        # starting, Resolve itself was fine): no "force-quit" toast, the panel tries again later. No thread sample
+        # either: attaching to Resolve every time a check is slow is extra load on it.
+        ev = json.dumps({"type": "busy", "cmd": cmd, "froze": True,
+                         "holder": "Resolve settling: it didn't answer the background check",
+                         "msg": "Resolve didn't answer FLOW's background check (%s). FLOW tries again shortly." % cmd})
+        env = dict(os.environ, FLOW_FREEZE_SAMPLE="0")
+    else:
+        ev = json.dumps({"type": "error", "froze": True, "cmd": cmd,
+                         "msg": "Resolve stopped responding (%s). This is a Resolve bug. Force-quit Resolve "
+                                "(Cmd+Option+Esc), open it again, then try again. Your original timeline is not changed."
+                                % cmd.replace("_", " ")})
     try:
         beat("")
         sys.stdout.flush()
-        w = subprocess.Popen([sys.executable, catcher, "--calls", str(os.getpid()), BEAT, ev, STEPS, CTX, FREEZES])
+        w = subprocess.Popen([sys.executable, catcher, "--calls", str(os.getpid()), BEAT, ev, STEPS, CTX, FREEZES], env=env)
     except OSError:
         return None
     atexit.register(stop_guard, w)   # it holds our stdout: the panel's job ends only once it's gone too

@@ -31,14 +31,21 @@ ok(!(await p.textContent('#fdList')).includes('C01'),"FLOW's own picks are hidde
 await p.click('#fdAutoT');ok((await p.textContent('#fdList')).includes('C01'),'the switch shows them again');
 ok((await p.textContent('#fdNowT')).includes("Claude's picks ready"),'status says the picks are ready');
 // live: open another (not analysed) video in Resolve -> the old clips disappear, the panel offers Find best clips for it
-await p.evaluate(()=>{window.__other=true});await p.evaluate(()=>fdTick());await p.waitForTimeout(300);
+const tv=()=>p.evaluate(()=>window.__calls.filter(c=>c==='tl_video').length);
+let t0=await tv();await p.evaluate(()=>{fdNext=0});await p.evaluate(()=>fdTick(true));await p.evaluate(()=>fdTick());await p.evaluate(()=>fdTick());
+ok(await tv()===t0+1,'poll backoff: a check right after a check does not connect again ('+(await tv()-t0)+')');
+await p.evaluate(()=>{fdGapI=0;fdNext=0;fdSig='x';fdPollDone({timeline:'A'});fdPollDone({timeline:'A'})});
+ok(await p.evaluate(()=>FD_GAPS[fdGapI])===30000,'nothing changed: next check in 30 s');
+await p.evaluate(()=>{fdPollDone(null);fdPollDone(null)});ok(await p.evaluate(()=>FD_GAPS[fdGapI])===60000,'busy: slows to 60 s');
+await p.evaluate(()=>fdPollDone({timeline:'B'}));ok(await p.evaluate(()=>FD_GAPS[fdGapI])===10000,'changed: back to 10 s');
+await p.evaluate(()=>{window.__other=true});await p.evaluate(()=>fdTick(true));await p.waitForTimeout(300);
 ok(!(await p.textContent('#fdList')).includes('S01'),'switching timeline clears the last video\'s clips');
 ok((await p.textContent('#fdNowT')).includes('Other.mp4')&&(await p.textContent('#fdNowT')).includes('not analysed'),'shows the new video');
-await p.evaluate(()=>{window.__other=false});await p.evaluate(()=>fdTick());await p.waitForTimeout(300);
+await p.evaluate(()=>{window.__other=false});await p.evaluate(()=>fdTick(true));await p.waitForTimeout(300);
 ok((await p.textContent('#fdList')).includes('S01'),'switching back shows its clips again');
 // header follows the open timeline too (status re-read when tl_video names another timeline)
-await p.evaluate(()=>{window.__other=true});await p.evaluate(()=>fdTick());await p.waitForTimeout(300);
-await p.evaluate(()=>{window.__other=false});await p.evaluate(()=>fdTick());await p.waitForTimeout(300);
+await p.evaluate(()=>{window.__other=true});await p.evaluate(()=>fdTick(true));await p.waitForTimeout(300);
+await p.evaluate(()=>{window.__other=false});await p.evaluate(()=>fdTick(true));await p.waitForTimeout(300);
 ok(await p.evaluate(()=>window.__calls.filter(c=>c==='status').length>=2),'a timeline switch re-reads status for the header');
 // "Redo analysis" asks first: one press only arms it (no engine work), the hint shows in the bottom bar on this tab
 ok((await p.textContent('#fdFind'))==='Redo analysis','button reads Redo analysis: '+await p.textContent('#fdFind'));
@@ -47,7 +54,7 @@ await p.click('#fdFind');await p.waitForTimeout(300);
 ok((await p.textContent('#fdFind')).startsWith('Sure?'),'first press asks: '+await p.textContent('#fdFind'));
 ok(await p.evaluate(b=>!window.__calls.slice(b).some(c=>c==='episode'||c==='smart_pass'),before),'first press must not re-run anything');
 ok(await p.isVisible('#last')&&(await p.textContent('#last')).includes('Press again'),'hint visible on the Find clips tab: '+await p.textContent('#last'));
-await p.evaluate(()=>fdTick());await p.waitForTimeout(300);
+await p.evaluate(()=>fdTick(true));await p.waitForTimeout(300);
 ok((await p.textContent('#fdFind')).startsWith('Sure?'),'the live check must not reset the armed button');
 await p.click('#fdFind');await p.waitForTimeout(800);
 ok(await p.evaluate(b=>window.__calls.slice(b).includes('smart_pass'),before),'second press runs it');

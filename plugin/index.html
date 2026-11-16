@@ -1274,11 +1274,22 @@ function fdClear(){fd.ep=null;fd.eps={};fd.sel=new Set();$('fdList').innerHTML='
 function fdShow(){status();fdNow(true);if(fd.ep)fdProxy()}
 // live: follow whatever timeline is open in Resolve (every 5 s while the Find clips tab is showing, and when the panel gets focus).
 // Never while a job runs, and not in the manual several-videos mode.
-async function fdTick(){if(jobsPending||document.hidden||fd.files.length||$('findView').style.display==='none'||fd.ticking)return;fd.ticking=true;try{await fdNow()}finally{fd.ticking=false}}
-setInterval(fdTick,10000);   // each poll is a new Resolve script connection (one crashed Resolve): not too often
+// Each poll is a new Resolve script connection, and Resolve crashed inside its connect code twice (2026-11-16 07:31,
+// 2026-11-17 05:17). So: only while the FLOW window has focus, and slower when nothing changes (10 s -> 30 s -> 60 s),
+// or when Resolve said busy. Coming back to the panel (focus) checks at once.
+const FD_GAPS=[10000,30000,60000];let fdGapI=0,fdNext=0,fdSig='';
+function fdPollDue(force){return force||Date.now()>=fdNext}
+function fdPollDone(r){const sig=r?JSON.stringify([r.timeline,r.file,r.analysed,r.smart,r.flow_step]):null;
+  if(r&&sig!==fdSig)fdGapI=0;else fdGapI=Math.min(fdGapI+1,FD_GAPS.length-1);   // changed: fast again; same or busy: slower
+  if(r)fdSig=sig;fdNext=Date.now()+FD_GAPS[fdGapI]}
+async function fdTick(force){if(jobsPending||document.hidden||fd.files.length||$('findView').style.display==='none'||fd.ticking)return;
+  if(!force&&!document.hasFocus())return;if(!fdPollDue(force))return;
+  fd.ticking=true;try{fdPollDone(await fdNow())}finally{fd.ticking=false}}
+setInterval(()=>fdTick(),5000);
 // coming back to the panel (after switching timelines in Resolve) checks which timeline is open: once per 5s at most, never during a job
 let focusAt=0;
-function onFocus(){fdTick();if($('findView').style.display!=='none'||jobsPending||Date.now()-focusAt<5000)return;focusAt=Date.now();status()}
+let fdFocusAt=0;
+function onFocus(){if(Date.now()-fdFocusAt>=5000){fdFocusAt=Date.now();fdTick(true)}if($('findView').style.display!=='none'||jobsPending||Date.now()-focusAt<5000)return;focusAt=Date.now();status()}
 window.addEventListener('focus',onFocus);
 // merge one or more episode packs into one list. Clip ids get a file prefix so they stay unique across videos.
 // short name tag per source video (GW -> "GW-01 Reordered"). Empty = old long names. Saved by the engine on Make.
