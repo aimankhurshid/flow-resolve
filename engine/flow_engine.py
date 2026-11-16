@@ -1156,6 +1156,12 @@ def save_plan(plan):
 
 
 def cmd_build(plan):
+    # Rebuild keeps the hooks (bug 2026-11-16: a rebuild dropped Hook #6 and the words under it). The saved hooks come
+    # off the plan first, so their words are built as captions, and go back on the new timeline after the build.
+    hooks = [h for h in (plan.get("hooks") or []) if h.get("preset") and h.get("words")]
+    for h in reversed(hooks):
+        plan["captions"] = unhook_captions(plan.get("captions", []), h)
+    plan["hooks"] = []
     save_plan(plan)
     p = project()
     src = plan_timeline(p, plan["key"])
@@ -1180,7 +1186,7 @@ def cmd_build(plan):
     try:
         if page:
             R().OpenPage(BUILD_PAGE)  # no viewers / bin thumbnails drawing the timeline while its titles load
-        _build(p, src, plan, temps)
+        _build(p, src, plan, temps, hooks)
     except BaseException:
         drop_temp(p, temps, src)   # a failed build leaves no temp timelines behind and your timeline open
         raise
@@ -1263,7 +1269,7 @@ def style_blob_tag(name):
     return ("22%02x" % len(b) + b.hex()) if len(b) < 128 else b.hex()
 
 
-def _build(p, src, plan, temps):
+def _build(p, src, plan, temps, hooks=()):
     caps, hook = fix_caption_times(plan["captions"]), plan.get("hook")
     if not caps:
         fail("The plan has no captions.")
@@ -1515,8 +1521,39 @@ def _build(p, src, plan, temps):
     plan["base_size"] = dict(plan.get("base_size") or {}, **base_size)   # lets Apply resize lines in place later
     plan["built"] = name
     save_plan(plan)
+    placed, lost = replace_hooks(plan["key"], name, hooks)
+    if hooks:
+        make_current(p, nt)     # copying a hook style from the library can leave another timeline open: show the build
+    sp = _jload(os.path.join(CACHE, plan["key"], "plan.json"), {}) or {}
     emit("built", timeline=name, key=plan["key"], captions=len(caps), verified=ok, hook_layers=len(hook_items), problems=bad,
-         caption_track=cap_track, hook_tracks=hook_tracks, pill=pill_ok, archived=archived)
+         caption_track=cap_track, hook_tracks=hook_tracks, pill=pill_ok, archived=archived,
+         hooks_placed=placed, hooks_lost=lost, plan_captions=sp.get("captions"), hooks=sp.get("hooks", []))
+
+
+def replace_hooks(key, timeline, hooks):
+    """Put the saved hooks back on a freshly built timeline (same style, same words, same code path as Hook ↑).
+    A hook that can't go back is reported, never fails the build: the build itself is good and its words are captions."""
+    placed, lost = [], []
+    if not hooks:
+        return placed, lost
+    real_fail = globals()["fail"]
+
+    def soft_fail(msg):
+        raise RuntimeError(msg)
+    globals()["fail"] = soft_fail          # _hook_apply's checks raise here instead of ending the build job
+    try:
+        for h in hooks:
+            try:
+                ev = _hook_apply({"preset": h["preset"], "key": key, "words": h["words"], "timeline": timeline})
+                placed.append(ev["copy"])
+            except Exception as e:
+                lost.append({"id": h.get("id"), "why": str(e)[:200]})
+                log("Couldn't put hook %s back: %s. Its words are plain captions now." % (h.get("id"), str(e).rstrip(".")))
+    finally:
+        globals()["fail"] = real_fail
+    if placed:
+        log("Put %d hook(s) back on the new timeline." % len(placed))
+    return placed, lost
 
 
 # ---------------------------------------------------------------- apply edits in place (no rebuild, no import)
@@ -3577,6 +3614,10 @@ def hook_captions(p, t, a, b, key=None):
 
 
 def cmd_hook_apply(args):
+    emit("hook_applied", **_hook_apply(args))
+
+
+def _hook_apply(args):
     """Put an animated hook straight onto the open (captioned) timeline: each line at the moment its words are said,
     on its own top track, with the selected words written in, and the captions under it switched off. Nothing is rebuilt.
     Undo with hook_remove (Resolve's Cmd+Z doesn't undo script edits)."""
@@ -3671,8 +3712,17 @@ def cmd_hook_apply(args):
             save_plan(sp)
         except (ValueError, KeyError):
             pass
-    emit("hook_applied", timeline=t.GetName(), preset=meta["id"], copy=name, removed=len(gone), lines=placed, range=[a, hend],
-         removed_at=gone_at, texts=texts_at, hooks=hooks or [rec])
+    return dict(timeline=t.GetName(), preset=meta["id"], copy=name, removed=len(gone), lines=placed, range=[a, hend],
+                removed_at=gone_at, texts=texts_at, hooks=hooks or [rec])
+
+
+def unhook_captions(captions, rec):
+    """The plan's captions with hook rec taken back off: the captions it switched off return and words it moved go
+    back to their own caption (same as hook_remove does to the saved plan)."""
+    old = {str(x["start"]): x["old"] for x in rec.get("texts", [])}
+    caps = [dict(c, text=old.get(str(c["start"]), c["text"]).replace("\n", " ")) for c in captions]
+    have = {c["start"] for c in caps}
+    return sorted(caps + [c for c in rec.get("caps", []) if c["start"] not in have], key=lambda c: c["start"])
 
 
 def cmd_hook_remove(args):
@@ -3722,9 +3772,7 @@ def cmd_hook_remove(args):
     finally:
         stop_guard(guard)
     if sp and rec:
-        old = {str(x["start"]): x["old"] for x in rec.get("texts", [])}
-        caps = [dict(c, text=old.get(str(c["start"]), c["text"]).replace("\n", " ")) for c in sp.get("captions", [])]
-        sp["captions"] = sorted(caps + rec.get("caps", []), key=lambda c: c["start"])
+        sp["captions"] = unhook_captions(sp.get("captions", []), rec)
         sp["hooks"] = [h for h in hooks if h is not rec]
         save_plan(sp)
     save()
