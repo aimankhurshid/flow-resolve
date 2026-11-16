@@ -843,7 +843,7 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
       origCaps=origCaps.filter(o=>pre.some(c=>c.id===o.id&&!gone.has(c.start))).map(o=>{const c=pre.find(k=>k.id===o.id);return tx[c.start]!=null?Object.assign({},o,{text:tx[c.start]}):o});
       renderPlan(true);chgCount();lpFrame()}
     else chgCount();
-    $('wsHint').textContent='Hook #'+opt.id+' is on '+r2.timeline+' ('+r2.lines.length+' lines, '+r2.removed+' caption'+(r2.removed===1?'':'s')+' switched off). ✕ Remove above the words takes it back off.';log($('wsHint').textContent)}
+    $('wsHint').textContent='Hook #'+opt.id+' is on '+r2.timeline+' ('+r2.lines.length+' lines, '+r2.removed+' caption'+(r2.removed===1?'':'s')+' under it removed). ✕ Remove above the words takes it back off.';log($('wsHint').textContent)}
   else{chgCount();$('wsHint').textContent='The hook was not placed'+(r2&&r2.msg?': '+r2.msg:'.')}}
 (()=>{const S=$('wsStrip'),idx=e=>{const t=e.target.closest&&e.target.closest('.w');return t?+t.dataset.i:-1};
   S.addEventListener('pointerdown',e=>{const i=idx(e);if(i<0)return;e.preventDefault();
