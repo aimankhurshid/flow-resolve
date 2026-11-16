@@ -165,4 +165,4 @@ Aiman cleaned the project: everything else moved to `FLOW clips/Old (delete me)`
 
 
 ## Reopen keeps the preview (latest)
-Panel reopen: `loadSavedPlan` calls `lpLoad(true)` -> `pvsource {cached_only:true}`; engine returns the cached `pv_src.mp4` or `none:true` (never renders). Red boxes now say "text in the footage" and only draw over a loaded video; cleared on plan switch. Test: `tests/reopen_preview_test.js`. Mock-tested only; live check: close FLOW, reopen, preview video should be back.
+Panel reopen: `loadSavedPlan` calls `lpLoad(true)` -> `pvsource {cached_only:true}`; engine returns the cached `pv_src.mp4` or `none:true` (never renders). Red boxes now say "text in the footage" and only draw over a loaded video; cleared on plan switch. Test: `tests/reopen_preview_test.js`. Live-tested by Aiman (Resolve): reopen brings the preview back, works good.
