@@ -534,7 +534,7 @@ const WU={I:.55,J:.8,1:.65,L:.9,T:.95,F:.93,E:.95,'!':.55,'?':.85,'.':.45,',':.4
 const wUnits=l=>[...l.toUpperCase()].reduce((a,c)=>a+(WU[c]||1),0);
 function splitLines(t,maxc=14){if(t.length<=maxc||t.includes('\n'))return t;const w=t.split(/\s+/);let best=null;for(let i=1;i<w.length;i++){const a=w.slice(0,i).join(' '),b=w.slice(i).join(' '),sc=Math.max(a.length,b.length);if(!best||sc<best[0])best=[sc,a+'\n'+b]}return best?best[1]:t}
 function placeY(style,y){const base=style==='FLOW Title Pill'?.865:(FY[style]??.32);if(y==null||style==='FLOW Title Pill')return base;
-  if(/^FLOW Hook/.test(style))return y<.55?.70:.30;return Math.min(.8,y+(base-.32))}
+  if(/^FLOW Hook/.test(style))return Math.min(.8,Math.max(.1,y));return Math.min(.8,y+(base-.32))}
 const cvs=document.createElement('canvas').getContext('2d');
 // a caption pack style's real font, read from its Resolve template at build time (plan.fonts); FLOW's own styles draw Poppins
 const WEIGHT={thin:100,extralight:200,light:300,regular:400,medium:500,semibold:600,bold:700,extrabold:800,black:900,heavy:900};
@@ -828,7 +828,7 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
   // (e.g. a timeline you captioned yourself). Each line lands when its words are said; FLOW captions under it are removed.
   const tgt=(built&&built.key===plan.key&&built.timeline)||(typeof plan.built==='string'&&plan.built)||null;   // the saved plan knows its build after a panel reload (`built` is empty then): the hook goes on the BUILD, never the clean clip
   $('wsHint').textContent='Putting hook #'+opt.id+' onto '+(tgt||'the open timeline')+'…';
-  let r2;try{r2=await runJob('hook_apply',Object.assign({preset:opt.id,key:plan.key,words:W.map(w=>[w[0],w[1],w[2]])},tgt?{timeline:tgt}:{}))}finally{hookPlacing=false}
+  let r2;try{r2=await runJob('hook_apply',Object.assign({preset:opt.id,key:plan.key,y:plan.y??null,words:W.map(w=>[w[0],w[1],w[2]])},tgt?{timeline:tgt}:{}))}finally{hookPlacing=false}
   if(r2&&r2.type==='hook_applied'){plan.hook.placed=true;if(r2.hooks)plan.hooks=r2.hooks;if(r2.range)plan.hook.range=r2.range;ws.hist.pop();if(!r2.removed_at)wsBuild();   // undo = ✕ Remove (it changes Resolve too)
     if(r2.removed_at){const gone=new Set(r2.removed_at),tx=r2.texts||{},fix=c=>tx[c.start]!=null?Object.assign({},c,{text:tx[c.start]}):c;
       plan.captions=pre.filter(c=>!gone.has(c.start)).map(fix);   // the engine's result is the truth (it may keep words the panel dropped)

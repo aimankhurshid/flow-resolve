@@ -861,14 +861,60 @@ def caption_center_y(style, y):
 
 
 def place_y(style, y):
-    """Where a FLOW style sits. y (0 bottom .. 1 top) moves the caption styles; glow sits a little higher; the hook
-    goes to the other half when the captions are in the upper part, so the two never meet."""
+    """Where a FLOW style sits. y (0 bottom .. 1 top) moves the caption styles; glow sits a little higher. The hook sits
+    at the same height as the captions (it switches them off while it plays), so a drag moves both. It used to flip to
+    the other half at y .55, which looked like the two swapping places (Aiman 2026-11-17)."""
     base = FLOW_Y[style]
     if y is None or style == PILL_STYLE:
         return base
     if style.startswith("FLOW Hook"):
-        return 0.70 if y < 0.55 else 0.30
+        return round(min(0.8, max(0.1, y)), 3)
     return round(min(0.8, y + (base - 0.32)), 3)
+
+
+def _center_xy(v):
+    """Fusion Center input as (x, y); Resolve hands back {1.0: x, 2.0: y, 3.0: 0} (keys may be ints or floats)."""
+    if isinstance(v, dict):
+        x = v.get(1, v.get(1.0))
+        y = v.get(2, v.get(2.0))
+    elif isinstance(v, (list, tuple)) and len(v) >= 2:
+        x, y = v[0], v[1]
+    else:
+        return None
+    try:
+        return float(x), float(y)
+    except (TypeError, ValueError):
+        return None
+
+
+def move_hook_tools(tools, y):
+    """Shift a hook's line tools so the block of lines is centred at y (same height as the captions), keeping the
+    spacing between lines. y None = the template's own place. Skips when already there (rule 5), reads back.
+    Returns the number of tools moved, or None when a tool wouldn't take it."""
+    if y is None:
+        return 0
+    pts = [(x, _center_xy(x.GetInput("Center"))) for x in tools if x]
+    pts = [(x, c) for x, c in pts if c]
+    if not pts:
+        return 0
+    ys = [c[1] for _, c in pts]
+    d = round(clamp_y(y) - (max(ys) + min(ys)) / 2.0, 4)
+    if abs(d) < 0.002:
+        return 0
+    for x, (cx, cy) in pts:
+        try:
+            x.Comp.Lock()
+        except Exception:
+            pass
+        x.SetInput("Center", {1: cx, 2: round(cy + d, 4)})
+        try:
+            x.Comp.Unlock()
+        except Exception:
+            pass
+        got = _center_xy(x.GetInput("Center"))
+        if not got or abs(got[1] - (cy + d)) > 0.002:
+            return None
+    return len(pts)
 
 
 NUM_RE = re.compile(r"(\$\s?\d|\d+\s?(k|m|x|%)\b|\b\d{2,}\b|\b(million|billion|thousand|hundred)\b)", re.I)
@@ -1611,6 +1657,11 @@ def _build(p, src, plan, temps, hooks=()):
             sz = sz * min(1.0, o_len / n_len * 1.15)
         x.SetInput("StyledText", hi["text"])
         x.SetInput("Size", round(sz, 4))
+        hi["tool"] = x
+    if hook_items and move_hook_tools([hi.get("tool") for hi in hook_items], plan.get("y")) is None:
+        log("The hook didn't move to the caption height; it stays where its template puts it.")
+    for hi in hook_items:
+        hi.pop("tool", None)
 
     pill_ok = None
     if pill:
@@ -1652,6 +1703,7 @@ def _build(p, src, plan, temps, hooks=()):
     plan["base_size"] = dict(plan.get("base_size") or {}, **base_size)   # lets Apply resize lines in place later
     plan["fonts"] = dict(plan.get("fonts") or {}, **{k: v for k, v in fonts.items() if v[0]})
     plan["built"] = name
+    plan["hook_lines"] = [{"track": hi["track"], "start": hi["start"]} for hi in hook_items]   # Apply moves them with y
     remember_build_source(plan, src, nt, tl_key(p, nt))
     placed, lost = replace_hooks(plan["key"], name, hooks)
     if hooks:
@@ -1842,14 +1894,20 @@ def cmd_apply(args):
     try:
         R().OpenPage("media")      # the viewer stops drawing titles while they change (crash seen mid-render otherwise)
         done, rebuild, removed = apply_changes(t, plan, old)
+        hooks_moved = 0
+        if clamp_y(plan.get("y")) != clamp_y((old or {}).get("y")):   # the caption height moved: hooks go with it
+            hooks_moved = move_placed_hooks(p, t, dict(plan, hook_lines=(old or {}).get("hook_lines") or plan.get("hook_lines"),
+                                                       hooks=plan.get("hooks") or (old or {}).get("hooks")))
+            make_current(p, t)
     finally:
         stop_guard(guard)
         if page and R().GetCurrentPage() != page:
             R().OpenPage(page)
-    keep = dict(plan, base_size=(old or {}).get("base_size") or plan.get("base_size"), built=t.GetName())
+    keep = dict(plan, base_size=(old or {}).get("base_size") or plan.get("base_size"), built=t.GetName(),
+                hook_lines=plan.get("hook_lines") or (old or {}).get("hook_lines") or [])
     save_plan(keep)
     save()
-    emit("applied", timeline=t.GetName(), key=plan["key"], done=done, removed=removed, rebuild=rebuild)
+    emit("applied", timeline=t.GetName(), key=plan["key"], done=done, removed=removed, rebuild=rebuild, hooks_moved=hooks_moved)
 
 
 # ---------------------------------------------------------------- live preview source
@@ -4125,6 +4183,36 @@ def hook_copy_name(p, tag, hook_id):
     return name
 
 
+def hook_y(args):
+    """Caption height for a hook being placed: the panel's y if sent, else the clip's saved plan (Rebuild re-places)."""
+    if "y" in args:
+        return clamp_y(args.get("y"))
+    sp = _jload(os.path.join(CACHE, args.get("key") or "", "plan.json"), {}) if args.get("key") else {}
+    return clamp_y((sp or {}).get("y"))
+
+
+def move_placed_hooks(p, t, plan):
+    """Apply / Live changed the caption height: move every hook on t with it. Built-in hooks are direct clips
+    (plan.hook_lines); hooks placed by hook_apply are copies of a library timeline (rec id), edited there."""
+    y = clamp_y(plan.get("y"))
+    moved = 0
+    if plan.get("hook_lines"):
+        tools = []
+        for hl in plan["hook_lines"]:
+            its = [i for i in t.GetItemListInTrack("video", hl["track"]) or [] if i.GetStart() == hl["start"]]
+            tools.append(text_tool(its[0]) if its else None)
+        moved += move_hook_tools(tools, y) or 0
+    for rec in plan.get("hooks") or []:
+        if rec.get("timeline") and rec["timeline"] != t.GetName():
+            continue
+        cp = timeline_by_name(p, rec.get("id")) if rec.get("id") else None
+        if not cp:
+            continue
+        items = sorted(cp.GetItemListInTrack("video", 1) or [], key=lambda i: i.GetStart())
+        moved += move_hook_tools([text_tool(it) for it in items[:max(1, len(rec.get("lines") or []))]], y) or 0
+    return moved
+
+
 def _hook_apply(args):
     """Put an animated hook straight onto the open (captioned) timeline: each line at the moment its words are said,
     on its own top track, with the selected words written in, and the captions under it switched off. Nothing is rebuilt.
@@ -4175,6 +4263,9 @@ def _hook_apply(args):
             sz *= min(1.0, max(1, len((l[4] or "").strip())) / max(1, len(texts[k])) * 1.15)
             x.SetInput("StyledText", texts[k])
             x.SetInput("Size", round(sz, 4))
+        # same height as the captions: placed copies show no Fusion tools, so move the copy's own lines first
+        if move_hook_tools([text_tool(it) for it in items[:len(layers)]], hook_y(args)) is None:
+            log("The hook didn't move to the caption height; it stays where its template puts it.")
         gone, edits = hook_captions(p, t, a, hend, args.get("key"))
         gone_at = [it.GetStart() for it in gone]
         old_texts = []

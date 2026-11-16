@@ -49,7 +49,8 @@ t("no two captions share a start frame", len({x["start"] for x in _f}) == len(_f
 t("the input list is not changed", _c[0]["start"] == 30 and len(_c) == 4)
 t("default y unchanged", E.place_y("FLOW Viral White", None) == 0.32 and E.place_y("FLOW Viral Glow", None) == 0.36)
 t("glow keeps its offset", abs(E.place_y("FLOW Viral Glow", 0.5) - E.place_y("FLOW Viral White", 0.5) - 0.04) < 1e-6)
-t("hook flips when captions go up", E.place_y("FLOW Hook Big", 0.6) == 0.30 and E.place_y("FLOW Hook Big", 0.4) == 0.70)
+t("hook sits at the caption height (no flip at .55)", E.place_y("FLOW Hook Big", 0.6) == 0.6 and E.place_y("FLOW Hook Big", 0.4) == 0.4
+  and E.place_y("FLOW Hook Big", 0.54) == E.place_y("FLOW Viral White", 0.54))
 t("pill never moves", E.place_y(E.PILL_STYLE, 0.6) == E.FLOW_Y[E.PILL_STYLE])
 t("W is wider than I", E.width_units("WWWW") > E.width_units("IIII") * 2)
 t("ordinary text ~ its length", 0.8 < E.width_units("THE BEST DAY") / 12 < 1.2)
