@@ -260,6 +260,7 @@ body{padding-bottom:26px}
   <div class="card" id="fdNow"><h3>This video</h3>
     <div class="row" id="fdSteps" style="flex-wrap:wrap;gap:6px"><span data-s="video">1 Find best clips</span><span data-s="make">2 Make timelines</span><span data-s="review">3 Review</span><span data-s="captions">4 Captions</span></div>
     <div class="hint" id="fdStepHint"></div>
+    <div class="row" id="fdSrcRow" style="display:none"><button class="pri" id="fdSrcGo" style="flex:1" title="Select the source video in the Media Pool first">Use selected video</button></div>
     <div class="row" id="fdCapRow" style="display:none"><button class="pri" id="fdCapGo" style="flex:1">Open Captions + Build</button></div>
     <div class="hint" id="fdNowT">Checking the open timeline…</div>
     <div class="row"><button class="pri" id="fdFind" style="flex:1">Find best clips</button></div>
@@ -1178,13 +1179,18 @@ function fdProg(ev){if(ev.stage==='signals'||(ev.stage==='transcribe'&&fd.busy==
   if(ev.stage==='timelines'){$('fdMkBar').style.width=(ev.pct||0)+'%';return true}return false}
 async function fdNow(force){const r=await runJob('tl_video',{});if(r&&r.type==='busy')return null;const T=$('fdNowT');if(!r||r.type!=='tl_video'){T.textContent='Could not read the open timeline.';return null}
   if(r.timeline!==curTl)await status();  // keep the header + curTl/curKey in step with the timeline Resolve has open
-  if(!r.file){T.textContent=(r.timeline?('"'+r.timeline+'" has no video on V1. '):'No timeline is open. ')+'Put the video on a timeline first.';$('fdFind').disabled=true;if(fd.ep&&!fd.files.length)fdClear();fd.now=r;return r}
-  $('fdFind').disabled=false;fd.now=r;T.textContent=fbn(r.file)+(r.analysed?(' · analysed'+(r.smart?' · Claude\'s picks ready':' · no Claude picks yet')):' · not analysed yet');
+  if(!r.file){T.textContent=(r.timeline?('"'+r.timeline+'" has no video on V1. '):'No timeline is open. ')+'Put the video on a timeline first.';$('fdFind').disabled=true;$('fdSrcRow').style.display='flex';if(fd.ep&&!fd.files.length)fdClear();fd.now=r;return r}
+  $('fdFind').disabled=false;$('fdSrcRow').style.display='none';fd.now=r;T.textContent=fbn(r.file)+(r.analysed?(' · analysed'+(r.smart?' · Claude\'s picks ready':' · no Claude picks yet')):' · not analysed yet');
   if(r.analysed&&(force||!fd.ep||!(fd.ep.keys||[]).includes(r.key)||(r.smart&&!fd.ep.smart))){   // force: re-read made timelines (some may be gone)
   const e=await runJob('episode_load',{key:r.key});if(e&&e.type==='episode'){fd.files=[];fdSetAll([e])}}
   else if(!r.analysed&&fd.ep&&!(fd.ep.keys||[]).includes(r.key))fdClear();
   fdStepApply(r.flow_step||(r.smart?'make':'video'));$('fdFindHint').style.display=r.analysed?'none':'';$('fdFind').classList.toggle('pri',!r.analysed||!r.smart);
   if(!fd.armed)$('fdFind').textContent=r.analysed?(r.smart?'Redo analysis':'Get Claude\'s picks'):'Find best clips';return r}
+// no timeline with a video: make one from the video selected in the Media Pool (engine tl_from_source)
+$('fdSrcGo').onclick=async()=>{$('fdSrcGo').disabled=true;try{const r=await runJob('tl_from_source',{});
+  if(r&&r.type==='tl_from_source'){log((r.reused?'Opened the timeline already made from ':'Made a timeline from ')+fbn(r.file)+'.'+(r.note?' '+r.note:''));await fdNow(true)}
+  else{const m=(r&&r.msg)||'Could not make a timeline. Select the source video in the Media Pool and try again.';$('fdNowT').textContent=m;log(m)}}
+  finally{$('fdSrcGo').disabled=false}};
 // guided steps: the ENGINE says which step (flow_step, from disk); the panel only dims the others
 const FD_STEPS=['video','make','review','captions'],FD_HINT={video:'Press Find best clips.',make:'Tick clips, give a short tag, press Make timelines.',review:'Keep, Skip or Fix each timeline (J/K, 1 / 2 / 3).',captions:'Open a kept timeline and build its captions.'};
 function fdStepApply(step){if(!FD_STEPS.includes(step))step='video';fd.step=step;const i=FD_STEPS.indexOf(step);

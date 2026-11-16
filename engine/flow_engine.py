@@ -208,7 +208,7 @@ _lock_fd = None
 # Heavy jobs mark "quiet until now + QUIET_S"; polls answer busy without connecting to Resolve until then.
 QUIET_S = float(os.environ.get("FLOW_QUIET_S", "15"))
 QUIET_FILE = os.path.join(TOOLS, "quiet_until")
-QUIET_AFTER = HEAVY | {"apply", "hook_apply", "hook_remove", "clips_shape", "story_apply", "watermark", "tidy"}   # real Resolve work
+QUIET_AFTER = HEAVY | {"tl_from_source", "apply", "hook_apply", "hook_remove", "clips_shape", "story_apply", "watermark", "tidy"}   # real Resolve work
 
 
 def _mark_quiet():
@@ -4411,7 +4411,85 @@ def cmd_tl_video(args):
     emit("tl_video", timeline=t.GetName(), file=f, key=key, analysed=an, smart=sm, flow_step=flow_step(an, sm, made))
 
 
-COMMANDS = {"tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".mxf", ".webm", ".mts", ".m2ts", ".mpg", ".mpeg", ".wmv", ".braw", ".r3d"}
+
+
+def _is_video_clip(mpi):
+    """A media pool item FLOW can analyse: a real video file on disk (not a timeline, bin, audio file, still, generator,
+    compound clip or offline media)."""
+    try:
+        path = mpi.GetClipProperty("File Path") or ""
+        typ = str(mpi.GetClipProperty("Type") or "")
+        if not path or not os.path.exists(path) or "Audio" == typ.strip() or "Timeline" in typ or "Still" in typ:
+            return False
+        return os.path.splitext(path)[1].lower() in VIDEO_EXT
+    except Exception:
+        return False
+
+
+def _v1_file(t):
+    for it in (t.GetItemListInTrack("video", 1) or []):
+        mpi = it.GetMediaPoolItem()
+        x = mpi and mpi.GetClipProperty("File Path")
+        if x:
+            return x
+    return None
+
+
+def cmd_tl_from_source(args):
+    """Make a timeline from a source video in the media pool, so Find clips has a video on V1. Uses the clip selected in
+    the media pool; with nothing selected, the only video in the open bin. Never edits anything that exists: it opens an
+    older timeline made from the same file instead of making a duplicate, and otherwise creates one new timeline."""
+    p = project()
+    mp = p.GetMediaPool()
+    try:
+        sel = mp.GetSelectedClips() or []
+    except Exception:
+        sel = []
+    vids = [c for c in sel if _is_video_clip(c)]
+    if len(vids) > 1:
+        fail("%d videos are selected. Select just one video in the Media Pool." % len(vids))
+    src = vids[0] if vids else None
+    if not src:
+        if sel:
+            fail("The selected item isn't a video file (timeline, bin, audio, still or offline media). Select the source video.")
+        folder = mp.GetCurrentFolder()
+        in_bin = [c for c in ((folder.GetClipList() if folder else None) or []) if _is_video_clip(c)]
+        if len(in_bin) == 1:
+            src = in_bin[0]
+        elif not in_bin:
+            fail("No video selected and none in this bin. Click the source video in the Media Pool first.")
+        else:
+            fail("Click the source video in the Media Pool first (this bin has %d videos)." % len(in_bin))
+    path = src.GetClipProperty("File Path")
+    base = os.path.splitext(os.path.basename(path))[0]
+    for k in range(1, p.GetTimelineCount() + 1):          # a timeline of this very file exists: go back to it
+        t = p.GetTimelineByIndex(k)
+        nm = t.GetName()
+        if (nm == base or (nm.startswith(base + " ") and nm[len(base) + 1:].isdigit())) and _v1_file(t) == path:
+            make_current(p, t)
+            emit("tl_from_source", timeline=nm, file=path, reused=True, note=None)
+            return
+    note = None
+    try:        # same frame-rate rule as camp_import: Resolve locks the project rate once it has a timeline
+        cfps, pfps = float(src.GetClipProperty("FPS")), float(p.GetSetting("timelineFrameRate"))
+        if abs(cfps - pfps) > 0.01:
+            note = "This video is %g fps but the project is %g fps. Resolve locks the project frame rate once it has a timeline." % (cfps, pfps)
+    except Exception:
+        pass
+    name = free_name(p, base)
+    t = mp.CreateTimelineFromClips(name, [src])
+    if not t:
+        fail("Resolve couldn't make a timeline from %s." % os.path.basename(path))
+    make_current(p, t)
+    cur = p.GetCurrentTimeline()
+    if not cur or cur.GetName() != name or _v1_file(cur) != path:     # read back (design rule 4)
+        fail("Timeline %s was made but doesn't show the video on V1. Check it in Resolve." % name)
+    save()
+    emit("tl_from_source", timeline=name, file=path, reused=False, note=note)
+
+
+COMMANDS = {"tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 OFFLINE = {"selftest", "mtranscribe", "moments", "story"}   # never touch Resolve: no call watcher
 

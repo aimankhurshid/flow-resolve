@@ -1,5 +1,8 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Use selected video DONE (2026-11-16), mock-tested only, NOT live
+Engine `tl_from_source` (QUIET_AFTER): makes a timeline from the media pool clip (`GetSelectedClips`; none selected -> the only video in the open bin). Edge cases handled + tested (tests/tl_from_source_test.py): 2+ selected, not a video (audio/timeline/still/offline), none/many in bin, name taken (numbered), same file already has a timeline (reopens it, no duplicate), Resolve refuses, selection API missing, fps mismatch note, V1 read back. Panel: "Use selected video" button in "This video" when the open timeline has no video (tests/source_btn_test.js). Not handled: several videos at once (use Advanced > Pick video(s)). Live test: Aiman selects George washington.mp4 in the Media Pool, presses the button.
+
 ## Guided Find clips DONE (2026-11-16), mock-tested only, NOT live
 Engine `flow_step(analysed, smart, made)` (video -> make -> review -> captions) rides on `tl_video` as `flow_step`, from disk (smart.json, alive made.json statuses). Panel: step strip + hint in "This video" card, only the current step's card active (others dimmed `.fdOff`), step 4 shows "Open Captions + Build" (switches to Captions tab). Analyze/Smart pass/Load picks/Copy path/proxies/YouTube already folded in one "Advanced" fold; "Find again" renamed "Redo analysis". Tests: tests/flow_step_test.py, find_best_test.js (step strip). Engine commands unchanged. **Next:** Aiman live-checks the Find tab (step strip follows Make / Keep clicks within ~10 s poll); short names step 5 live test still open.
 
