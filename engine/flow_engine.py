@@ -3300,11 +3300,20 @@ def _set_shape(t, shape):
         return False
 
 
+SCALE_VALUES = {"project": 0, "fit": 2, "fill": 3}    # TimelineItem "Scaling": Resolve has no named constants for these (read live: Fit = 2)
+
+
+def scale_const(mode):
+    """Scaling value for 'fill' / 'fit' / anything else = project default. The scripting object has no SCALE_* attributes
+    (live 2026-11-17: getattr gave None, so every Fill/Fit write was reported as refused); use them only if a mock/newer API has them."""
+    key = mode if mode in ("fill", "fit") else "project"
+    got = getattr(R(), "SCALE_" + ("USE_PROJECT" if key == "project" else key.upper()), None)
+    return SCALE_VALUES[key] if got is None else got
+
+
 def _set_fit(items, mode):
-    """fill = crop to fill the frame, fit = whole picture with bars. False if Resolve has no such switch."""
-    const = getattr(R(), "SCALE_FILL" if mode == "fill" else "SCALE_FIT", None)
-    if const is None:
-        return False
+    """fill = crop to fill the frame, fit = whole picture with bars. False if Resolve refuses."""
+    const = scale_const(mode)
     ok = False
     for it in items:
         try:
@@ -3965,11 +3974,8 @@ def reshape_timeline(p, t, shape, fit, warn):
     """Give ONE timeline (clean clip or captioned build) the shape / Fill-Fit, in place. Only the timeline's size and the
     V1 footage's Scaling are written: no title, caption, hook or Fusion tool is touched (rule 5), and what is already right is
     skipped. Reads everything back (rule 4). Returns "changed", "same" or "failed"."""
-    R_ = R()
     do_size, do_scal = shape != "keep", fit != "keep"     # "keep" = leave that part as it is
-    const = getattr(R_, "SCALE_FILL" if fit == "fill" else "SCALE_FIT", None) if fit in ("fill", "fit") else getattr(R_, "SCALE_USE_PROJECT", None)
-    if fit not in ("fill", "fit") and const is None:
-        const = 0
+    const = scale_const(fit)
     want_wh = SHAPES.get(shape)
 
     def size():

@@ -119,5 +119,20 @@ mm = json.load(open(fe.EPI + "/e1/made.json"))
 t("made sig of the reshaped clip cleared, others kept", mm[0]["sig"] is None and mm[1]["sig"] == "zzz")
 t("old preview video marked stale", not os.path.exists(fe.CACHE + "/k1/pv_src.json"))
 
+# the real Resolve object has NO SCALE_* attributes (live 2026-11-17: "Resolve wouldn't set Fill/Fit" on timelines already Fit)
+class RsBare:
+    def GetCurrentPage(s): return "edit"
+    def OpenPage(s, p): return True
+fe._R = RsBare()
+clean, b1, other, mine = build(sc=3)
+P.tls = [mine, clean, b1, other]; P.cur = mine
+r = run({"items": [{"timeline": "GW-01 Spoken 27s"}], "shape": "keep", "fit": "fit"})
+t("no SCALE_* constants: Fit still written (2) and not reported failed", r["failed"] == [] and all(i.sc == 2 for i in b1.tracks[0] + clean.tracks[0]))
+r = run({"items": [{"timeline": "GW-01 Spoken 27s"}], "shape": "keep", "fit": "fill"})
+t("no SCALE_* constants: Fill is 3", r["failed"] == [] and all(i.sc == 3 for i in b1.tracks[0]))
+r = run({"items": [{"timeline": "GW-01 Spoken 27s"}], "shape": "keep", "fit": "fit"})
+r = run({"items": [{"timeline": "GW-01 Spoken 27s"}], "shape": "keep", "fit": "fit"})
+t("already Fit = same, not failed", r["failed"] == [] and r["done"] == [] and len(r["same"]) == 2)
+
 print("reshape build ok" if not fails else "FAIL " + "; FAIL ".join(fails))
 sys.exit(1 if fails else 0)
