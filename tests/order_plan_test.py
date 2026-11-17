@@ -84,6 +84,17 @@ for n in ("GW-02 Spoken 56s ORDC v1", "GW-02 Spoken 56s ORDER v2", "GW-02 Spoken
 ok(E.FLOW_SUFFIX.search("GW-02 Spoken 56s ORDC v1 v1") and E.FLOW_SUFFIX.search("GW-02 Spoken 56s v1"), "builds still recognised")
 ok(E.FLOW_SUFFIX.sub("", "GW-02 Spoken 56s ORDC v1 v1") == "GW-02 Spoken 56s ORDC v1", "a build of an order points at the order")
 
+# live 2026-11-18: the build of 'X ORDC v1' was named 'X ORDC v2' (short names strip the v1), then Apply said "open the
+# captioned timeline" because that name looks like an order copy. Builds of an order keep its name; an existing build
+# with such a name is still a build (its saved plan says built=<name>).
+ok(E.short_build_name(["GW-02 Spoken 56s ORDC v1"], "GW-02 Spoken 56s ORDC v1") == "GW-02 Spoken 56s ORDC v1 v1", "build of an order")
+ok(E.short_build_name(["GW-02 Spoken 56s v1"], "GW-02 Spoken 56s") == "GW-02 Spoken 56s v2", "normal short names unchanged")
+os.makedirs(os.path.join(E.CACHE, "oldbuild"), exist_ok=True)
+E.save_plan({"key": "oldbuild", "built": "GW-02 Spoken 56s ORDC v2", "captions": []})
+E._built_names.at = 0
+ok(E.FLOW_SUFFIX.search("GW-02 Spoken 56s ORDC v2"), "an order-looking name a saved plan built is a build")
+ok(not E.FLOW_SUFFIX.search("GW-02 Spoken 56s ORDC v1"), "the order copy itself still isn't")
+
 # ✕ Drop on a hook not placed yet only edits the saved plan (survives a reload), never touches Resolve
 os.makedirs(os.path.join(E.CACHE, "ord2"), exist_ok=True)
 E.save_plan(dict(m, key="ord2"))

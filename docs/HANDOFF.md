@@ -13,6 +13,9 @@
 - Live run 1 (Aiman, ORDC): plan carried ("3 hooks go back on"), but `GW-02 Spoken 56s ORDC v1` was read as a FLOW build
   (short-name rule: ends in ` v1`) → "clean timeline is gone" + live preview refused. Fixed: `SCRATCH_COPY` (ORD?/ORDER/TIGHT vN)
   is never a build. ✕ Drop on an unplaced hook now saves via `hook_remove {key, words}` (plan only, no Resolve), survives reload.
+- Live run 2: Build of ORDC v1 worked (3 hooks placed, plans saved) but was named `ORDC v2` (short names strip ` v1`) →
+  looked like an order copy → Apply placement "Open the captioned timeline". Fixed: builds of an order keep its name
+  (`X ORDC v1 v1`), and an order-looking name that a saved plan `built` is a build (`_built_names`, 2 s cache).
 - Live check (Aiman): Story card on `GW-02 Spoken 56s` → pick an order → Build this order as a new timeline → Build captioned timeline
   → screenshot of the ORD v1 timeline + panel. Expect his styles/glow + 6 hooks (fewer if cut) at new times.
 

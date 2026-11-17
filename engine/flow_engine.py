@@ -1289,7 +1289,7 @@ class _BuildSuffix:
         if m:
             return m
         if SCRATCH_COPY.search(name):   # reorder / tighten copies are clean (live 2026-11-18: ORDC v1 read as a build)
-            return None
+            return _V_END.search(name) if name in _built_names() else None   # unless a saved plan built it (old 'ORDC v2' build)
         return _V_END.search(name) if SHORT_CLIP.match(name) else None
 
     def sub(self, repl, name):
@@ -1297,6 +1297,19 @@ class _BuildSuffix:
         return str(name)[:m.start()] + repl + str(name)[m.end():] if m else str(name)
 
 
+def _built_names():
+    """Names FLOW built (saved plans' `built`), re-read at most every 2 s."""
+    if time.time() - _built_names.at > 2:
+        names = set()
+        for f in glob.glob(os.path.join(CACHE, "*", "plan.json")):
+            d = _jload(f, {})
+            if isinstance(d, dict) and isinstance(d.get("built"), str):
+                names.add(d["built"])
+        _built_names.names, _built_names.at = names, time.time()
+    return _built_names.names
+
+
+_built_names.at, _built_names.names = 0, set()
 FLOW_SUFFIX = _BuildSuffix()
 OLD_BIN = "Temp"      # old builds, scratch and import landing: one bin, under FLOW
 
@@ -3262,7 +3275,7 @@ def clip_short_name(tag, n, label):
 
 def short_build_name(names, clip_name):
     """'GW-01 Reordered' -> 'GW-01 Reordered v<n>' (first free n). A trailing ' v<k>' on clip_name is stripped first."""
-    base = re.sub(r"\s+v\d+$", "", clip_name)
+    base = clip_name if SCRATCH_COPY.search(clip_name) else re.sub(r"\s+v\d+$", "", clip_name)   # 'X ORDC v1' -> 'X ORDC v1 v1'
     n = 1
     while "%s v%d" % (base, n) in set(names):
         n += 1
