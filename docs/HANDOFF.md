@@ -1,5 +1,8 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## NEXT TASK (open): "Use as Hook text" button does nothing for captions (found 2026-11-18, read from code)
+Story card > Hook text (7 words, word for word from the clip, picked from Story's options or typed) > "Use as Hook text" (`sUse`): fills the OLD hidden "Neo hook" prefs (hookOn/hookMode neo/hookPreset/hookLines, `fillHookLines`, opens the hook picker if no preset). But `makePlan` only sends `plan.hook` when it was picked on the word strip (`plan.hook.picked`, Hook ↑), so those prefs are never read: no build uses that text. Make clip (`mcNext`) also clicks it. Fix idea: find the hook text's words in the transcript (Story's option has start/end), select them on the word strip and open Hook ↑ (`wsHookOpen` -> hook_suggest -> hook_apply), or remove the button. Then live test from the Story card.
+
 ## Refresh button FIXED (2026-11-18), mock-tested, live check by Aiman
 Aiman: "does Refresh do anything?". It only ran `status` (+ tl_video on Find): busy Resolve (quiet window/lock) = silently nothing; nothing loaded in Captions = only the header text changed (Analyze needed); no feedback. Now `refreshNow`: logs "Refresh: Resolve has X open, FLOW is on it / loading it / switch or stay", busy = "Resolve is busy… trying again" up to 3 retries 8 s apart, Resolve gone = says so, nothing loaded + open clip = loads it (`followTo`: saved transcript loads, else the Analyze bar). Button shows "Refreshing…" while it runs. Test tests/refresh_btn_test.js (failed before). **Live check (Aiman):** open another clip in Resolve, press Refresh: the bottom line says what it did and the Captions tab shows that clip.
 
