@@ -35,3 +35,14 @@ src = open(os.path.join(ROOT, "engine", "flow_engine.py")).read()
 tail = src[src.index("placed, lost = replace_hooks(plan"):][:200]
 ok("mirror_hooks_to_build(plan[\"key\"], tl_key(p, nt))" in tail, "cmd_build copies the hooks to the build's plan after putting them back")
 print("build plan hooks ok")
+
+# a hook placed or removed on one plan reaches its twin (same built_id): Remove hook left the build's plan with a dead hook
+os.makedirs(os.path.join(E.CACHE, "twinA"), exist_ok=True)
+os.makedirs(os.path.join(E.CACHE, "twinB"), exist_ok=True)
+E.save_plan({"key": "twinA", "built_id": "tl-1", "hooks": [], "captions": caps})
+E.save_plan({"key": "twinB", "built_id": "tl-1", "hooks": [hook], "captions": caps})
+E.sync_twin_plans(json.load(open(os.path.join(E.CACHE, "twinA", "plan.json"))))
+ok(json.load(open(os.path.join(E.CACHE, "twinB", "plan.json")))["hooks"] == [], "removing a hook clears it on the twin plan too")
+src2 = open(os.path.join(ROOT, "engine", "flow_engine.py")).read()
+ok(src2.count("sync_twin_plans(sp)") >= 2, "hook apply and hook remove both sync the twin plan")
+print("twin plans ok")

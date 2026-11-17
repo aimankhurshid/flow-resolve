@@ -1889,6 +1889,24 @@ def _build(p, src, plan, temps, hooks=()):
          fonts=plan.get("fonts"), base_size=plan.get("base_size"))
 
 
+def sync_twin_plans(sp):
+    """A build has two saved plans (the clip's and the build's own, same `built_id`). A hook placed or removed updates
+    one; copy hooks + captions to the other, or a panel opened on the other one shows a hook that is gone (found live
+    2026-11-17 after Remove hook) or misses one that is there."""
+    bid = sp.get("built_id")
+    if not bid:
+        return
+    for f in glob.glob(os.path.join(CACHE, "*", "plan.json")):
+        try:
+            d = json.load(open(f))
+        except (ValueError, OSError):
+            continue
+        if d.get("built_id") == bid and d.get("key") and d["key"] != sp.get("key"):
+            d["hooks"] = sp.get("hooks", [])
+            d["captions"] = sp.get("captions", d.get("captions", []))
+            save_plan(d)
+
+
 def mirror_hooks_to_build(key, built_key):
     """The hooks put back after a build are recorded in the clip's plan (`key`), but the build's own plan.json was copied
     BEFORE that (hooks: []). The panel opened on the build reads the build's plan, so Remove hook found nothing (bug
@@ -4738,6 +4756,7 @@ def _hook_apply(args):
             sp["hooks"] = [h for h in sp.get("hooks", []) if h.get("id") != name] + [rec]
             hooks = sp["hooks"]
             save_plan(sp)
+            sync_twin_plans(sp)
         except (ValueError, KeyError):
             pass
     return dict(timeline=t.GetName(), preset=meta["id"], copy=name, removed=len(gone), lines=placed, range=[a, hend],
@@ -4786,6 +4805,7 @@ def take_off_hook(p, t, rec, pf=None):
         sp["captions"] = unhook_captions(sp.get("captions", []), rec)
         sp["hooks"] = [h for h in sp.get("hooks", []) if h.get("id") != rec.get("id")]
         save_plan(sp)
+        sync_twin_plans(sp)
     take_off_hook.last = (len(hook_items), len(back))
     return missing
 
