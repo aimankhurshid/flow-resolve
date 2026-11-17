@@ -3926,43 +3926,189 @@ def cmd_clip_open(args):
     emit("clip_opened", timeline=t.GetName())
 
 
+def shape_family(p, t):
+    """The timelines that belong to one clip: its clean timeline and every captioned build of it (any name FLOW linked
+    by id, plus 'X vN' / 'X FLOW vN'). t may be the clean clip or any build. Order: clean first."""
+    base = flow_base(p, t) if FLOW_SUFFIX.search(t.GetName() or "") else t
+    if base is None and FLOW_SUFFIX.search(t.GetName() or ""):
+        base = timeline_by_name(p, FLOW_SUFFIX.sub("", t.GetName()))
+    out = [base] if base else []
+    base_name = (base or t).GetName()
+    pat = re.compile(r"^%s (?:FLOW )?v\d+$" % re.escape(base_name))
+    linked = set()
+    bid = timeline_id(base) if base else None
+    if bid:
+        for f in glob.glob(os.path.join(CACHE, "*", "plan.json")):
+            try:
+                d = json.load(open(f))
+            except (ValueError, OSError):
+                continue
+            if isinstance(d, dict) and d.get("source_id") == bid and d.get("built"):
+                linked.add(d["built"])
+    for k in range(1, p.GetTimelineCount() + 1):
+        x = p.GetTimelineByIndex(k)
+        if x and (pat.match(x.GetName() or "") or x.GetName() in linked or same_timeline(x, t)) and not any(same_timeline(x, y) for y in out):
+            out.append(x)
+    return out
+
+
+def footage_items(t):
+    """Only the footage on V1. Captions, hooks and a watermark sit on the tracks above (FLOW builds on top of the clean
+    timeline's V1), and Scaling must never be written to those."""
+    try:
+        return list(t.GetItemListInTrack("video", 1) or [])
+    except Exception:
+        return []
+
+
+def reshape_timeline(p, t, shape, fit, warn):
+    """Give ONE timeline (clean clip or captioned build) the shape / Fill-Fit, in place. Only the timeline's size and the
+    V1 footage's Scaling are written: no title, caption, hook or Fusion tool is touched (rule 5), and what is already right is
+    skipped. Reads everything back (rule 4). Returns "changed", "same" or "failed"."""
+    R_ = R()
+    do_size, do_scal = shape != "keep", fit != "keep"     # "keep" = leave that part as it is
+    const = getattr(R_, "SCALE_FILL" if fit == "fill" else "SCALE_FIT", None) if fit in ("fill", "fit") else getattr(R_, "SCALE_USE_PROJECT", None)
+    if fit not in ("fill", "fit") and const is None:
+        const = 0
+    want_wh = SHAPES.get(shape)
+
+    def size():
+        try:
+            return int(t.GetSetting("timelineResolutionWidth")), int(t.GetSetting("timelineResolutionHeight"))
+        except Exception:
+            return None
+
+    def scal_todo():
+        todo = []
+        for it in footage_items(t):
+            try:
+                have = it.GetProperty("Scaling")
+            except Exception:
+                have = None
+            if const is None or have is None or str(have) != str(const):
+                todo.append(it)
+        return todo
+
+    need_size = do_size and bool(want_wh) and size() != want_wh
+    if do_size and not want_wh:
+        try:
+            need_size = str(t.GetSetting("useCustomSettings")) == "1"
+        except Exception:
+            need_size = False
+    need_scal = scal_todo() if do_scal and const is not None else []
+    if not need_size and not need_scal:
+        return "same"
+    make_current(p, t)      # Resolve ignores item edits on a timeline that isn't open
+    if need_size:
+        if want_wh:
+            if not _set_shape(t, shape) or size() != want_wh:
+                warn.add("Resolve wouldn't change a timeline's size. Open Timeline > Settings once and untick 'Use project settings'.")
+                return "failed"
+        else:
+            t.SetSetting("useCustomSettings", "0")
+    if need_scal:
+        for it in need_scal:
+            try:
+                it.SetProperty("Scaling", const)
+            except Exception:
+                pass
+        left = scal_todo()
+        if left and fit in ("fill", "fit"):
+            warn.add("Resolve wouldn't set Fill/Fit on %s." % t.GetName())
+            return "failed"
+    return "changed"
+
+
 def cmd_clips_shape(args):
-    """Change the shape (9:16, 4:5, 1:1, 16:9) and/or Fill/Fit of timelines that already exist, in place: no new timelines.
-    shape/fit empty = back to the project's own setting."""
+    """Change the shape (9:16, 4:5, 1:1, 16:9) and/or Fill/Fit of timelines that already exist, IN PLACE: no new timelines,
+    no layers. Each item brings its whole family along: the clean clip AND every captioned build (captions, placement,
+    hooks and their hidden captions stay exactly as they are: Fusion titles are placed in 0-1 frame coordinates, and a build
+    never scales its sizes by the shape, so a Rebuild at the new shape would put them in the same spots).
+    shape/fit empty = back to the project's own setting; "keep" = leave that part alone."""
     p = project()
     shape, fit = args.get("shape") or "", args.get("fit") or ""
-    done, bad, warn = [], [], set()
-    for n in [i.get("timeline") if isinstance(i, dict) else i for i in (args.get("items") or [])]:
-        t = timeline_by_name(p, n)
-        if not t:
-            bad.append(n)
-            continue
-        try:
-            if shape in SHAPES:
-                if not _set_shape(t, shape):
-                    warn.add("Resolve wouldn't change a timeline's size. Open Timeline > Settings once and untick 'Use project settings'.")
-                    bad.append(n)
+    done, bad, warn, builds, same = [], [], set(), [], []
+    cur0 = p.GetCurrentTimeline()
+    page = None
+    seen = []
+    items = [i.get("timeline") if isinstance(i, dict) else i for i in (args.get("items") or [])]
+    try:
+        page = R().GetCurrentPage()
+    except Exception:
+        pass
+    try:
+        if page:
+            R().OpenPage("media")      # no viewer drawing the captions while the timeline changes size
+    except Exception:
+        pass
+    try:
+        for n in items:
+            t = timeline_by_name(p, n)
+            if not t:
+                bad.append(n)
+                continue
+            try:
+                fam = shape_family(p, t)
+            except Exception as e:
+                fam = [t]
+                warn.add(str(e)[:80])
+            for x in fam:
+                nm = x.GetName()
+                if nm in seen:
                     continue
-            else:
-                t.SetSetting("useCustomSettings", "0")
-            its = []
-            for k in range(1, int(t.GetTrackCount("video")) + 1):
-                its += t.GetItemListInTrack("video", k) or []
-            if fit in ("fill", "fit"):
-                if not _set_fit(its, fit):
-                    warn.add("Resolve wouldn't set Fill/Fit.")
-            else:
-                use = getattr(R(), "SCALE_USE_PROJECT", None)
-                for it in its:
-                    try:
-                        it.SetProperty("Scaling", use if use is not None else 0)
-                    except Exception:
-                        pass
-            done.append(n)
-        except Exception as e:
-            bad.append(n)
-            warn.add(str(e)[:80])
-    emit("clips_shaped", done=done, failed=bad, warn=sorted(warn))
+                seen.append(nm)
+                try:
+                    r = reshape_timeline(p, x, shape, fit, warn)
+                except SystemExit:
+                    raise
+                except Exception as e:
+                    warn.add(str(e)[:80])
+                    r = "failed"
+                if r == "failed":
+                    bad.append(nm)
+                    continue
+                (same if r == "same" else done).append(nm)
+                if FLOW_SUFFIX.search(nm) and nm != n:
+                    builds.append(nm)
+    finally:
+        try:
+            if cur0 and not same_timeline(p.GetCurrentTimeline(), cur0):
+                p.SetCurrentTimeline(cur0)
+        except Exception:
+            pass
+        try:
+            if page:
+                R().OpenPage(page)
+        except Exception:
+            pass
+    reshaped_made(done, shape, fit)
+    emit("clips_shaped", done=done, failed=bad, warn=sorted(warn), same=same, builds=builds)
+
+
+def reshaped_made(names, shape, fit):
+    """After a reshape: made.json records of these timelines no longer match the settings they were made with (their `sig`),
+    so the 'already made, same settings' guard must not treat them as old-shape; and the cached live-preview video (rendered at
+    the old picture) is marked stale so the next Load preview redraws it."""
+    if not names:
+        return
+    names = set(names)
+    for fp in glob.glob(os.path.join(EPI, "*", "made.json")):
+        made = _jload(fp, None)
+        if not isinstance(made, list):
+            continue
+        hit = False
+        for m in made:
+            if isinstance(m, dict) and m.get("timeline") in names and m.get("sig") is not None:
+                m["sig"] = None
+                hit = True
+        if hit:
+            json.dump(made, open(fp, "w"))
+    for f in glob.glob(os.path.join(CACHE, "*", "pv_src.json")):
+        try:
+            if json.load(open(f)).get("timeline") in names:
+                os.remove(f)
+        except (ValueError, OSError):
+            pass
 
 
 def cmd_clip_delete(args):

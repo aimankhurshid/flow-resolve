@@ -176,6 +176,8 @@ body{padding-bottom:26px}
     <div class="hint" id="lookHint" style="margin:-2px 0 6px"></div>
     <div class="row"><span class="lbl">Words</span><div class="pills" data-k="words"><button data-v="auto">Auto</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
     <div class="row"><span class="lbl">Size</span><div class="pills" data-k="size"><button data-v="small">Small</button><button data-v="medium">Medium</button><button data-v="bold">Bold</button></div></div>
+    <div class="row" id="capShapeRow"><span class="lbl">Shape</span><select id="capShape"><option value="keep" selected>Keep as is</option><option value="9x16">9:16 Shorts / Reels</option><option value="4x5">4:5 feed</option><option value="1x1">1:1 square</option><option value="16x9">16:9 original</option><option value="">Project default</option></select><select id="capFit"><option value="keep" selected>Picture: keep</option><option value="fit">Fit (bars)</option><option value="fill">Fill (crop)</option><option value="">Project default</option></select></div>
+    <div class="hint" id="capShapeOut" style="margin:-2px 0 6px">Forgot the shape? Change it here any time: this clip and its captioned build change in place, captions and hooks stay.</div>
     <div class="row"><label class="hint" style="white-space:nowrap"><input type="checkbox" id="pillOn"> Title pill</label><input id="pillText" style="flex:1" placeholder="Guess the fake millionaire 💀 (empty = story hook)"></div>
     <div class="row" style="margin-top:8px"><button class="pri" id="plan" style="flex:1">Build captioned timeline</button><button id="startOver" title="Throw away this clip's captions and your edits, and make new ones">Start over</button></div>
     <div class="hint">Makes the captions once per clip, then a new timeline. Your edits are kept every time; only Start over makes new captions. Your original isn't touched.</div>
@@ -287,10 +289,12 @@ body{padding-bottom:26px}
     <div class="row"><button id="fdSmart">Load smart picks</button><button id="fdCopy">Copy pack path</button></div>
     <div class="hint" id="fdPack"></div></div>
   </details>
-  <div class="card" id="fdMakeCard"><h3>2 · Make timelines <span id="fdMkS"></span></h3>
-    <div id="fdTags"></div>
+  <div class="card" id="fdShapeCard"><h3>Shape and picture</h3>
     <div class="row"><label class="hint">Shape <select id="fdShape"><option value="">Project default</option><option value="9x16" selected>9:16 Shorts / Reels</option><option value="4x5">4:5 feed</option><option value="1x1">1:1 square</option><option value="16x9">16:9 original</option></select></label>
       <label class="hint">Picture <select id="fdFit"><option value="">Project default</option><option value="fill" selected>Fill (crop)</option><option value="fit">Fit (bars)</option></select></label></div>
+    <div class="hint">Works any time, also after captions: changing it reshapes the clips you made AND their captioned builds in place (captions, height and hooks stay).</div></div>
+  <div class="card" id="fdMakeCard"><h3>2 · Make timelines <span id="fdMkS"></span></h3>
+    <div id="fdTags"></div>
     <div class="row"><label class="hint"><input type="checkbox" id="vSpoken" checked> As spoken (dead air cut)</label></div>
     <div class="row"><label class="hint"><input type="checkbox" id="vContext" checked> With context (setup first, when found)</label></div>
     <div class="row"><label class="hint"><input type="checkbox" id="vReorder" checked> Reordered (from smart picks)</label></div>
@@ -1395,17 +1399,35 @@ $('fdPost').onclick=async()=>{const items=fd.made.map(m=>({key:m.key||(fd.ep&&fd
   if(r&&r.type==='clips_posted'){const note=r.results.find(x=>x.note);const bl=[],wn=new Set();
     r.results.forEach(x=>x.issues.forEach(i=>{if(i.tier==='block')bl.push(x.timeline.slice(0,40)+': '+i.msg);else wn.add(i.msg)}));
     $('fdMkOut').textContent=(note&&!r.wrote?note.note:('Wrote '+r.wrote+' post text file(s) in the Posts folder'+(r.campaign?(' of '+r.campaign):'')+'. '+(bl.length?('Would be rejected: '+bl.slice(0,4).join(' | ')+(bl.length>4?' (+'+(bl.length-4)+' more)':'')):'No blocking problems.')+(wn.size?(' Heads-up: '+[...wn].join(' | ')):'')))}};
-// changing Shape / Picture re-shapes every timeline already in the review list, in place
+// changing Shape / Picture re-shapes the clips you made AND their captioned builds, in place (engine clips_shape).
+// Works at every step (the controls sit outside the dimmed Make card) and from the Captions tab for the open clip.
+async function reshapeRun(names,shape,fit,out,label){
+  const r=await runJob('clips_shape',{items:names.map(n=>({timeline:n})),shape,fit});
+  if(r&&r.type==='clips_shaped'){const nb=(r.builds||[]).length,nm=r.done.length+(r.same||[]).length;
+    out((r.done.length?('Changed '+r.done.length+' timeline'+(r.done.length===1?'':'s')+(nb?(' incl. '+nb+' captioned build'+(nb===1?'':'s')):'')+' to '+label+'.'):('Already '+label+', nothing touched.'))+(r.failed.length?(' '+r.failed.length+' failed: '+r.failed.slice(0,3).join(', ')+'.'):'')+(r.warn.length?(' '+r.warn.join(' ')):'')+(r.done.length?' Load preview again to redraw it.':''));
+    return r}
+  out('Could not change the shape.');return null}
 async function fdReshape(e){const names=fd.made.map(m=>m.timeline),el=e&&e.target;if(!names.length){if(el)el.dataset.was=el.value;return}
   const shape=$('fdShape').value,fit=$('fdFit').value;
   // changing a dropdown reshapes every timeline you made, in place: ask first (a stray click made them all 16:9, 2026-11-16)
-  if(!confirm('Change the '+names.length+' timelines you made to '+$('fdShape').selectedOptions[0].text+', '+$('fdFit').selectedOptions[0].text+'?\n\nThey are changed in place. Captioned FLOW builds are not touched; rebuild them after.')){
+  if(!confirm('Change the '+names.length+' timelines you made to '+$('fdShape').selectedOptions[0].text+', '+$('fdFit').selectedOptions[0].text+'?\n\nThey are changed in place, and so are their captioned FLOW builds (captions, height and hooks stay as they are). No new timelines.')){
     if(el&&el.dataset.was!=null)el.value=el.dataset.was;$('fdMkOut').textContent='Not changed.';return}
   if(el)el.dataset.was=el.value;$('fdMkOut').textContent='Changing '+names.length+' timelines…';
-  const r=await runJob('clips_shape',{items:names.map(n=>({timeline:n})),shape,fit});
-  if(r&&r.type==='clips_shaped'){$('fdMkOut').textContent='Changed '+r.done.length+' timelines in review to '+($('fdShape').selectedOptions[0].text)+', '+($('fdFit').selectedOptions[0].text)+'.'+(r.failed.length?(' '+r.failed.length+' failed.'):'')+(r.warn.length?(' '+r.warn.join(' ')):'')}
-  else $('fdMkOut').textContent='Could not change the shape.'}
+  await reshapeRun(names,shape,fit,t=>{$('fdMkOut').textContent=t},$('fdShape').selectedOptions[0].text+', '+$('fdFit').selectedOptions[0].text)}
 $('fdShape').onchange=fdReshape;$('fdFit').onchange=fdReshape;['fdShape','fdFit'].forEach(id=>{$(id).dataset.was=$(id).value;$(id).addEventListener('focus',()=>{$(id).dataset.was=$(id).value})});
+// Captions tab: the same change for the open clip (and its build) only
+async function capReshape(e){const sh=$('capShape'),fi=$('capFit'),name=(plan&&plan.built)||(analysis&&analysis.timeline),out=t=>{$('capShapeOut').textContent=t};
+  if(sh.value==='keep'&&fi.value==='keep')return;
+  const reset=()=>{sh.value='keep';fi.value='keep'};
+  if(!name){out('Open a clip first.');reset();return}
+  if(planBusy){out('Wait for the current job to finish.');reset();return}
+  const sT=sh.value==='keep'?'':(sh.selectedOptions[0].text+' '),fT=fi.value==='keep'?'':fi.selectedOptions[0].text;
+  if(!confirm('Change '+name+' and its captioned build to '+((sT+fT).trim()||'the project default')+'?\n\nIt is changed in place: captions, height and hooks stay, no new timeline.')){reset();out('Not changed.');return}
+  const shape=sh.value,fit=fi.value;out('Changing…');
+  const r=await reshapeRun([name],shape,fit,out,(sT+fT).trim()||'the project default');
+  if(r&&!r.failed.length){if(shape!=='keep')$('fdShape').value=shape;if(fit!=='keep')$('fdFit').value=fit;['fdShape','fdFit'].forEach(id=>{$(id).dataset.was=$(id).value})}
+  reset()}
+$('capShape').onchange=capReshape;$('capFit').onchange=capReshape;
 // one rename for the selected clip + all its builds (engine rename_family)
 $('fdRnGo').onclick=async()=>{const m=fd.made[fd.cur];const name=$('fdRnName').value.trim();
   if(!m){$('fdMkOut').textContent='Click a clip in the Review list first.';return}

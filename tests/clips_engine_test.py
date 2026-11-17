@@ -36,7 +36,7 @@ class TL:
     def GetMediaPoolItem(s): return Media({"Clip Name": s.n})
     def GetStartFrame(s): return 90000
     def GetEndFrame(s): return 90000 + s.items
-    def GetSetting(s, k): return "25"
+    def GetSetting(s, k): return getattr(s, "set", {}).get(k, "25")
     def SetSetting(s, k, v): s.set = getattr(s, 'set', {}); s.set[k] = v; return True
     def GetTrackCount(s, k): return 1
     def AddMarker(s, f, c, n, note, d, cd): s.markers = getattr(s, "markers", []) + [(f, c, n, d, cd)]; return True
