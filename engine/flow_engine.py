@@ -8,7 +8,7 @@ Commands (JSON events are printed one per line on stdout):
   preview <args.json>    -> fast low-res render of a frame range
   status                 -> environment check
 """
-import sys, os, json, re, glob, zipfile, uuid, subprocess, hashlib, time, shutil, math
+import sys, os, json, re, glob, zipfile, uuid, subprocess, hashlib, time, shutil, math, array
 from datetime import datetime, timezone
 
 TOOLS = os.environ.get("FLOW_TOOLS", "/Volumes/AimanTB/Resolve_Work/FlowTools")
@@ -2198,6 +2198,157 @@ def write_one(it, x, c, o, ost, base, new):
         it.AddMarker(0, "Blue", "FLOW caption", "", 1, "flow:caption")
     if (x.GetInput("StyledText") or "") != txt:     # SetInput returns None even when it works: read back
         fail("Resolve didn't take the new text at %s. Nothing else was changed after it." % c["start"])
+
+
+def speech_onsets(wav, t0, fps, times, gap_ok=None):
+    """{word time: frame the speech really starts} for words that come out of a pause, read from audio.wav: the first
+    frame (from 6 before to 8 after the word time) that is 8 dB over the quiet just before it and stays there. Words with
+    no clear rise (steady speech, music) are left out. Reads only the few frames around each word."""
+    import wave
+    out = {}
+    try:
+        f = wave.open(wav)
+    except (OSError, EOFError, wave.Error):
+        return out
+    sr, n, sw = f.getframerate(), f.getnframes(), f.getsampwidth()
+    if sw != 2 or f.getnchannels() != 1:
+        return out
+    spf = sr / float(fps or 30.0)
+
+    def db(j):
+        if j < 0 or (j + 1) * spf > n:
+            return None
+        f.setpos(int(j * spf))
+        s = array.array("h", f.readframes(int(spf)))
+        if not s:
+            return None
+        r = math.sqrt(sum(x * x for x in s) / float(len(s)))
+        return 20 * math.log10(r / 32768.0) if r > 0 else -90.0
+    for a in times:
+        i = int(a - t0)
+        quiet = [v for v in (db(j) for j in range(i - 12, i - 6)) if v is not None]
+        if len(quiet) < 3:
+            continue
+        base = sorted(quiet)[len(quiet) // 2]
+        lv = {j: db(j) for j in range(i - 6, i + 10)}
+        for j in range(i - 6, i + 9):
+            if lv[j] is not None and lv[j + 1] is not None and lv[j] >= base + 8 and lv[j + 1] >= base + 8:
+                out[a] = j + int(t0)
+                break
+    f.close()
+    return out
+
+
+def sync_report(caps, fps, words=None, shown=None, heard=None):
+    """Captions vs their words. shown = {plan start: start of its item on the built timeline} (None/missing = the plan's
+    own start), heard = {word time: speech onset}. A caption is late when it shows up more than 2 frames after its first
+    word is heard, early when over half a second before (FLOW starts captions 2 frames early on purpose). The fix (only
+    in the returned copy: the panel puts it in the plan, Apply / Rebuild put it on the timeline) moves a flagged caption to
+    2 frames before its word and trims the caption before it so they don't overlap."""
+    k = (fps or 30.0) / 30.0
+    tol, far, lead = max(1, int(round(2 * k))), max(2, int(round(15 * k))), int(round(2 * k))
+    by_text = {}
+    for w in words or []:
+        by_text.setdefault(str(w[0]).strip(".,?!").lower(), []).append(w[1])
+    rows = []
+    for c in caps:
+        ws = c.get("words") or []
+        w = ws[0][1] if ws else c.get("w0", c["start"])
+        if ws and by_text:     # the transcript's own time for that word (a plan made before a re-analyze can be stale)
+            near = [x for x in by_text.get(str(ws[0][0]).strip(".,?!").lower(), []) if abs(x - w) <= 30 * k]
+            if near:
+                w = min(near, key=lambda x: abs(x - w))
+        h = (heard or {}).get(w, w)
+        s = (shown or {}).get(c["start"], c["start"])
+        rows.append({"id": c.get("id"), "text": c.get("text", ""), "start": s, "plan_start": c["start"], "word": h,
+                     "frames": s - h, "sec": round((s - h) / (fps or 30.0), 2)})
+    late = [r for r in rows if r["frames"] > tol]
+    early = [r for r in rows if r["frames"] < -far]
+    ds = sorted(r["frames"] for r in rows)
+    g = None
+    if len(rows) >= 3 and len(late) >= 0.6 * len(rows):
+        g = ds[len(ds) // 2]
+        if g <= tol or sum(1 for d in ds if abs(d - g) <= tol) < 0.6 * len(ds):
+            g = None
+    fixed = [dict(c) for c in caps]
+    ids = set()
+    want = {r["plan_start"]: r["word"] - lead for r in late + early}
+    for i, c in enumerate(fixed):
+        if c["start"] not in want:
+            continue
+        ns = want[c["start"]]
+        if i and ns <= fixed[i - 1]["start"]:
+            ns = fixed[i - 1]["start"] + 1
+        if ns == c["start"]:
+            continue
+        c["start"] = ns
+        if c["end"] <= ns:
+            c["end"] = max(ns + 1, (c.get("words") or [[0, 0, ns + 1]])[-1][2])
+        ids.add(c.get("id"))
+        if i and fixed[i - 1]["end"] > ns:
+            fixed[i - 1]["end"] = ns
+            ids.add(fixed[i - 1].get("id"))
+        if i + 1 < len(fixed) and c["end"] > fixed[i + 1]["start"] and fixed[i + 1]["start"] not in want:
+            c["end"] = fixed[i + 1]["start"]
+    n = len(rows)
+    worst = max((r["frames"] for r in late), default=0)
+    if g:
+        msg = ("All %d captions come in about %d frames (%.2f s) late: the word times are off by that much, not single "
+               "captions. Fix moves them all." % (n, g, g / (fps or 30.0)))
+    elif late or early:
+        msg = "%d of %d captions come in late (up to %d frames, %.2f s)" % (len(late), n, worst, worst / (fps or 30.0)) if late else ""
+        if early:
+            msg += ("; " if msg else "") + "%d show up well before their words" % len(early)
+        msg += ". Fix moves them to 2 frames before the word."
+    else:
+        msg = ("All %d captions start on their words (up to 2 frames early, on purpose). If one still looks late, it's "
+               "the style's pop-in animation taking a few frames." % n)
+    return {"checked": n, "late": late, "early": early, "global": g, "tol": tol, "captions": fixed,
+            "fixed_ids": sorted(ids, key=lambda x: (x is None, x)), "msg": msg,
+            "source": "timeline" if shown else "plan"}
+
+
+def cmd_sync_check(args):
+    """Check sync: are captions late (or early) against the words? Reads the saved plan, the transcript, audio.wav when
+    there is one, and the built timeline's caption items (read only). Never changes the plan or the timeline: the panel
+    offers the fix as a normal caption edit."""
+    key = args.get("key") or ""
+    pf, wf = os.path.join(CACHE, key, "plan.json"), os.path.join(CACHE, key, "words.json")
+    sp = _jload(pf, {}) or {}
+    if not sp.get("captions"):
+        fail("No captions to check yet. Press Build captioned timeline first.")
+    data = _jload(wf, {}) or {}
+    fps = sp.get("fps") or data.get("fps") or 30.0
+    caps = sorted(sp["captions"], key=lambda c: c["start"])
+    shown, tl = None, None
+    name = args.get("timeline", sp.get("built"))
+    if name:
+        r = R(strict=False)
+        p = r.GetProjectManager().GetCurrentProject() if r else None
+        t = timeline_by_name(p, name) if p else None
+        items = caption_items(t, sp) if t else {}
+        if items:
+            tl, have = t.GetName(), sorted(items)
+            shown = {}
+            for c in caps:
+                if c["start"] in items:
+                    shown[c["start"]] = c["start"]
+                    continue
+                near = [s for s in have if abs(s - c["start"]) <= fps / 2]
+                if near:
+                    shown[c["start"]] = min(near, key=lambda s: abs(s - c["start"]))
+    heard, wav = {}, None
+    for d in (os.path.join(CACHE, key), os.path.dirname(data.get("proxy") or "") or None):
+        if d and os.path.exists(os.path.join(d, "audio.wav")):
+            wav = os.path.join(d, "audio.wav")
+            break
+    if wav:
+        W = data.get("words") or []
+        first = {(c.get("words") or [[0, c.get("w0", c["start"])]])[0][1] for c in caps}
+        out_of_pause = [w[1] for k2, w in enumerate(W) if w[1] in first and (k2 == 0 or w[1] - W[k2 - 1][2] >= 5)]
+        heard = speech_onsets(wav, data.get("start", sp.get("start", 0)), fps, out_of_pause)
+    rep = sync_report(caps, fps, data.get("words"), shown, heard)
+    emit("sync_checked", key=key, timeline=tl, audio=bool(heard), heard=len(heard), **rep)
 
 
 def cmd_apply(args):
@@ -5574,7 +5725,7 @@ def cmd_tl_from_source(args):
     emit("tl_from_source", timeline=name, file=path, reused=False, note=note)
 
 
-COMMANDS = {"tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "autocap_next": cmd_autocap_next, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "shape_now": cmd_shape_now, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"sync_check": cmd_sync_check, "tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "autocap_next": cmd_autocap_next, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "shape_now": cmd_shape_now, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 OFFLINE = {"selftest", "mtranscribe", "moments", "story"}   # never touch Resolve: no call watcher
 
