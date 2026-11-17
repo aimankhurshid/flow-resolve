@@ -1879,6 +1879,7 @@ def _build(p, src, plan, temps, hooks=()):
     built_done(plan, tl_key(p, nt))
     remember_build_source(plan, src, nt, tl_key(p, nt))
     placed, lost = replace_hooks(plan["key"], name, hooks)
+    mirror_hooks_to_build(plan["key"], tl_key(p, nt))
     if hooks:
         make_current(p, nt)     # copying a hook style from the library can leave another timeline open: show the build
     sp = _jload(os.path.join(CACHE, plan["key"], "plan.json"), {}) or {}
@@ -1886,6 +1887,24 @@ def _build(p, src, plan, temps, hooks=()):
          caption_track=cap_track, hook_tracks=hook_tracks, pill=pill_ok, archived=archived,
          hooks_placed=placed, hooks_lost=lost, plan_captions=sp.get("captions"), hooks=sp.get("hooks", []),
          fonts=plan.get("fonts"), base_size=plan.get("base_size"))
+
+
+def mirror_hooks_to_build(key, built_key):
+    """The hooks put back after a build are recorded in the clip's plan (`key`), but the build's own plan.json was copied
+    BEFORE that (hooks: []). The panel opened on the build reads the build's plan, so Remove hook found nothing (bug
+    2026-11-17). Copy the clip plan's hooks + captions (hidden ones are gone from the list) into the build's plan."""
+    if not built_key or built_key == key:
+        return
+    try:
+        sp = _jload(os.path.join(CACHE, key, "plan.json"), {}) or {}
+        bp = _jload(os.path.join(CACHE, built_key, "plan.json"), {}) or {}
+        if not sp or not bp:
+            return
+        bp["hooks"] = sp.get("hooks", [])
+        bp["captions"] = sp.get("captions", bp.get("captions", []))
+        save_plan(dict(bp, key=built_key))
+    except Exception as e:
+        log("Couldn't copy the hooks to the build's saved plan: %s" % e)
 
 
 def replace_hooks(key, timeline, hooks):

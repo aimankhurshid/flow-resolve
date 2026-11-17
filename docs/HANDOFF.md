@@ -1,5 +1,9 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Open bug hooks: [] FIXED + test leftovers deleted (2026-11-17), mock-tested only
+**Cause:** `cmd_build` copied the plan to the BUILD's own cache key (`remember_build_source`) before the hooks went back on; `replace_hooks` records them only in the CLIP's plan. So the build's plan.json had `hooks: []` and the panel opened on the build (key = build's) couldn't find the placed hook, Remove hook did nothing. **Fix:** `mirror_hooks_to_build(key, built_key)` after `replace_hooks` copies hooks + captions into the build's plan. Test tests/build_plan_hooks_test.py (failed before). Not live yet: Aiman, on a build with a hook press Rebuild, reload FLOW, then ✕ Remove hook: must work. Old saved plans (7421..., fdde...) stay `hooks: []`, rebuild fixes them.
+**Cleanup (Aiman said yes, Claude, script, read back):** deleted build `GW-01 Spoken 27s v1` + all 17 `GW hook ...` copies in FLOW / Hooks / used. Resolve now has 10 timelines: George washington, GW-02 Spoken 56s, GW-01 Spoken 27s, GW-01 With context 31s, FLOW hook #15/#6/#18/#10/#1/#20. Clip `GW-01 Spoken 27s` is open. Cache plan.json of the deleted build stays (disk only). Build GW-01 Spoken 27s again from the panel to test the fix.
+
 ## Size floor 1% + placed hooks drawn in the preview (2026-11-17), mock-tested only
 Aiman: (1) Size slider stopped at 50%: now 1-160% (`#lpSize min=1`, engine `clamp_scale` floor 0.01, per-caption A- / `clamp_mul` floor 0.01; test textscan_test.py). (2) Hook and combined-word hook invisible in the preview: `lpFrame` only drew the pending pick `plan.hook`; once placed it is `plan.hooks` (records with `words`, `range`) and the captions under it are switched off, so the preview was empty during a hook. Now placed hooks are drawn too (words as spoken, yellow label "on the timeline (Resolve animates it)"). Test tests/hook_preview_test.js (failed before, in check.sh). I read "combined word hook" as the hook made of several words (e.g. "George Washington."); a merged "One caption" is a normal caption and was already drawn: tell me if he meant something else. Stand-in is plain text, not the animated template.
 
@@ -229,7 +233,7 @@ Aiman: dragging in the preview swapped hook and captions. Fixed: `place_y` / pan
 ## Hook drawn 2-3x FIXED (83144a0, 2026-11-17), mock-tested only + live cleanup
 Cause: (1) a stray `GW hook 15` sat on clean GW-01 Spoken V2/V3 (old reload bug), every build copied it; (2) old-style `plan.hook` (preset 15) was built in next to the placed record, which Rebuild re-places. Fix: `switch_off_stray_hooks` on new builds, `built_in_hook` skips plan.hook when a placed hook overlaps. Test tests/hook_double_test.py.
 **Live cleanup (Aiman said yes, script with lock, read back):** deleted `GW hook 15` from GW-01 Spoken V2/V3, and from v3 + v4 V2/V3 plus the built-in hook (V5/V6). Left: v3 `GW hook 15 #2` V7/V8, v4 `GW hook 15 #3` V7/V8, captions V4 (103, 3 off under hook). Empty tracks V2/V3/V5/V6 left (deleting tracks shifts indexes the hook records use).
-**Open bug:** saved plan.json (3ece916a80a3 and fdde136e535b) has `hooks: []` after the 03:07 build: the hook record was lost, so ✕ Remove can't find `GW hook 15 #3`. Find why replace_hooks' record isn't in the saved plan.
+(Open bug `hooks: []` after a build: FIXED 2026-11-17, see top.)
 
 ## Tidy timeline: steps 1, 2, 3, 5, 6 DONE (2026-11-17), mock-tested only, NOT live
 **His words:** one place for the hook, base captions stay, every change edits that specific thing in place: no new layers, no switched-off clips.
