@@ -83,9 +83,9 @@ r = run(fe.cmd_clips_make, {"key": KEY, "clips": clips, "variants": ["spoken", "
 names = [m["timeline"] for m in r["made"]]
 t("clip 1 gets spoken, context and reorder; clip 2 only spoken", [(m["id"], m["variant"]) for m in r["made"]] == [("C01", "spoken"), ("C01", "context"), ("C01", "reorder"), ("C02", "spoken")])
 t("names carry video, time and which version", names[0].startswith("ep 0m10") and names[0].endswith("Spoken") and names[1].endswith("With context"))
-t("timelines made inside FLOW clips / To review", all(f == "To review" for _, f in P.created_in))
-top = [f for f in P.mp.root.subs if f.n == "FLOW clips"]
-t("the bin tree exists", top and [f.n for f in top[0].subs] == ["To review"])
+t("timelines made inside FLOW / Clips", all(f == "Clips" for _, f in P.created_in))
+top = [f for f in P.mp.root.subs if f.n == "FLOW"]
+t("the bin tree exists", top and [f.n for f in top[0].subs] == ["Clips"])
 t("current folder is put back", P.mp.cur is P.mp.root)
 t("the user's own timeline is open again", P.cur.n == "My edit")
 sp = P.mp.appended[0]
@@ -107,8 +107,8 @@ t("the open timeline survives a failure", P.cur.n == "My edit")
 # review
 P.mp.refuse = False
 rv = run(fe.cmd_clip_review, {"key": KEY, "items": [{"timeline": names[0], "id": "C01", "status": "keep", "reason": "great hook"}, {"timeline": names[3], "id": "C02", "status": "skip"}, {"timeline": "nope", "id": "C09", "status": "keep"}]})
-t("keep and skip move to their bins", [m[1] for m in P.mp.moves if m[1] in ("Keep", "Skip")] == ["Keep", "Skip"])
-t("the earlier re-made copy went to Old (delete me), not deleted", any(m[1] == "Old (delete me)" for m in P.mp.moves[:-0 or None]) and not [d for d in P.mp.deleted if "Spoken" in d and d == names[0]])
+t("keep and skip move to their bins", [m[1] for m in P.mp.moves if m[1] in ("Done", "Clips")] == ["Done", "Clips"])
+t("the earlier re-made copy went to Old (delete me), not deleted", any(m[1] == "Temp" for m in P.mp.moves[:-0 or None]) and not [d for d in P.mp.deleted if "Spoken" in d and d == names[0]])
 t("a missing timeline is reported, not guessed", rv["failed"] == ["nope"])
 lines = [json.loads(l) for l in open(TOOLS + "/data/reference/notes/clip_reviews.jsonl")]
 t("choices are logged with tags", len(lines) == 2 and lines[0]["tags"] == ["Q&A"] and lines[0]["reason"] == "great hook")
@@ -128,7 +128,7 @@ t("newest verdict wins per timeline", [r["status"] for r in rr if r["timeline"] 
 t("repeated lines count once", len([r for r in rr if r["timeline"] == names[3]]) == 1)
 # un-selecting: back to To review, and it no longer counts as a verdict
 run(fe.cmd_clip_review, {"key": KEY, "items": [{"timeline": names[0], "id": "C01", "status": "review", "reason": "boring"}]})
-t("un-select moves it back to To review", P.mp.moves[-1][1] == "To review")
+t("un-select moves it back to To review", P.mp.moves[-1][1] == "Clips")
 t("un-selected clip is not a skip/fix/keep any more", [r["status"] for r in fe._read_reviews() if r["timeline"] == names[0]] == ["review"]
   and __import__("flow_learn").threshold_from_reviews([r for r in fe._read_reviews() if r["timeline"] == names[0]], base=0.6) == 0.6)
 # proxy
@@ -181,12 +181,12 @@ t("a clean timeline is not a build", fe.flow_base(P2, byn["Clip A"]) is None)
 t("a build whose clean timeline is gone has no base", fe.flow_base(P2, byn["Orphan FLOW v1"]) is None)
 mv = fe.archive_old_builds(P2, "Clip A FLOW v3")
 t("rebuilding moves the older builds of the same timeline", mv == ["Clip A FLOW v1", "Clip A FLOW v2"], )
-t("they go to Old (delete me), moved not deleted", P2.mp.moves[-1] == (["Clip A FLOW v1", "Clip A FLOW v2"], "Old (delete me)") and not P2.mp.deleted)
+t("they go to Old (delete me), moved not deleted", P2.mp.moves[-1] == (["Clip A FLOW v1", "Clip A FLOW v2"], "Temp") and not P2.mp.deleted)
 t("other timelines are left alone", len(P2.tls) == 6 and fe.archive_old_builds(P2, "Clip B FLOW v1") == [])
 # making the same clip again replaces it: '<base>', '<base> 2' go to the Old bin, other clips stay
 P3 = Proj(None)
 P3.tls = [TL("ep 0m10 - x - Spoken"), TL("ep 0m10 - x - Spoken 2"), TL("ep 0m10 - x - Spoken 3"), TL("ep 0m10 - x - Context"), TL("ep 0m30 - y - Spoken")]
 mv = fe.archive_old_makes(P3, "ep 0m10 - x - Spoken", "ep 0m10 - x - Spoken 3")
-t("a re-made clip moves its older copies to Old", mv == ["ep 0m10 - x - Spoken", "ep 0m10 - x - Spoken 2"] and P3.mp.moves[-1][1] == "Old (delete me)" and not P3.mp.deleted)
+t("a re-made clip moves its older copies to Old", mv == ["ep 0m10 - x - Spoken", "ep 0m10 - x - Spoken 2"] and P3.mp.moves[-1][1] == "Temp" and not P3.mp.deleted)
 t("a re-made clip leaves other clips and other versions alone", fe.archive_old_makes(P3, "ep 0m30 - y - Spoken", "ep 0m30 - y - Spoken") == [])
 print("clips engine ok" if not fails else "FAIL " + ", ".join(fails)); sys.exit(1 if fails else 0)

@@ -109,11 +109,11 @@ ok(await K()==='k1','focus followed the open timeline');
 await p.evaluate(async()=>{focusAt=0;window.__calls=[];window.__slow=true;p0=build();window.dispatchEvent(new Event('focus'));await p0;window.__slow=false});
 await p.waitForTimeout(500);ok(await p.evaluate(()=>window.__calls.filter(c=>c==='status').length)===1,'focus during a job: no status poll: '+(await p.evaluate(()=>window.__calls.join())));
 // ---- Keep in one place: sends the build he is on (or the clip) to the engine's keep
-await p.evaluate(()=>{window.__calls=[];window.__keepArg=null;const r0=flow.run;flow.run=async(c,a)=>{if(c==='keep'){window.__calls.push(c);window.__keepArg=a;return{type:'kept',kept:['Current edit - T2','Current edit - T2 FLOW v1'],failed:[],bin:'FLOW clips / Keep',renamed:{'T1':'Current edit - T1','T1 FLOW v1':'Current edit - T1 FLOW v1'},old_key:'k2',new_key:'k2b'}}return r0(c,a)}});
+await p.evaluate(()=>{window.__calls=[];window.__keepArg=null;const r0=flow.run;flow.run=async(c,a)=>{if(c==='keep'){window.__calls.push(c);window.__keepArg=a;return{type:'kept',kept:['Current edit - T2','Current edit - T2 FLOW v1'],failed:[],bin:'FLOW / Done',renamed:{'T1':'Current edit - T1','T1 FLOW v1':'Current edit - T1 FLOW v1'},old_key:'k2',new_key:'k2b'}}return r0(c,a)}});
 ok(!(await p.$eval('#keepBtn',e=>e.disabled)),'Keep button is on once a clip is loaded');
 const onTl=await p.evaluate(()=>plan.built||analysis.timeline);await p.click('#keepBtn');await p.waitForTimeout(300);
 ok((await p.evaluate(()=>window.__keepArg&&window.__keepArg.timeline))===onTl,'Keep sends the timeline he is on: '+(await p.evaluate(()=>JSON.stringify(window.__keepArg))));
-ok(/Moved to FLOW clips \/ Keep/.test(await p.textContent('#log')),'log says where it went');
+ok(/Moved to FLOW \/ Done/.test(await p.textContent('#log')),'log says where it went');
 ok(await p.evaluate(()=>plan.key==='k2b'&&analysis.key==='k2b'&&analysis.timeline==='Current edit - T1'&&plan.built==='Current edit - T1 FLOW v1'),'renamed: panel moves to the new key and name: '+(await p.evaluate(()=>[plan.key,analysis.key,analysis.timeline,plan.built].join('|'))));
 ok(/Rebuild Current edit - T1/.test(await p.getAttribute('#build','title')),'Build label shows the new name: '+(await p.getAttribute('#build','title')));
 // live bug: a status during a job that doesn't call status itself left the panel on "waiting" for good

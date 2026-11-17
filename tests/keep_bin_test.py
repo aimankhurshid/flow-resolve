@@ -29,7 +29,7 @@ class TL:
     def GetName(self): return self.item.name
 
 
-review, old, hooks = Folder("To review"), Folder(E.OLD_BIN), Folder("FLOW hooks")
+review, old, hooks = Folder("Clips"), Folder(E.OLD_BIN), Folder("Hooks")
 clips = Folder(E.CLIPS_BIN, [review, old])
 root = Folder("Master", [clips, hooks])
 ALL = lambda: [root, hooks] + [clips] + clips.subs

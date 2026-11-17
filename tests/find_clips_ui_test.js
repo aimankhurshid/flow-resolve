@@ -14,7 +14,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__args={};
   if(c==='episode')return ep;if(c==='episode_load')return ep;
   if(c==='proxy_check')return{type:'proxy',ok:false,mode:'0',props:{Proxy:'None'},file:'/x/ep.mp4'};
   if(c==='clip_preview')return{type:'clip_preview',id:a.id,path:'/x/pv.mp4'};
-  if(c==='clips_make')return{type:'clips_made',key:'m_1',folder:'FLOW clips / To review',failed:[],made:a.clips.flatMap(k=>a.variants.filter(v=>v!=='context'||k.setup).filter(v=>v!=='reorder').map(v=>({id:k.id,variant:v,timeline:k.id+' '+v,dur:20,status:'review',tags:k.tags,why:k.why,start:k.start,end:k.end})))};
+  if(c==='clips_make')return{type:'clips_made',key:'m_1',folder:'FLOW / Clips',failed:[],made:a.clips.flatMap(k=>a.variants.filter(v=>v!=='context'||k.setup).filter(v=>v!=='reorder').map(v=>({id:k.id,variant:v,timeline:k.id+' '+v,dur:20,status:'review',tags:k.tags,why:k.why,start:k.start,end:k.end})))};
   if(c==='clip_review')return{type:'reviewed',moved:a.items.map(i=>i.timeline),failed:[]};
   if(c==='clip_open')return{type:'clip_opened',timeline:a.timeline};
   if(c==='clips_post'){window.__post=a;return{type:'clips_posted',wrote:a.items.length,campaign:'Acme',results:a.items.map(i=>({timeline:i.timeline,file:'/x',text:'t',issues:[{tier:'block',msg:'Missing hashtag #acme'}]}))}}

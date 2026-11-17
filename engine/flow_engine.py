@@ -782,7 +782,7 @@ def cmd_analyze(args):
         t = b
     elif FLOW_SUFFIX.search(t.GetName()):
         log("The clean timeline for %s is gone. Its own captions will be switched off in new builds, but the live preview "
-            "needs a clean copy: open one (FLOW clips > To review) and press Analyze." % t.GetName())
+            "needs a clean copy: open one (FLOW > Clips) and press Analyze." % t.GetName())
     key = tl_key(p, t)
     d = os.path.join(CACHE, key)
     os.makedirs(d, exist_ok=True)
@@ -1240,7 +1240,7 @@ class _BuildSuffix:
 
 
 FLOW_SUFFIX = _BuildSuffix()
-OLD_BIN = "Old (delete me)"
+OLD_BIN = "Temp"      # old builds, scratch and import landing: one bin, under FLOW
 
 
 def timeline_id(t):
@@ -1304,7 +1304,7 @@ def remember_build_source(plan, src, built, built_key):
 
 
 def archive_old_builds(p, new_name):
-    """Rebuilding replaces: older 'X FLOW v<k>' builds of the same base go to 'FLOW clips / Old (delete me)'. Moved, never
+    """Rebuilding replaces: older 'X FLOW v<k>' builds of the same base go to 'FLOW / Temp'. Moved, never
     deleted. Returns the names moved."""
     pat = re.compile(r"^%s (?:FLOW )?v\d+$" % re.escape(FLOW_SUFFIX.sub("", new_name)))
     old = []
@@ -1343,10 +1343,21 @@ def replace_old_builds(p, nt, name, last=None):
     return name, gone
 
 
+def rename_source_clip(item, tag):
+    """The source video's media pool label becomes '<TAG> source' (only the label; the file on disk is untouched, FLOW finds
+    the clip by file path). Skipped when it already has that name or the call fails."""
+    try:
+        want = "%s source" % tag
+        if item and item.GetName() != want:
+            item.SetClipProperty("Clip Name", want)
+    except Exception:
+        pass
+
+
 def archive_old_makes(p, base, new_name):
     """Making the same clip again replaces it: earlier '<base>' / '<base> 2' / '<base> 3' timelines go to
-    'FLOW clips / Old (delete me)'. Moved, never deleted. Returns the names moved."""
-    pat = re.compile(r"^%s( \d+)?$" % re.escape(base))
+    'FLOW / Temp'. Moved, never deleted. Returns the names moved."""
+    pat = re.compile(r"^%s( \d+s)?( \d+)?$" % re.escape(base))     # 'GW-01 Spoken' / 'GW-01 Spoken 55s' / '... 2'
     old = []
     for k in range(1, p.GetTimelineCount() + 1):
         t = p.GetTimelineByIndex(k)
@@ -1472,7 +1483,7 @@ def cmd_build(plan):
 
 
 BUILD_TIMEOUT = float(os.environ.get("FLOW_BUILD_TIMEOUT", "120"))
-IMPORT_BIN = "FLOW import"
+IMPORT_BIN = "Temp"
 # Fairlight shows no video viewers and no media pool thumbnails by default: nothing for Resolve to draw from the
 # timeline while its titles load (the Media page showed the landing bin at the 04:03 freeze)
 BUILD_PAGE = os.environ.get("FLOW_BUILD_PAGE", "fairlight")
@@ -1756,7 +1767,7 @@ def _build(p, src, plan, temps, hooks=()):
     mp = p.GetMediaPool()
     was = mp.GetCurrentFolder()
     root = mp.GetRootFolder()
-    ib = find_folder(root, IMPORT_BIN) or mp.AddSubFolder(root, IMPORT_BIN)
+    ib = _clips_bin(mp, IMPORT_BIN)
     if ib:
         mp.SetCurrentFolder(ib)
     try:
@@ -2086,7 +2097,7 @@ def cmd_pvsource(args):
         t = b
     elif FLOW_SUFFIX.search(t.GetName()):
         fail("%s already has captions, and the clean timeline it was made from is gone, so the preview would show them twice. "
-             "Open a clean copy of this clip (FLOW clips > To review) and press Analyze." % t.GetName())
+             "Open a clean copy of this clip (FLOW > Clips) and press Analyze." % t.GetName())
     key = key or tl_key(p, t)
     d = os.path.join(CACHE, key)
     os.makedirs(d, exist_ok=True)
@@ -2675,7 +2686,7 @@ def cmd_export(args):
 
 
 # ---------------------------------------------------------------- scratch cleanup
-SCRATCH_BIN = "FLOW scratch"
+SCRATCH_BIN = "Temp"
 SCRATCH_RE = re.compile(r"(\s(FLOW|TIGHT|ORDER|ORD[A-E]) v\d+$)|(\sFLOW tmp( \d+)?$)|(^FLOW styles tmp \d+( \d+)?$)|(\sexport \d+x\d+$)")
 
 
@@ -2704,7 +2715,7 @@ def folder_of(mp, tl):
 
 def place_next_to(mp, nt, src):
     """Put a new FLOW timeline in its source's bin, never in whatever folder happens to be current (bug 2026-11-16: a
-    build landed in 'Old (delete me)', another in 'FLOW hooks'). A source in the Old bin sends it to To review.
+    build landed in 'Temp', another in 'Hooks'). A source in the Temp bin sends it to Clips.
     Read back: returns the bin name it is in."""
     dest = folder_of(mp, src)
     if not dest or dest.GetName() == OLD_BIN:
@@ -2721,7 +2732,7 @@ def place_next_to(mp, nt, src):
 def cmd_scratch(args):
     """List (apply=false) or tidy (apply=true) the scratch timelines FLOW makes: '<base> FLOW|TIGHT|ORDER|ORDA-E v<n>',
     plus temp timelines a crashed job left behind ('... FLOW tmp', 'FLOW styles tmp N', '... export WxH').
-    Nothing is deleted: they are moved into a 'FLOW scratch' bin in the media pool, so they can be dragged back.
+    Nothing is deleted: they are moved into a 'FLOW / Temp' bin in the media pool, so they can be dragged back.
     The timeline that is open right now is never touched."""
     p = project()
     cur = p.GetCurrentTimeline()
@@ -2738,7 +2749,7 @@ def cmd_scratch(args):
         return
     mp = p.GetMediaPool()
     root = mp.GetRootFolder()
-    folder = find_folder(root, SCRATCH_BIN) or mp.AddSubFolder(root, SCRATCH_BIN)
+    folder = _clips_bin(mp, SCRATCH_BIN)
     if not folder:
         fail("Couldn't make the '%s' bin in the media pool." % SCRATCH_BIN)
     items = [t.GetMediaPoolItem() for t in found]
@@ -2925,7 +2936,8 @@ def cmd_moments(args):
 # ---------------------------------------------------------------- find clips (episode pack, timelines per clip, review)
 EPI = TOOLS + "/episodes"
 REVIEWS = TOOLS + "/data/reference/notes/clip_reviews.jsonl"
-CLIPS_BIN = "FLOW clips"
+CLIPS_BIN = "FLOW"       # one top bin: FLOW / Clips, Done, Hooks, Temp
+_BIN_MAP = {"To review": "Clips", "Fix": "Clips", "Skip": "Clips", "Keep": "Done"}   # status lives in made.json, only Keep moves
 YTDLP = os.environ.get("FLOW_YTDLP", "/opt/homebrew/bin/yt-dlp")
 
 
@@ -3268,6 +3280,7 @@ def _clips_bin(mp, sub):
     top = find_folder(root, CLIPS_BIN) or mp.AddSubFolder(root, CLIPS_BIN)
     if not top:
         fail("Couldn't make the '%s' bin in the media pool." % CLIPS_BIN)
+    sub = _BIN_MAP.get(sub, sub)
     f = find_folder(top, sub) or mp.AddSubFolder(top, sub)
     if not f:
         fail("Couldn't make the '%s' bin." % sub)
@@ -3449,7 +3462,7 @@ def existing_make(made, tl_names, cid, variant):
 
 
 def cmd_clips_make(args):
-    """Find clips, step 3: one timeline per clip (and per variant) in the 'FLOW clips / To review' bin. They only
+    """Find clips, step 3: one timeline per clip (and per variant) in the 'FLOW / Clips' bin. They only
     reference the footage already in the media pool, so they use its proxies and cost no render."""
     import flow_episode as FE
     key = args["key"]
@@ -3538,9 +3551,12 @@ def cmd_clips_make(args):
             tag = clean_tag(args.get("tag")) or get_tag(ep["file"])
             if tag:
                 set_tag(ep["file"], tag)
-                base_name = clip_short_name(tag, clip_number(ep["file"], tag, c["id"]), FE.VARIANT_LABEL.get(v, "Spoken"))
+                stem_name = clip_short_name(tag, clip_number(ep["file"], tag, c["id"]), FE.VARIANT_LABEL.get(v, "Spoken"))
+                secs = int(round(sum(b - a for a, b in segs) / float(cfps or 25)))
+                base_name = "%s %ds" % (stem_name, secs)      # 'GW-01 Spoken 55s': tag, number, kind, length
+                rename_source_clip(item, tag)
             else:
-                base_name = long_name      # no tag asked yet: old long names
+                base_name = stem_name = long_name      # no tag asked yet: old long names
             name = free_name(p, base_name)
             nt = mp.CreateEmptyTimeline(name)
             if not nt:
@@ -3578,7 +3594,7 @@ def cmd_clips_make(args):
             dur = (nt.GetEndFrame() - nt.GetStartFrame()) / float(fps_of(nt) or 25)
             if base_name != long_name:
                 set_long_name(nt, long_name)
-            gone = archive_old_makes(p, base_name, name)
+            gone = archive_old_makes(p, stem_name, name)
             if gone:
                 archived.extend(gone)
                 log("Replaced %d older version(s) of this clip (moved to '%s')." % (len(gone), OLD_BIN))
@@ -3602,7 +3618,7 @@ def cmd_clips_make(args):
     json.dump([m for m in old if m["timeline"] not in names] + made, open(os.path.join(EPI, key, "made.json"), "w"))
     if same:
         log("Already made (still in the project, same settings): %s. Not made again." % ", ".join(m["timeline"] for m in same))
-    emit("clips_made", key=key, made=made, failed=bad, folder=CLIPS_BIN + " / To review", warn=sorted(warn), learn=learn,
+    emit("clips_made", key=key, made=made, failed=bad, folder=CLIPS_BIN + " / Clips", warn=sorted(warn), learn=learn,
          archived=archived, same=same)
 
 
@@ -3649,11 +3665,11 @@ def cmd_clip_review(args):
     emit("reviewed", moved=moved, failed=missed)
 
 
-KEEP_BIN = "Keep"
+KEEP_BIN = "Done"
 
 
 def keep_together(p, mp, t):
-    """'Keep this one': the clean clip and its live FLOW builds go to 'FLOW clips / Keep', the one place for what he
+    """'Keep this one': the clean clip and its live FLOW builds go to 'FLOW / Done', the one place for what he
     works on. Builds land next to their source (place_next_to), so every later rebuild lands in Keep too and older
     versions still go to Old. Moved, never deleted; read back. Returns (kept names, failed names)."""
     name = t.GetName()
@@ -4195,16 +4211,14 @@ def cmd_effect_suggest(args):
 
 
 # ---------------------------------------------------------------- hooks placed straight onto a timeline
-HOOK_BIN = "FLOW hooks"
+HOOK_BIN = "Hooks"
 HOOK_SLOT = 900      # frames between the layers stored in a hook library timeline
 HOOK_HOLD = 450      # each stored layer runs this much longer than drawn, so a line can stay up until the hook ends
 
 
 def _hook_bin(mp, sub=None):
     root = mp.GetRootFolder()
-    top = find_folder(root, HOOK_BIN) or mp.AddSubFolder(root, HOOK_BIN)
-    if not top:
-        fail("Couldn't make the '%s' bin in the media pool." % HOOK_BIN)
+    top = _clips_bin(mp, HOOK_BIN)       # FLOW / Hooks
     if not sub:
         return top
     f = find_folder(top, sub) or mp.AddSubFolder(top, sub)

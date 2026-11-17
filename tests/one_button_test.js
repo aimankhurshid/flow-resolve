@@ -18,7 +18,7 @@ await p.addInitScript(()=>{window.FD_RETRY_MS=30;window.__busy=0;window.__calls=
   if(c==='episode_load')return ep();
   if(c==='smart_pass'){s.sm=true;return{type:'smart_done',key:'m_1',n:2}}
   if(c==='proxy_check')return{type:'proxy',ok:true,mode:'1',props:{},file:'/x'};
-  if(c==='clips_make'){s.made=true;return{type:'clips_made',made:[{timeline:'GW-01 Spoken',id:'S01',dur:30,status:'review'}],failed:[],folder:'FLOW clips / To review',archived:[],warn:[]}}
+  if(c==='clips_make'){s.made=true;return{type:'clips_made',made:[{timeline:'GW-01 Spoken',id:'S01',dur:30,status:'review'}],failed:[],folder:'FLOW / Clips',archived:[],warn:[]}}
   return{type:'error',msg:'x '+c}},
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
 await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(500);

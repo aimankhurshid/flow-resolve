@@ -28,7 +28,7 @@ class TL:
     def GetName(self): return self.item.name
 
 
-review, old, hooks = Folder("To review"), Folder(E.OLD_BIN), Folder("FLOW hooks")
+review, old, hooks = Folder("Clips"), Folder(E.OLD_BIN), Folder("Hooks")
 clips = Folder(E.CLIPS_BIN, [review, old])
 root = Folder("Master", [clips, hooks])
 
@@ -52,12 +52,12 @@ def ok(c, m):
 mp = MP()
 src = TL(Item("GW 0m22 - Spoken")); review.clips.append(src.item)
 nt = TL(Item("GW 0m22 - Spoken FLOW v1")); hooks.clips.append(nt.item)      # landed in the current folder
-ok(E.place_next_to(mp, nt, src) == "To review" and nt.item in review.clips and nt.item not in hooks.clips,
+ok(E.place_next_to(mp, nt, src) == "Clips" and nt.item in review.clips and nt.item not in hooks.clips,
    "new timeline must go next to its source")
 
 src2 = TL(Item("GW old")); old.clips.append(src2.item)
 nt2 = TL(Item("GW old FLOW v1")); old.clips.append(nt2.item)
-ok(E.place_next_to(mp, nt2, src2) == "To review" and nt2.item in review.clips, "never leave a new build in the Old bin")
+ok(E.place_next_to(mp, nt2, src2) == "Clips" and nt2.item in review.clips, "never leave a new build in the Old bin")
 
 src3 = TL(Item("my own edit")); root.clips.append(src3.item)
 nt3 = TL(Item("my own edit FLOW v1")); hooks.clips.append(nt3.item)

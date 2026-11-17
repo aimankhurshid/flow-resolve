@@ -233,7 +233,7 @@ body{padding-bottom:26px}
     <div id="hookSummary" class="hint"></div>
     <div class="row"><label class="hint"><input type="checkbox" id="bWm"> Add the campaign's watermark after building</label></div>
     <div class="row" style="margin-top:6px"><label class="hint" title="Edits in the preview reach the built timeline by themselves, about a second after you stop. Off = press Apply yourself."><input type="checkbox" id="liveOn" checked> Live in Resolve</label></div>
-    <div class="row" style="margin-top:6px"><button id="build" disabled title="Makes a whole new timeline. Slower, and the step that froze Resolve before. Use Apply (the blue button above) for edits." style="display:none">Rebuild with my edits</button><button id="keepBtn" disabled title="Move this clip and its FLOW build to FLOW clips › Keep, so what you work on is in one place. Later rebuilds land there too. Nothing is deleted.">Keep in one place</button><span class="hint" id="chgInfo">Edit text, tap a colour dot to change it, click a time to jump there.</span></div>
+    <div class="row" style="margin-top:6px"><button id="build" disabled title="Makes a whole new timeline. Slower, and the step that froze Resolve before. Use Apply (the blue button above) for edits." style="display:none">Rebuild with my edits</button><button id="keepBtn" disabled title="Move this clip and its FLOW build to FLOW › Done, so what you work on is in one place. Later rebuilds land there too. Nothing is deleted.">Keep in one place</button><span class="hint" id="chgInfo">Edit text, tap a colour dot to change it, click a time to jump there.</span></div>
     <div class="bar"><i id="bBar"></i></div>
     <div class="row" style="margin-top:6px"><button id="listView" title="Every caption as a list (text, colour, style). The word strip above does the same, faster.">List view ▸</button><span class="hint">Style words on the strip above; the list is for bulk text fixes.</span></div>
     <div id="tblWrap" style="max-height:360px;overflow:auto;margin-top:8px;display:none"><table id="tbl"></table></div>
@@ -250,7 +250,7 @@ body{padding-bottom:26px}
     <div class="bar"><i id="exBar"></i></div><div class="hint" id="exOut"></div>
   </div>
   <div class="card"><h3>Tidy up <span>(scratch timelines)</span></h3>
-    <div class="row"><button id="tidyGo">Tidy scratch timelines</button><span class="hint" id="tidyHint">Moves old FLOW / TIGHT / ORDER timelines into a "FLOW scratch" bin. Nothing is deleted and the open timeline stays.</span></div>
+    <div class="row"><button id="tidyGo">Tidy scratch timelines</button><span class="hint" id="tidyHint">Moves old FLOW / TIGHT / ORDER timelines into a "FLOW / Temp" bin. Nothing is deleted and the open timeline stays.</span></div>
   </div>
   <div class="card"><h3>Log</h3><div id="log"></div></div>
 </div>
@@ -300,7 +300,7 @@ body{padding-bottom:26px}
       <label class="hint"><input type="checkbox" id="fdPunch"> Punch-in on every other piece</label>
       <label class="hint">Boring parts <select id="fdCutMode"><option value="suggest" selected>Suggest (red markers)</option><option value="cut">Cut them</option><option value="off">Leave alone</option></select></label></div>
     <div class="row"><button id="fdTop">Tick top 10</button><button id="fdNone">Clear</button><button class="pri" id="fdMake" style="flex:1" disabled>Make timelines</button><button id="fdPost" title="Write the post text from the campaign's rules.md and check it against the brief">Post text + check</button></div>
-    <div class="bar"><i id="fdMkBar"></i></div><div class="hint" id="fdMkOut">They go in the media pool bin FLOW clips / To review. Nothing is rendered.</div></div>
+    <div class="bar"><i id="fdMkBar"></i></div><div class="hint" id="fdMkOut">They go in the media pool bin FLOW / Clips. Nothing is rendered.</div></div>
 </div>
 <div class="col" id="fdRight">
   <div class="card"><h3>Clips <span id="fdCount"></span></h3><div class="pills" id="fdChips"></div><div id="fdList"></div></div>
@@ -877,7 +877,7 @@ async function build(){if(!plan)return;
      !confirm('Resolve has '+lastOpen.tl+' open, but these captions are for '+analysis.timeline+'. Build '+analysis.timeline+' anyway?'))return;$('build').disabled=true;$('bBar').style.width='10%';log('Building…');
   const r=await runJob('build',plan);$('build').disabled=false;$('bBar').style.width='100%';
   if(r&&r.type==='built'){built=r;if(r.plan_captions)plan.captions=r.plan_captions;if(r.hooks)plan.hooks=r.hooks;if(r.fonts)plan.fonts=r.fonts;if(r.base_size)plan.base_size=r.base_size;   // hooks went back on: the engine's saved plan is the truth
-    if(!pvInfo||pvInfo.key!==plan.key)setTimeout(()=>lpLoad(),0);log('Built '+r.timeline+': '+r.verified+'/'+r.captions+' captions verified, '+r.hook_layers+' hook layers'+(r.problems.length?' · problems at '+r.problems.join(','):'')+(r.archived&&r.archived.length?' · '+r.archived.length+' older version(s) moved to Old (delete me)':''));
+    if(!pvInfo||pvInfo.key!==plan.key)setTimeout(()=>lpLoad(),0);log('Built '+r.timeline+': '+r.verified+'/'+r.captions+' captions verified, '+r.hook_layers+' hook layers'+(r.problems.length?' · problems at '+r.problems.join(','):'')+(r.archived&&r.archived.length?' · '+r.archived.length+' older version(s) moved to Temp':''));
     $('preview').disabled=false;$('pvHook').disabled=!plan.hook;origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));plan.captions.forEach(c=>{c.edited=false});liveSig=liveSigNow();chgCount();saveDraft(true);wsBuild();if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed'+(r&&r.msg?': '+r.msg:'.'))}
 $('build').onclick=build;
 
@@ -1144,9 +1144,9 @@ $('tidyGo').onclick=async()=>{const b=$('tidyGo');b.disabled=true;
     if(!r||r.type!=='scratch'){toast((r&&r.msg)||'Could not check the timelines.','err');return}
     if(!r.names.length){toast('Nothing to tidy.','ok');log('Tidy: no scratch timelines found.');return}
     const show=r.names.slice(0,12).join('\n')+(r.names.length>12?'\n…and '+(r.names.length-12)+' more':'');
-    if(!confirm('Move these '+r.names.length+' timelines into the "FLOW scratch" bin?\nNothing is deleted.\n\n'+show))return;
+    if(!confirm('Move these '+r.names.length+' timelines into the "FLOW / Temp" bin?\nNothing is deleted.\n\n'+show))return;
     const d=await runJob('scratch',{apply:true});
-    if(d&&d.type==='scratch'){toast('Moved '+d.moved+' timelines to "FLOW scratch".','ok');log('Tidy: moved '+d.moved+' timelines to the FLOW scratch bin.')}
+    if(d&&d.type==='scratch'){toast('Moved '+d.moved+' timelines to "FLOW / Temp".','ok');log('Tidy: moved '+d.moved+' timelines to the FLOW scratch bin.')}
     else toast((d&&d.msg)||'Tidy failed.','err')}
   finally{b.disabled=false}};
 
@@ -1386,7 +1386,7 @@ $('fdMake').onclick=async()=>{if(!fd.ep)return;document.querySelectorAll('#fdLis
       if(again&&again.type==='clips_made'){r.made=r.made.concat(again.made);r.archived=(r.archived||[]).concat(again.archived||[]);r.failed=(r.failed||[]).concat(again.failed||[]);r.same=[]}}
     if(r&&r.type==='clips_made'){same=same.concat(r.same||[]);const mm=r.made.map(m=>({...m,key}));fd.made=[...fd.made.filter(m=>!mm.some(x=>x.timeline===m.timeline)),...mm];if(r.learn)lrn.push(r.learn);n+=r.made.length;gone+=(r.archived||[]).length;bad=bad.concat(r.failed);folder=r.folder;(r.warn||[]).forEach(w=>{if(!warns.includes(w))warns.push(w)})}else bad.push(key)}
   $('fdMake').disabled=false;$('fdMkBar').style.width='100%';
-  $('fdMkOut').textContent=(same.length?'Already made, not made again: '+same.map(m=>m.timeline).join(', ')+'. ':'')+'Made '+n+' timelines in '+(folder||'FLOW clips / To review')+(gone?(' · '+gone+' older version'+(gone===1?'':'s')+' moved to Old (delete me)'):'')+(bad.length?(' · '+bad.length+' failed: '+bad.join(', ')):'')+'.'+(warns.length?(' '+warns.join(' ')):'')+(lrn.length?(' Video type: '+lrn.map(l=>l.type).join(', ')+'. Cut model trained on '+(lrn[0].n||0)+' sentences'+(lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)?((lrn[0].mode==='cut'?', cut applied in ':', red Cut? markers in ')+lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)+' clips.'):', nothing to cut.')):'');fdRev()};
+  $('fdMkOut').textContent=(same.length?'Already made, not made again: '+same.map(m=>m.timeline).join(', ')+'. ':'')+'Made '+n+' timelines in '+(folder||'FLOW / Clips')+(gone?(' · '+gone+' older version'+(gone===1?'':'s')+' moved to Temp'):'')+(bad.length?(' · '+bad.length+' failed: '+bad.join(', ')):'')+'.'+(warns.length?(' '+warns.join(' ')):'')+(lrn.length?(' Video type: '+lrn.map(l=>l.type).join(', ')+'. Cut model trained on '+(lrn[0].n||0)+' sentences'+(lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)?((lrn[0].mode==='cut'?', cut applied in ':', red Cut? markers in ')+lrn.reduce((a,l)=>a+Object.keys(l.cuts||{}).length,0)+' clips.'):', nothing to cut.')):'');fdRev()};
 // post text + pre-flight from the campaign's rules.md (nothing campaign-specific lives in FLOW)
 $('fdPost').onclick=async()=>{const items=fd.made.map(m=>({key:m.key||(fd.ep&&fd.ep.key),id:m.id,timeline:m.timeline,dur:m.dur}));
   if(!items.length){$('fdMkOut').textContent='Make some timelines first.';return}
@@ -1432,10 +1432,10 @@ function fdRev(){const all=fd.made;$('fdRevCard').style.display=all.length?'bloc
 async function fdReview(i,st){const m=fd.made[i];if(!m)return;
   if(!fd.ep){$('fdMkOut').textContent='Pick the video again (left side) first, then press '+st+'.';return}
   if(fd.revBusy)return;
-  const undo=m.status===st;if(undo)st='review';       // pressing the button that is already on un-selects it: back to To review
+  const undo=m.status===st;if(undo)st='review';       // pressing the button that is already on un-selects it: back to Clips
   fd.revBusy=true;$('fdMkOut').textContent=undo?'Un-selecting…':'Moving to '+st+'…';
   try{const r=await runJob('clip_review',{key:m.key||fd.ep.key,items:[{timeline:m.timeline,id:m.id,status:st,reason:m.reason||''}]});
-    if(r&&r.type==='reviewed'&&r.moved.length){m.status=st;if(!undo)fd.cur=Math.min(fd.made.length-1,i+1);fdRev();$('fdMkOut').textContent=undo?'Un-selected: back in FLOW clips / To review.':'Marked '+st+': moved to FLOW clips / '+({keep:'Keep',skip:'Skip',fix:'Fix'}[st]||st)+'.'}
+    if(r&&r.type==='reviewed'&&r.moved.length){m.status=st;if(!undo)fd.cur=Math.min(fd.made.length-1,i+1);fdRev();$('fdMkOut').textContent=undo?'Un-selected: back in FLOW / Clips.':'Marked '+st+': moved to FLOW / '+({keep:'Done',skip:'Clips',fix:'Clips'}[st]||st)+'.'}
     else{const why=((r&&r.failed||[]).join(', '))||(r&&r.msg)||'unknown';log('Could not move it: '+why+' (was it renamed?)');$('fdMkOut').textContent='Could not move it: '+why}
   }finally{fd.revBusy=false}}
 document.addEventListener('keydown',e=>{if($('findView').style.display==='none'||/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||'')))return;const n=fd.made.length;if(!n)return;

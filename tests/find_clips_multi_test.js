@@ -11,7 +11,7 @@ await p.addInitScript(()=>{window.__eps=[];window.__make=[];window.__rev=[];
   if(c==='episode'){window.__eps.push(a);return mk(a.file.includes('vid1')?1:2)}
   if(c==='episode_load')return mk(a.key==='m_1'?1:2);
   if(c==='proxy_check')return{type:'proxy',ok:a.file&&a.file.includes('vid1'),mode:'0',props:{},file:a.file};
-  if(c==='clips_make'){window.__make.push(a);return{type:'clips_made',key:a.key,folder:'FLOW clips / To review',failed:[],made:a.clips.map(k=>({id:k.id,variant:'spoken',timeline:a.key+' '+k.id,dur:20,status:'review',tags:k.tags,why:k.why,start:k.start,end:k.end}))}}
+  if(c==='clips_make'){window.__make.push(a);return{type:'clips_made',key:a.key,folder:'FLOW / Clips',failed:[],made:a.clips.map(k=>({id:k.id,variant:'spoken',timeline:a.key+' '+k.id,dur:20,status:'review',tags:k.tags,why:k.why,start:k.start,end:k.end}))}}
   if(c==='clip_review'){window.__rev.push(a);return{type:'reviewed',moved:a.items.map(i=>i.timeline),failed:[]}}
   return{type:'error',msg:'x '+c}},
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>['/v/vid1.mp4','/v/vid2.mp4'],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});

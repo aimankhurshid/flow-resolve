@@ -14,7 +14,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__args={};
   if(c==='episode')return ep;if(c==='episode_load')return ep;
   if(c==='proxy_check')return{type:'proxy',ok:false,mode:'0',props:{Proxy:'None'},file:'/x/ep.mp4'};
   if(c==='clip_preview')return{type:'clip_preview',id:a.id,path:'/x/pv.mp4'};
-  if(c==='clips_make')return{type:'clips_made',key:'m_1',folder:'FLOW clips / To review',failed:[],made:a.clips.flatMap(k=>a.variants.filter(v=>v!=='context'||k.setup).filter(v=>v!=='reorder').map(v=>({id:k.id,variant:v,timeline:k.id+' '+v,dur:20,status:'review',tags:k.tags,why:k.why,start:k.start,end:k.end})))};
+  if(c==='clips_make')return{type:'clips_made',key:'m_1',folder:'FLOW / Clips',failed:[],made:a.clips.flatMap(k=>a.variants.filter(v=>v!=='context'||k.setup).filter(v=>v!=='reorder').map(v=>({id:k.id,variant:v,timeline:k.id+' '+v,dur:20,status:'review',tags:k.tags,why:k.why,start:k.start,end:k.end})))};
   if(c==='clip_review')return{type:'reviewed',moved:a.items.map(i=>i.timeline),failed:[]};
   if(c==='rename_family'){window.__rn=a;return{type:'renamed',renamed:{[a.timeline]:a.name+' Spoken'},old_key:'a',new_key:'b',family:[]}}
   if(c==='rename_tag'){window.__rt=a;return{type:'tag_renamed',old:a.old,new:a.new,renamed:{}}}
