@@ -852,6 +852,7 @@ function wsApply(kind,val){const r=wsRange();if(!r||!plan)return;
   if(kind==='style'){ws.a=ws.b=-1;wsHooksClose()}
   if(kind==='own')wsHooksClose();   // old cards were for the separate captions; the pick stays so Suggest works on the new one
   renderPlan(true);chgCount();lpFrame();
+  if(kind==='own'&&wsRange())wsHookOpen();   // Aiman 2026-11-18: the new caption's styles and hooks come up by themselves
   if(kind==='style')$('wsHint').textContent='Style pending: '+val+'. Press Apply changes; a different template may need Rebuild (the blue button tells you).'}
 // Hook ↑: the library's animated hooks, ranked for the selected words (engine: hook_suggest); the plan keeps ONE hook
 function wsHooksClose(){ws.hk=null;const H=$('wsHooks');H.style.display='none';H.innerHTML=''}
