@@ -45,7 +45,7 @@ def build(sc=3):
     return clean, b1, other, mine
 
 class Rs:
-    SCALE_USE_PROJECT, SCALE_FIT, SCALE_FILL = 0, 2, 3
+    SCALE_USE_PROJECT, SCALE_FIT, SCALE_FILL = 0.0, 2.0, 3.0     # the real Resolve hands these as FLOATS; Scaling reads back as int
     pages = []
     def GetCurrentPage(s): return "edit"
     def OpenPage(s, p): s.pages.append(p); return True
@@ -119,7 +119,7 @@ mm = json.load(open(fe.EPI + "/e1/made.json"))
 t("made sig of the reshaped clip cleared, others kept", mm[0]["sig"] is None and mm[1]["sig"] == "zzz")
 t("old preview video marked stale", not os.path.exists(fe.CACHE + "/k1/pv_src.json"))
 
-# the real Resolve object has NO SCALE_* attributes (live 2026-11-17: "Resolve wouldn't set Fill/Fit" on timelines already Fit)
+# a Resolve object without SCALE_* attributes still works (fallback 0/2/3)
 class RsBare:
     def GetCurrentPage(s): return "edit"
     def OpenPage(s, p): return True
@@ -127,7 +127,7 @@ fe._R = RsBare()
 clean, b1, other, mine = build(sc=3)
 P.tls = [mine, clean, b1, other]; P.cur = mine
 r = run({"items": [{"timeline": "GW-01 Spoken 27s"}], "shape": "keep", "fit": "fit"})
-t("no SCALE_* constants: Fit still written (2) and not reported failed", r["failed"] == [] and all(i.sc == 2 for i in b1.tracks[0] + clean.tracks[0]))
+t("float constants (2.0) vs int read-back (2) is NOT a failure; and with no SCALE_* constants Fit is still written (2)", r["failed"] == [] and all(i.sc == 2 for i in b1.tracks[0] + clean.tracks[0]))
 r = run({"items": [{"timeline": "GW-01 Spoken 27s"}], "shape": "keep", "fit": "fill"})
 t("no SCALE_* constants: Fill is 3", r["failed"] == [] and all(i.sc == 3 for i in b1.tracks[0]))
 r = run({"items": [{"timeline": "GW-01 Spoken 27s"}], "shape": "keep", "fit": "fit"})

@@ -3303,9 +3303,17 @@ def _set_shape(t, shape):
 SCALE_VALUES = {"project": 0, "fit": 2, "fill": 3}    # TimelineItem "Scaling": Resolve has no named constants for these (read live: Fit = 2)
 
 
+def same_scaling(a, b):
+    """Resolve hands the SCALE_* constants as floats (2.0) but reads a clip's Scaling back as an int (2): compare as numbers
+    (live 2026-11-17: comparing the text '3' with '3.0' reported every successful Fill/Fit write as refused)."""
+    try:
+        return float(a) == float(b)
+    except (TypeError, ValueError):
+        return False
+
+
 def scale_const(mode):
-    """Scaling value for 'fill' / 'fit' / anything else = project default. The scripting object has no SCALE_* attributes
-    (live 2026-11-17: getattr gave None, so every Fill/Fit write was reported as refused); use them only if a mock/newer API has them."""
+    """Scaling value for 'fill' / 'fit' / anything else = project default: Resolve's own SCALE_* constant, else 0 / 2 / 3."""
     key = mode if mode in ("fill", "fit") else "project"
     got = getattr(R(), "SCALE_" + ("USE_PROJECT" if key == "project" else key.upper()), None)
     return SCALE_VALUES[key] if got is None else got
@@ -3991,7 +3999,7 @@ def reshape_timeline(p, t, shape, fit, warn):
                 have = it.GetProperty("Scaling")
             except Exception:
                 have = None
-            if const is None or have is None or str(have) != str(const):
+            if const is None or have is None or not same_scaling(have, const):
                 todo.append(it)
         return todo
 
@@ -4107,10 +4115,10 @@ def cmd_shape_now(args):
     vals = set()
     for it in footage_items(t):
         try:
-            vals.add(str(it.GetProperty("Scaling")))
+            vals.add(int(float(it.GetProperty("Scaling"))))
         except Exception:
             vals.add("?")
-    names = {str(v): k for k, v in SCALE_VALUES.items()}
+    names = {v: k for k, v in SCALE_VALUES.items()}
     fit = names.get(next(iter(vals))) if len(vals) == 1 else ("mixed" if vals else None)
     emit("shape_now", timeline=t.GetName(), shape=shape, fit=fit, w=w, h=h)
 
