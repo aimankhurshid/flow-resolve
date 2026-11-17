@@ -876,7 +876,8 @@ async function build(){if(!plan)return;
   if(lastOpen&&lastOpen.key&&(lastOpen.kind==='clip'||lastOpen.kind==='build')&&analysis&&lastOpen.key!==plan.key&&
      !confirm('Resolve has '+lastOpen.tl+' open, but these captions are for '+analysis.timeline+'. Build '+analysis.timeline+' anyway?'))return;$('build').disabled=true;$('bBar').style.width='10%';log('Building…');
   const r=await runJob('build',plan);$('build').disabled=false;$('bBar').style.width='100%';
-  if(r&&r.type==='built'){built=r;if(r.plan_captions)plan.captions=r.plan_captions;if(r.hooks)plan.hooks=r.hooks;if(r.fonts)plan.fonts=r.fonts;if(r.base_size)plan.base_size=r.base_size;   // hooks went back on: the engine's saved plan is the truth
+  if(r&&r.type==='built'){built=r;if(r.plan_captions){plan.captions=r.plan_captions;renderPlan(true)}   // new list = redraw the table, else chgCount reads stale rows and throws (bug 2026-11-17: button stuck on "Rebuild 2 changes")
+if(r.hooks)plan.hooks=r.hooks;if(r.fonts)plan.fonts=r.fonts;if(r.base_size)plan.base_size=r.base_size;   // hooks went back on: the engine's saved plan is the truth
     if(!pvInfo||pvInfo.key!==plan.key)setTimeout(()=>lpLoad(),0);log('Built '+r.timeline+': '+r.verified+'/'+r.captions+' captions verified, '+r.hook_layers+' hook layers'+(r.problems.length?' · problems at '+r.problems.join(','):'')+(r.archived&&r.archived.length?' · '+r.archived.length+' older version(s) moved to Temp':''));
     $('preview').disabled=false;$('pvHook').disabled=!plan.hook;origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));plan.captions.forEach(c=>{c.edited=false});liveSig=liveSigNow();chgCount();saveDraft(true);wsBuild();if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed'+(r&&r.msg?': '+r.msg:'.'))}
 $('build').onclick=build;
