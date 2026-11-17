@@ -487,7 +487,21 @@ async function followTo(s){saveDraft(true);flog('switching to '+(s.base||s.timel
   followMsg('<b>'+esc(s.base||s.timeline)+'</b> isn\'t analysed yet (a few minutes the first time).','<button id="flAn">Analyze it</button><button id="flNo">Not now</button>');
   $('flAn').onclick=()=>{followHide();analyze(false)};$('flNo').onclick=()=>{followStay=s.open_key;followHide()}}
 $('keepBtn').onclick=keepHere;
-$('refresh').onclick=()=>{status();if($('findView').style.display!=='none')fdNow(true)};
+// Refresh (Aiman 2026-11-18: "does it do anything?"): always says what happened; busy Resolve = tries again by itself;
+// nothing loaded yet = loads the clip Resolve has open (was: only the header text changed, Analyze needed)
+let rfTries=0;
+async function refreshNow(auto){const b=$('refresh');if(b.disabled&&!auto)return;if(!auto)rfTries=0;clearTimeout(window.__rfT);b.disabled=true;b.textContent='Refreshing…';
+  try{const s=await status({noFollow:true});
+    if(!s||s.error||s.type==='error'){log('Refresh: the engine didn\'t answer'+(s&&(s.msg||s.error)?' ('+(s.msg||s.error)+')':'')+'.');return}
+    if(s.type==='busy'){if(rfTries++<3){log('Refresh: Resolve is busy ('+(s.holder||'another job')+'). Trying again in a few seconds…');window.__rfT=setTimeout(()=>refreshNow(true),window.__RF_RETRY||8000)}
+      else log('Refresh: Resolve is still busy. Press Refresh again in a moment.');return}
+    if(!s.resolve){log('Refresh: Resolve not reachable. Is it open with the project loaded?');return}
+    const ok=s.timeline&&!['none','hook_lib','orphan'].includes(s.open_kind||'clip');
+    let r;if(!analysis&&ok){followTo(s);r='switch'}else r=follow(s);
+    log('Refresh: Resolve has '+(s.timeline||'no timeline')+' open'+(r==='same'?', FLOW is on it.':r==='switch'?', loading it.':r==='ask'?': switch or stay? (bar above)':r==='wait'?', a job is still running: FLOW follows when it ends.':'.'));
+    if($('findView').style.display!=='none')await fdNow(true)}
+  finally{b.disabled=false;b.textContent='Refresh'}}
+$('refresh').onclick=()=>refreshNow();
 
 async function analyze(force){$('analyze').disabled=true;$('anBar').style.width='5%';log('Analyzing…');
   const r=await runJob('analyze',{force});$('analyze').disabled=false;$('anBar').style.width='100%';
