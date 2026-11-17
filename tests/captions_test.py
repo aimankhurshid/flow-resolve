@@ -123,7 +123,7 @@ assert r["hook"]["mode"] == "adapt" and not r["hook"].get("auto_adapt")
 print("hook adapts to the speech ok")
 
 
-# animated hook suggestions for selected words (the 21 library styles, fit to the words, never CTA / $$$ styles)
+# animated hook suggestions for selected words (the 21 library styles, fit to the words, never CTA styles; $$$ is decor)
 CAT = [{"id": 1, "family": "Shine", "start": 0, "end": 42, "layers": [[0, 42, 3, "x", "Let's be", .2], [6, 42, 4, "x", "Honest", .2]]},
        {"id": 3, "family": "Shine", "start": 0, "end": 54, "layers": [[0, 54, 3, "x", "This", .2], [5, 49, 4, "x", "Took", .2], [8, 46, 5, "x", "30", .2], [14, 40, 6, "x", "Seconds", .2]]},
        {"id": 7, "family": "Shine", "start": 0, "end": 37, "layers": [[0, 37, 3, "x", "Double your", .2], [8, 29, 4, "x", "$$$", .2], [8, 29, 5, "x", "Income", .2]]},
@@ -134,8 +134,9 @@ os.makedirs(E.TOOLS, exist_ok=True); json.dump(CAT, open(E.HOOKS_CAT, "w"))
 W4 = [["its", 1000, 1010], ["a", 1011, 1016], ["morning", 1017, 1040], ["radio", 1041, 1062]]          # 62 frames spoken
 ops = E.suggest_hooks(W4, 30, CAT, limit=6)
 ids = [o["id"] for o in ops]
-assert 9 not in ids and 7 not in ids, ("a Comment-style or $$$ style was offered", ids)
-assert 3 in ids and 1 in ids and 13 in ids, ids
+assert 9 not in ids, ("a Comment-style was offered", ids)
+assert all("$$$" in o["texts"] for o in ops if o["id"] == 7), ("the $$$ decor layer keeps its text", ops)
+assert 1 in ids and 13 in ids, ids        # #3 (4 lines) would end a line on "a": ranked below (Shine keeps 2)
 assert all(len(o["texts"]) == o["layers"] and all(t.strip() for t in o["texts"]) for o in ops), ops
 assert [o["id"] for o in E.suggest_hooks(W4[:1], 30, CAT)] == [], "one word can't fill 2+ layers"
 styles = [{"name": n, "file": n + ".mp4"} for n in ("Glow Pop Up", "Border Fade", "Shine Word Fade", "Minimal Letter Typewriter")]

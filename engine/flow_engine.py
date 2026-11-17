@@ -8,7 +8,7 @@ Commands (JSON events are printed one per line on stdout):
   preview <args.json>    -> fast low-res render of a frame range
   status                 -> environment check
 """
-import sys, os, json, re, glob, zipfile, uuid, subprocess, hashlib, time, shutil, math, array
+import sys, os, json, re, glob, zipfile, uuid, subprocess, hashlib, time, shutil, math, array, itertools
 from datetime import datetime, timezone
 
 TOOLS = os.environ.get("FLOW_TOOLS", "/Volumes/AimanTB/Resolve_Work/FlowTools")
@@ -1444,28 +1444,110 @@ def archive_old_makes(p, base, new_name):
     return [t.GetName() for t in old]
 
 
-def split_for_layers(words, layer_texts):
-    """Split hook words into len(layer_texts) chunks, proportional to the preset's original text lengths."""
-    n = len(layer_texts)
-    if n == 1:
-        return [words]
-    tot_o = sum(max(1, len(x.strip())) for x in layer_texts)
-    tot = sum(len(w[0]) + 1 for w in words)
-    chunks, i = [], 0
-    for k in range(n):
-        if k == n - 1:
-            chunks.append(words[i:])
+HOOK_FUNC_WORDS = set("""the a an of to your my our their his her its and or but for in on at by with from into
+about as than that if so is are was were be been just very""".split())
+HOOK_PUNCH_SIZE = 0.3     # a hook layer drawn this big is a punch line for one strong word ('30', 'EDITOR', 'wasting')
+
+
+def hook_decor(text):
+    """A decor layer ('$$$') has no letters or digits: it takes no words and keeps its own text."""
+    return not re.search(r"[A-Za-z0-9]", text or "")
+
+
+def _bare(w):
+    return re.sub(r"[^A-Za-z0-9']+", "", w).lower()
+
+
+def _chunk_value(ch, sample, punch, last):
+    """0..1: how well one chunk of words suits one hook layer."""
+    txt = " ".join(w[0] for w in ch)
+    r = max(1, len(txt.strip())) / float(max(1, len(sample.strip())))
+    close = max(0.0, 1 - abs(math.log(r)) / math.log(3))     # about as much text as the layer was drawn for
+    shape = 1.0
+    if punch:                                                 # one short strong word
+        if len(ch) == 1:
+            b = _bare(ch[0][0])
+            strong = NUM_RE.search(ch[0][0]) or b in STRONG_WORDS or (len(b) >= 5 and b not in HOOK_FUNC_WORDS)
+            shape = 1.0 if strong else 0.55
+            if b in HOOK_FUNC_WORDS:
+                shape = 0.1
+        else:
+            shape = max(0.0, 0.45 - 0.2 * (len(ch) - 2))
+    v = 0.6 * close + 0.4 * shape
+    if not last:
+        if _bare(ch[-1][0]) in HOOK_FUNC_WORDS:               # 'the secret to' / 'growing': never leave a line hanging
+            v -= 1.0
+        if re.search(r"[,.!?;:]$", ch[-1][0]):
+            v += 0.2
+    if any(re.search(r"[,.!?;:]$", w[0]) for w in ch[:-1]):  # a sentence break inside a line reads badly
+        v -= 0.2
+    return max(0.0, min(1.0, v))
+
+
+def split_hook_words(words, layers):
+    """Split the words across a hook's layers (sorted by start): chunks keep word order and every word layer gets at
+    least one word. Brute force over the split points (<= 10 words, <= 4 layers) and keep the best score. Decor layers
+    get []. Returns (chunks, fit 0..1)."""
+    slots = [k for k, l in enumerate(layers) if not hook_decor(l[4])]
+    chunks = [[] for _ in layers]
+    m, n = len(slots), len(words)
+    if not m or not n:
+        return chunks, 0.0
+    if n < m:                                                 # too few words: one each, the rest stay empty
+        for k, w in zip(slots, words):
+            chunks[k] = [w]
+        return chunks, 0.0
+    best, best_v = None, -1.0
+    for cuts in itertools.combinations(range(1, n), m - 1):
+        b = (0,) + cuts + (n,)
+        v = 0.0
+        for j, k in enumerate(slots):
+            l = layers[k]
+            v += _chunk_value(words[b[j]:b[j + 1]], l[4] or "", float(l[5] or 0) >= HOOK_PUNCH_SIZE, j == m - 1)
+        if v > best_v + 1e-9:
+            best, best_v = b, v
+    for j, k in enumerate(slots):
+        chunks[k] = words[best[j]:best[j + 1]]
+    return chunks, best_v / m
+
+
+def hook_layer_texts(words, layers):
+    """(chunks, texts) for a hook's layers sorted by start. Decor layers keep their own text. The engine decides the
+    split; the panel only shows the texts."""
+    chunks, _ = split_hook_words(words, layers)
+    texts = [(l[4] or "") if hook_decor(l[4]) else " ".join(w[0] for w in ch) for ch, l in zip(chunks, layers)]
+    return chunks, texts
+
+
+def write_hook_lines(tools, layers, chunks):
+    """Write the chunks into a placed hook copy's text tools (in start order). Decor tools ('$$$', read from the tool
+    itself because two layers can start on one frame) are left alone: no Fusion edit. Word tools get the word layers'
+    chunks in order and shrink when the text is longer than the sample."""
+    word_layers = [(l, ch) for l, ch in zip(layers, chunks) if not hook_decor(l[4])]
+    k = 0
+    for x in tools:
+        if hook_decor(x.GetInput("StyledText") or ""):
+            continue
+        if k >= len(word_layers):
             break
-        target = tot * sum(max(1, len(x.strip())) for x in layer_texts[:k + 1]) / tot_o
-        acc = sum(len(w[0]) + 1 for w in words[:i])
-        j = i
-        while j < len(words) - (n - k - 1) and acc + len(words[j][0]) + 1 <= target + 2:
-            acc += len(words[j][0]) + 1
-            j += 1
-        j = max(j, i + 1)
-        chunks.append(words[i:j])
-        i = j
-    return chunks
+        l, ch = word_layers[k]
+        k += 1
+        text = " ".join(w[0] for w in ch)
+        sz = float(x.GetInput("Size") or l[5] or 0.15)
+        sz *= min(1.0, max(1, len((l[4] or "").strip())) / max(1, len(text)) * 1.15)
+        x.SetInput("StyledText", text)
+        x.SetInput("Size", round(sz, 4))
+    return k
+
+
+def hook_layer_el(hxml, l):
+    """The hook library element for one layer, found on the layer's own track (two layers can start on one frame)."""
+    vt = [t for t in re.findall(r"<Sm2TiTrack DbId=.*?</Sm2TiTrack>", hxml, re.S) if "<Type>0</Type>" in t]
+    if 0 < l[2] <= len(vt):
+        hit = el_at(clip_elements(vt[l[2] - 1]), 108000 + l[0])
+        if hit:
+            return hit
+    return el_at(clip_elements(hxml), 108000 + l[0])
 
 
 # ---------------------------------------------------------------- build
@@ -1816,7 +1898,6 @@ def _build(p, src, plan, temps, hooks=()):
     hook_items = []
     if hook_meta:
         hz, hseq, hxml = drt_seq(HOOKS_DRT)
-        hels = clip_elements(hxml)
         a, b = hook["range"]
         layers = sorted(hook_meta["layers"], key=lambda l: l[0])
         h0 = hook_meta["start"]
@@ -1826,8 +1907,7 @@ def _build(p, src, plan, temps, hooks=()):
             texts = (texts + [""] * len(layers))[:len(layers)]
             chunks = None
         else:
-            chunks = split_for_layers(hook.get("words", []), [l[4] or "" for l in layers])
-            texts = [" ".join(w[0] for w in ch) for ch in chunks]
+            chunks, texts = hook_layer_texts(hook.get("words", []), layers)
         hend = (hook_end(hook["words"], fps, next_word_start(plan["key"], int(hook["words"][-1][1])))
                 if hook.get("words") and hook.get("mode") != "neo" else max(b, a + plen))
         for k, l in enumerate(layers):
@@ -1839,13 +1919,14 @@ def _build(p, src, plan, temps, hooks=()):
                 st = a + int((l[0] - h0) * (b - a) / max(plen, 1))
             else:
                 st = a + (l[0] - h0)
-            e = el_at(hels, 108000 + l[0])
+            e = hook_layer_el(hxml, l)
             if not e:
                 fail("Hook style #%s is missing a layer in the hook library file." % hook["preset"])
             tr = hook_tracks[k]
             xml = xml.replace(vtracks[tr - 1], fill(vtracks[tr - 1], clone(e, 108000 + l[0], st, hend - st)), 1)
             vtracks[tr - 1] = [t for t in re.findall(r"<Sm2TiTrack DbId=.*?</Sm2TiTrack>", xml, re.S) if "<Type>0</Type>" in t][tr - 1]
-            hook_items.append({"track": tr, "start": st, "text": texts[k], "orig": l[4] or "", "orig_size": l[5]})
+            hook_items.append({"track": tr, "start": st, "text": texts[k], "orig": l[4] or "", "orig_size": l[5],
+                               "decor": hook_decor(l[4])})
 
     if pill:   # title pill across the whole clip, on its own track above everything
         pe = clone(style_el[pill["style"]][1], style_el[pill["style"]][0], pill["start"], max(1, pill["end"] - pill["start"]))
@@ -1927,6 +2008,9 @@ def _build(p, src, plan, temps, hooks=()):
         x = text_tool(its[0]) if its else None
         if not x:
             bad.append(hi["start"])
+            continue
+        hi["tool"] = x
+        if hi.get("decor"):                    # '$$$' keeps its own text and size: no Fusion edit
             continue
         sz = float(x.GetInput("Size") or 0.15)
         o_len = max(1, len(hi["orig"].strip()))
@@ -4918,9 +5002,9 @@ HOOK_PICK_MAX = HOOK_MAX_WORDS + 3     # most words an animated hook can carry a
 
 def suggest_hooks(words, fps, cat, limit=4):
     """Rank the hook styles for the words someone selected. words = [[text, startFrame, endFrame], ...].
-    A style fits when it has no more layers than there are words, each layer gets about as much text as the style was
-    drawn for, and it doesn't run on long after the words were said (that would sit on top of the next captions).
-    Styles that are really calls to action (Comment "text", $$$ decor layers) are left out: they can't say the clip's words."""
+    The fit is the score of the best split of the words across the style's layers (split_hook_words: punch layers get
+    one strong word, lines break at punctuation, never end on 'the/to/your', each line about as long as the sample).
+    Decor layers ($$$) keep their own text. Calls to action (Comment "text") are left out: they can't say the clip's words."""
     n = len(words)
     if not n:
         return []
@@ -4931,18 +5015,14 @@ def suggest_hooks(words, fps, cat, limit=4):
     for h in cat:
         layers = sorted(h["layers"], key=lambda l: l[0])
         texts = [(l[4] or "") for l in layers]
-        if any(re.search(r'\$|"text"', t) for t in texts) or n < len(layers):
+        need = sum(1 for t in texts if not hook_decor(t))
+        if any('"text"' in t for t in texts) or not need or n < need:
             continue
-        chunks = split_for_layers(words, texts)
-        ct = [" ".join(w[0] for w in ch) for ch in chunks]
-        close = []
-        for t, o in zip(ct, texts):
-            r = max(1, len(t.strip())) / float(max(1, len(o.strip())))
-            close.append(max(0.0, 1 - abs(math.log(r)) / math.log(3)))
-        fit = sum(close) / len(close)
+        chunks, fit = split_hook_words(words, layers)
+        ct = [t if hook_decor(t) else " ".join(w[0] for w in ch) for ch, t in zip(chunks, texts)]
         plen = hook_end(words, fps) - words[0][1]                # the hook ends with the picked words now
         hidden = 0.0    # it never runs over the next spoken word any more (hook_end stops there), so it hides nothing
-        score = fit - 0.18 * hidden
+        score = fit - 0.18 * hidden + 0.02 * (need - 2)          # same fit: the richer 3/4-line look wins
         out.append({"id": h["id"], "family": h.get("family", ""), "layers": len(layers), "texts": ct, "plen": plen,
                     "secs": round(max(plen, span) / fps, 1), "hidden": round(hidden, 1), "fit": int(round(100 * fit)),
                     "score": round(score, 3)})
@@ -5326,10 +5406,10 @@ def _hook_apply(args):
     words = [w for w in (args.get("words") or []) if str(w[0]).strip()]
     meta = hook_meta_of(args.get("preset") or 0)
     layers = sorted(meta["layers"], key=lambda l: l[0])
-    if len(words) < len(layers):
-        fail("Hook style #%d has %d lines. Select at least %d words." % (meta["id"], len(layers), len(layers)))
-    chunks = split_for_layers(words, [l[4] or "" for l in layers])
-    texts = [" ".join(w[0] for w in ch) for ch in chunks]
+    need = sum(1 for l in layers if not hook_decor(l[4]))
+    if len(words) < need:
+        fail("Hook style #%d has %d lines. Select at least %d words." % (meta["id"], need, need))
+    chunks, texts = hook_layer_texts(words, layers)
     a, b = int(words[0][1]), int(words[-1][2])
     hend = hook_end(words, fps_of(t), next_word_start(args.get("key"), int(words[-1][1])) if args.get("key") else None)
     pf = os.path.join(CACHE, args.get("key") or "", "plan.json")
@@ -5356,14 +5436,12 @@ def _hook_apply(args):
         if mpi:
             mp.MoveClips([mpi], _hook_bin(mp, "used"))
         items = sorted(copy.GetItemListInTrack("video", 1) or [], key=lambda i: i.GetStart())
-        for k, l in enumerate(layers):
-            x = text_tool(items[k]) if k < len(items) else None
-            if not x:
+        tools = [text_tool(it) for it in items[:len(layers)]]
+        for k in range(len(layers)):
+            if k >= len(tools) or not tools[k]:
                 fail("Hook style #%d: couldn't write line %d. Nothing was placed." % (meta["id"], k + 1))
-            sz = float(x.GetInput("Size") or l[5] or 0.15)
-            sz *= min(1.0, max(1, len((l[4] or "").strip())) / max(1, len(texts[k])) * 1.15)
-            x.SetInput("StyledText", texts[k])
-            x.SetInput("Size", round(sz, 4))
+        if write_hook_lines(tools, layers, chunks) < need:
+            fail("Hook style #%d: couldn't write all its lines. Nothing was placed." % meta["id"])
         # same height as the captions: placed copies show no Fusion tools, so move the copy's own lines first
         if move_hook_tools([text_tool(it) for it in items[:len(layers)]], hook_y(args)) is None:
             log("The hook didn't move to the caption height; it stays where its template puts it.")

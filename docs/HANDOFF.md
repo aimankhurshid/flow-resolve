@@ -1,5 +1,16 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Smart hook split for 2/3/4-layer hooks DONE (2026-11-18), mock-tested, live check by Aiman pending
+- Engine only (`split_hook_words`, `hook_layer_texts`, `write_hook_lines`, `hook_layer_el` in flow_engine.py). Brute force
+  over split points; score per line: big layer (size >= 0.3) = one strong word (number / STRONG_WORDS / long word),
+  break at punctuation, never end a line on the/a/of/to/your... (-1.0), length close to the sample. `suggest_hooks` fit =
+  that score (+0.02 per extra word line), so 3/4-line hooks rank first when the words suit them.
+- Decor layers (no letters, `$$$`) take no words and keep their text: presets 7 and 19 are offered now. Apply leaves
+  the decor tool untouched (picked by its own text: $$$ and Income start on the same frame); build clones each layer's
+  element from its own track (old `el_at` gave both tied layers the $$$ element). CTA presets (9/16/21) still skipped.
+- Tests: `tests/hook_split_test.py`, `tests/captions_test.py` updated (#7 offered with "$$$").
+- Live check: GW-02 Spoken 56s v1, select words, Suggest (H), read card texts, Apply one (try #7 or a 4-line #3/#12).
+
 ## Fix a word on the word strip DONE (2026-11-18), mock-tested, live check by Aiman pending
 - Panel only: double-click a word bubble, or right-click > "Edit word", types in the bubble (Enter / click away saves,
   Esc or empty cancels). `wsFixWord` changes caption text + that word, timing kept (two typed words split its time),
