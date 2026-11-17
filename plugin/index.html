@@ -232,6 +232,8 @@ body{padding-bottom:26px}
     <div class="row" style="margin-top:6px"><label class="hint" title="Edits in the preview reach the built timeline by themselves, about a second after you stop. Off = press Apply yourself."><input type="checkbox" id="liveOn" checked> Live in Resolve</label></div>
     <div class="row" style="margin-top:6px"><button id="build" disabled title="Makes a whole new timeline. Slower, and the step that froze Resolve before. Use Apply (the blue button above) for edits." style="display:none">Rebuild with my edits</button><button id="keepBtn" disabled title="Move this clip and its FLOW build to FLOW › Done, so what you work on is in one place. Later rebuilds land there too. Nothing is deleted.">Keep in one place</button><span class="hint" id="chgInfo">Edit text, tap a colour dot to change it, click a time to jump there.</span></div>
     <div class="bar"><i id="bBar"></i></div>
+    <div class="row" style="margin-top:6px"><button id="syncBtn" title="Checks every caption against when its first word is spoken (built timeline, transcript and the audio). Changes nothing until you press Fix.">Check sync</button><button id="syncFix" style="display:none"></button><span class="hint" id="syncOut"></span></div>
+    <div id="syncList" style="max-height:160px;overflow:auto"></div>
     <div class="row" style="margin-top:6px"><button id="listView" title="Every caption as a list (text, colour, style). The word strip above does the same, faster.">List view ▸</button><span class="hint">Style words on the strip above; the list is for bulk text fixes.</span></div>
     <div id="tblWrap" style="max-height:360px;overflow:auto;margin-top:8px;display:none"><table id="tbl"></table></div>
   </div>
@@ -697,6 +699,24 @@ function chgCount(){if(hookPlacing){$('chgInfo').textContent='Putting the hook o
   $('build').textContent='Then rebuild '+rb+' change'+(rb>1?'s':'')+' Live can\'t do';
   if(has&&rb&&!k)$('chgInfo').textContent=rb+' change'+(rb>1?'s':'')+' (timing, another kind of style, or captions back from a removed hook) need a new timeline: press Rebuild.';
   saveDraft();liveSchedule()}
+// Check sync (2026-11-18): the engine says which captions come in late/early vs their words and hands back the fixed
+// captions; the panel only lists them (click = jump there) and Fix puts the engine's times in the plan as an edit.
+let syncRep=null;
+$('syncBtn').onclick=async()=>{if(!plan){$('syncOut').textContent='Build captioned timeline first.';return}
+  $('syncBtn').disabled=true;$('syncOut').textContent='Checking…';$('syncList').innerHTML='';$('syncFix').style.display='none';
+  const r=await runJob('sync_check',{key:plan.key,timeline:(built&&built.key===plan.key&&built.timeline)||plan.built||null});$('syncBtn').disabled=false;
+  if(!r||r.type!=='sync_checked'){$('syncOut').textContent='Check failed'+(r&&r.msg?': '+r.msg:'.');return}
+  syncRep=r;$('syncOut').textContent=r.msg+(r.timeline?' (read from '+r.timeline+(r.audio?' and the audio':'')+')':(r.audio?' (read from the audio)':''));
+  const L=$('syncList');[...r.late.map(x=>[x,'late']),...r.early.map(x=>[x,'early'])].sort((a,b)=>a[0].start-b[0].start).forEach(([x,k])=>{
+    const d=document.createElement('div');d.className='hint syncRow';d.style.cursor='pointer';
+    d.textContent=fmt(x.start)+' s · '+(k==='late'?Math.abs(x.frames)+' fr late':Math.abs(x.frames)+' fr early')+' · "'+x.text+'"';
+    d.onclick=()=>{lpSeekTo(x.word);$('lpVid').play().catch(()=>{})};L.appendChild(d)});
+  const n=r.fixed_ids.length;if(n){$('syncFix').textContent='Fix '+(r.late.length+r.early.length);$('syncFix').style.display=''}};
+$('syncFix').onclick=()=>{if(!syncRep||!plan)return;const by=new Map(syncRep.captions.map(c=>[c.id,c]));let n=0;
+  plan.captions.forEach(c=>{const f=by.get(c.id);if(f&&syncRep.fixed_ids.includes(c.id)&&(f.start!==c.start||f.end!==c.end)){c.start=f.start;c.end=f.end;c.edited=true;n++}});
+  $('syncFix').style.display='none';$('syncList').innerHTML='';syncRep=null;renderPlan(true);chgCount();
+  $('syncOut').textContent=n+' caption'+(n===1?'':'s')+' moved to their words. New timing needs a new timeline: press the blue Rebuild '+$('plan').textContent.replace(/^Rebuild /,'')+' button.';
+  log('Check sync: moved '+n+' caption'+(n===1?'':'s')+' onto their words. Press the blue Rebuild button.')};
 function renderPlan(keep){buildLabel();const T=$('tbl');T.innerHTML='';$('planInfo').textContent=plan.captions.length+' captions';
   plan.captions.forEach((c,i)=>{if(c.id==null)c.id=i});ws.nid=Math.max(ws.nid,...plan.captions.map(c=>c.id+1));
   if(!keep){origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul,color:c.color}));ws.a=ws.b=-1;ws.hist=[];liveSig=liveSigNow()}

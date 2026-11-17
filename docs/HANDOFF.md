@@ -1,5 +1,16 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Check sync button DONE (2026-11-18, branch claude/friendly-bartik-d91432), mock-tested + read-only engine run on GW-02, panel live check pending
+- Engine `cmd_sync_check` / `sync_report` / `speech_onsets` (before `cmd_apply`): caption start (built timeline item via
+  `caption_items`, else plan) vs first word heard (words.json time, or speech onset in audio.wav for words after a ≥5-frame pause).
+  Late = >2 fr after the word, early = >15 fr before. Global offset when most are late by the same amount. Returns fixed
+  captions (start = word − 2 fr, previous caption trimmed); never writes plan or timeline. Engine writes the summary `msg`.
+- Panel: Captions card "Check sync" → rows (click = jump preview to the word) + "Fix N": puts the times in the plan as
+  edits (`edited`), blue button becomes "Rebuild N changes" (timing can't change in place).
+- Real `GW-02 Spoken 56s v1` (read only): 88/88 on time; timeline items == plan; audio onset is 1-2 fr AFTER Whisper's word
+  start, so word times aren't late. If captions still look late there, it's the style's pop-in animation (not measured).
+- Tests: `tests/sync_check_test.py`, `tests/sync_check_panel_test.js` (in check.sh).
+
 ## Story order keeps caption edits + hooks DONE (2026-11-18), mock-tested, live check by Aiman pending
 - Engine `order_plan` (`engine/flow_engine.py`, before `cmd_reorder`): unhooks the clip's saved plan, maps captions through
   the reorder spans (same rule as `remap_words_multi`: word middle inside a span), keeps style/colour/mul/text fixes; a caption
