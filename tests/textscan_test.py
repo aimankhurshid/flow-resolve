@@ -39,8 +39,8 @@ r = T.analyze(fr, W, H)
 t("busy frame reports busy", r["busy"] and r["y"] is None)
 # engine side
 t("y clamped", E.clamp_y(5) == 0.78 and E.clamp_y(-1) == 0.14 and E.clamp_y(None) is None and E.clamp_y("x") is None)
-t("scale clamped", E.clamp_scale(9) == 1.6 and E.clamp_scale(None) == 1.0)
-t("per-caption size clamped", E.clamp_mul(9) == 2.0 and E.clamp_mul(0.1) == 0.5 and E.clamp_mul(None) == 1.0 and E.clamp_mul("x") == 1.0 and E.clamp_mul(1.25) == 1.25)
+t("scale clamped (floor 1%)", E.clamp_scale(9) == 1.6 and E.clamp_scale(None) == 1.0 and E.clamp_scale(0.01) == 0.01 and E.clamp_scale(0) == 0.01 and E.clamp_scale(0.3) == 0.3)
+t("per-caption size clamped", E.clamp_mul(9) == 2.0 and E.clamp_mul(0.1) == 0.1 and E.clamp_mul(0) == 0.01 and E.clamp_mul(None) == 1.0 and E.clamp_mul("x") == 1.0 and E.clamp_mul(1.25) == 1.25)
 _c = [{"text": "B", "start": 30, "end": 30}, {"text": "A", "start": 10, "end": 40}, {"text": " ", "start": 50, "end": 60}, {"text": "C", "start": 30, "end": 35}]
 _f = E.fix_caption_times(_c)
 t("captions are put in order, empty ones dropped", [x["text"] for x in _f] == ["A", "B", "C"])

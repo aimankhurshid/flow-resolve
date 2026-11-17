@@ -62,6 +62,7 @@ header button{padding:3px 10px}#campView{height:calc(100vh - 45px)}.cgrid{displa
 #lpCap,#lpPill,#lpHook{position:absolute;left:4%;right:4%;text-align:center;pointer-events:none;line-height:1.05;white-space:pre-line}
 #lpCap,#lpHook{font-family:Poppins,"Arial Black",sans-serif;font-weight:900;transform:translateY(-50%)}
 #lpHook{color:#fff;text-transform:uppercase}
+#lpHook[data-placed]:not(:empty)::before{content:'HOOK \00b7  on the timeline (Resolve animates it)'}
 #lpHook:not(:empty)::before{content:'HOOK \00b7  animates after Build';display:block;font:700 10px/1.4 -apple-system,sans-serif;letter-spacing:.06em;color:#000;background:#ffd400;border-radius:4px;padding:1px 6px;width:max-content;margin:0 auto 4px;text-shadow:none}
 #lpCap.pop{animation:lpPop .32s ease-out}
 @keyframes lpPop{0%{transform:translateY(-50%) scale(.75)}45%{transform:translateY(-50%) scale(1.12)}100%{transform:translateY(-50%) scale(1)}}
@@ -205,7 +206,7 @@ body{padding-bottom:26px}
       <div id="lpEmpty">Press <b>Build captioned timeline</b> (or <b>Load preview</b>) to see the clip here.</div></div>
     <div class="row" id="lpPlace"><span class="lbl">Place</span><div class="pills" id="lpPre"><button data-y="0.62">Upper</button><button data-y="0.45">Middle</button><button data-y="0.28">Lower</button><button data-y="auto">Auto</button></div>
       <label class="hint" style="white-space:nowrap"><input type="checkbox" id="lpSafeOn"> Safe zone</label></div>
-    <div class="row"><span class="lbl">Size</span><input type="range" id="lpSize" min="50" max="160" value="100" style="flex:1"><span id="lpSizeV" class="hint" style="width:44px;text-align:right">100%</span>
+    <div class="row"><span class="lbl">Size</span><input type="range" id="lpSize" min="1" max="160" value="100" style="flex:1"><span id="lpSizeV" class="hint" style="width:44px;text-align:right">100%</span>
       <button id="lpReset" title="Back to the style's own position and size">Reset</button></div>
     <div class="hint" id="lpHint">Drag on the preview to move the captions. It snaps to the middle.</div>
     <div class="row"><button id="lpPlay">▶</button><input type="range" id="lpSeek" min="0" max="1000" value="0" style="flex:1"><span id="lpTime" class="hint" style="width:62px;text-align:right">0.0 s</span></div>
@@ -571,9 +572,12 @@ function lpFrame(){if(!plan)return;const v=$('lpVid'),fps=plan.fps,f=(pvInfo?pvI
     if(!same){box.dataset.i=c;box.dataset.t=x.text;box.dataset.s=x.style;box.dataset.m=String(x.mul||1);box.classList.remove('pop');void box.offsetWidth;box.classList.add('pop')}}
   else{box.textContent='';box.dataset.i='';box.dataset.t=''}
   // picked hook: show its words as they are spoken (a plain stand-in; the animated version appears after Build)
-  const hb=$('lpHook'),hk=plan.hook;let ht='';
+  // placed hooks (plan.hooks, saved, survive a reload) are drawn too: their captions are switched off in Resolve, so without this
+  // the preview was EMPTY while a hook plays (Aiman 2026-11-17). Same stand-in text as a picked hook.
+  const hb=$('lpHook'),hk=plan.hook;let ht='',placed=false;
   if(hk&&hk.words&&hk.words.length&&f>=hk.range[0]&&f<hk.range[1]+Math.round(fps)){ht=hk.words.filter(w=>w[1]<=f).map(w=>w[0]).join(' ').replace(/^[-–—\s]+/,'')}
-  if(ht){const fit=fitFont(ht,'FLOW Hook Big',stage.clientWidth,1);hb.textContent=fit.text;applyLook(hb,'FLOW Hook Big',fit.px);hb.style.top=(100*(1-placeY('FLOW Hook Big',plan.y)))+'%'}else hb.textContent='';
+  if(!ht)for(const h of (plan.hooks||[])){if(h.words&&h.words.length&&h.range&&f>=h.range[0]&&f<h.range[1]){ht=h.words.filter(w=>w[1]<=f).map(w=>w[0]).join(' ').replace(/^[-–—\s]+/,'');placed=!!ht;if(ht)break}}
+  if(ht){const fit=fitFont(ht,'FLOW Hook Big',stage.clientWidth,1);hb.textContent=fit.text;applyLook(hb,'FLOW Hook Big',fit.px);hb.style.top=(100*(1-placeY('FLOW Hook Big',plan.y)))+'%';if(placed)hb.dataset.placed='1';else delete hb.dataset.placed}else hb.textContent='';
   const pt=plan.pill&&(plan.pill.text||'');
   if(pt&&/\S/.test(pt)){pill.style.top='13.5%';pill.style.fontSize=(stage.clientWidth*.046)+'px';if(pill.textContent!==pt){pill.innerHTML='<span></span>';pill.firstChild.textContent=pt}}else pill.innerHTML='';
   const d=Math.max(1,v.duration||1);$('lpSeek').value=Math.round(1000*v.currentTime/d);$('lpTime').textContent=v.currentTime.toFixed(1)+' s';
@@ -717,7 +721,7 @@ function wsOp(caps,tok,r,kind,val,fps,nid){
       if(kind==='color'){p.col=val;p.hook=false;if(val!=='white'&&val!=='red')p.glow=false}   // glow only exists for white and red
       else if(kind==='glow')p.glow=!p.glow;else{p.hook=true}
       const s2=wsCompose(p);if(!s2){err='Glow only exists for white and red.';return}st=s2;if(kind==='hook')role='Hook'}
-    if(kind==='size')mul=Math.min(2,Math.max(.5,Math.round(mul*val*100)/100));
+    if(kind==='size')mul=Math.min(2,Math.max(.01,Math.round(mul*val*100)/100));
     let pe=c.start;
     groups.forEach((g,k)=>{
       const w=W.slice(g[0],g[1]+1),isSel=g[2]===1,first=g[0]===0,last=g[1]===n-1;

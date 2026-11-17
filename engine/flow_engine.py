@@ -1156,15 +1156,15 @@ def clamp_y(v):
 
 def clamp_scale(v):
     try:
-        return round(min(1.6, max(0.5, float(v))), 3) if v not in (None, "") else 1.0
+        return round(min(1.6, max(0.01, float(v))), 3) if v not in (None, "") else 1.0
     except (TypeError, ValueError):
         return 1.0
 
 
 def clamp_mul(v):
-    """Per-caption size multiplier from the word editor (A- / A+): 0.5 to 2."""
+    """Per-caption size multiplier from the word editor (A- / A+): 0.01 to 2 (Aiman 2026-11-17: the 50% floor was too high)."""
     try:
-        return round(min(2.0, max(0.5, float(v))), 3) if v not in (None, "") else 1.0
+        return round(min(2.0, max(0.01, float(v))), 3) if v not in (None, "") else 1.0
     except (TypeError, ValueError):
         return 1.0
 
