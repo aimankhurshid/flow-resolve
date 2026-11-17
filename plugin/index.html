@@ -183,18 +183,11 @@ body{padding-bottom:26px}
     <div class="row"><label class="hint" style="white-space:nowrap"><input type="checkbox" id="pillOn"> Title pill</label><input id="pillText" style="flex:1" placeholder="Guess the fake millionaire 💀 (empty = story hook)"></div>
     <div class="row" style="margin-top:8px"><button class="pri" id="plan" style="flex:1">Build captioned timeline</button><button id="startOver" title="Throw away this clip's captions and your edits, and make new ones">Start over</button></div>
     <div class="hint">Makes the captions once per clip, then a new timeline. Your edits are kept every time; only Start over makes new captions. Your original isn't touched.</div>
-    <details id="capAdv" style="margin-top:8px" ontoggle="document.body.classList.toggle('adv',this.open)"><summary class="hint">Advanced (pacing, per-role styles, punch words, Neo hook presets)</summary>
+    <details id="capAdv" style="margin-top:8px" ontoggle="document.body.classList.toggle('adv',this.open)"><summary class="hint">Advanced (pacing, per-role styles, punch words)</summary>
       <div class="row"><span class="lbl">Pacing</span><div class="pills" data-k="pacing"><button data-v="smooth">Smooth</button><button data-v="balanced">Balanced</button><button data-v="snappy">Snappy</button></div></div>
       <div id="roles"></div>
       <div class="row"><span class="lbl">Punch words</span><input id="punch" style="flex:1" placeholder="Words to punch. Suggested from this clip after Analyze story"></div>
       <div class="row"><label class="hint"><input type="checkbox" id="disOld" checked> Turn off old title tracks in the new timeline</label></div>
-      <div class="row" style="display:none"><span class="lbl">Neo hook</span><div class="pills" data-k="hookOn"><button data-v="off">No hook</button><button data-v="on">Use a hook</button></div></div>
-      <div id="hookBox">
-        <div class="row"><span class="lbl">Preset</span><div class="thumb" id="hookThumb"></div><span id="hookName" class="hint">Pick one</span></div>
-        <div class="row"><span class="lbl">Mode</span><div class="pills" data-k="hookMode"><button data-v="adapt">Adapt to speech</button><button data-v="neo">Neo original</button></div></div>
-        <div class="row"><span class="lbl">Timing</span><div class="pills" data-k="hookTiming"><button data-v="neo">Neo's timing</button><button data-v="speech">Match speech</button></div></div>
-        <div id="hookLines"></div>
-      </div>
     </details>
   </div>
 </div>
@@ -356,7 +349,7 @@ body{padding-bottom:26px}
 <script>
 const $=id=>document.getElementById(id);
 let TOOLS='',STY=[],HK=[],prefs={},analysis=null,plan=null,built=null;
-const D={look:'viral',pacing:'smooth',words:'auto',size:'medium',hookOn:'off',hookMode:'adapt',hookTiming:'speech',hookPreset:null,hookLines:[],
+const D={look:'viral',pacing:'smooth',words:'auto',size:'medium',
   rulebook:{Hook:'Layered Shadow Word Slide Up',Normal:'Minimal Word Slide Up',Punch:'Glow Scale Up',Question:'Inverted Flicker'},punch:''};
 let toastT=null,toastKind='';
 function toast(m,kind){clearTimeout(toastT);const t=$('toast');toastKind=m?(kind||'ok'):'';if(!m){t.style.display='none';return}
@@ -384,7 +377,7 @@ function savePrefs(){flow.prefs(prefs)}
 function setListView(on){prefs.listView=!!on;$('tblWrap').style.display=on?'block':'none';$('listView').textContent=on?'List view ▾':'List view ▸'}
 function setPill(k,v){prefs[k]=v;document.querySelectorAll('.pills[data-k="'+k+'"] button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));savePrefs();
   if(k==='look'){$('roles').style.display=v==='pack'?'':'none';$('lookHint').textContent=LOOK_HINT[v]||''}
-  if(k==='hookOn')$('hookBox').style.display='none'; if(k==='hookMode'||k==='hookOn')renderHookLines(); if(k.startsWith('story_'))queueStory()}
+  if(k.startsWith('story_'))queueStory()}
 document.querySelectorAll('.pills[data-k]').forEach(p=>p.querySelectorAll('button').forEach(b=>b.onclick=()=>setPill(p.dataset.k,b.dataset.v)));
 
 function renderRoles(){const box=$('roles');box.innerHTML='';
@@ -401,17 +394,6 @@ function openPicker(kind,cb){const g=$('mg');$('modal').classList.add('show');$(
       t.onclick=()=>{$('modal').classList.remove('show');cb(x.v)};g.appendChild(t)})};
   $('mq').oninput=draw;draw()}
 $('mClose').onclick=()=>$('modal').classList.remove('show');
-
-function hookMeta(){return HK.find(h=>h.id===prefs.hookPreset)}
-function renderHook(){const h=hookMeta();const t=$('hookThumb');t.innerHTML='';if(h){t.appendChild(vid(h.file));$('hookName').textContent='#'+h.id+' '+h.family}renderHookLines()}
-$('hookThumb').onclick=()=>openPicker('hooks',id=>{prefs.hookPreset=id;prefs.hookLines=[];savePrefs();renderHook()});
-function renderHookLines(){const box=$('hookLines');box.innerHTML='';const h=hookMeta();if(!h||prefs.hookMode!=='neo')return;
-  const L=[...h.layers].sort((a,b)=>a[1]-b[1]);
-  L.forEach((l,i)=>{const o=(l[4]||'').trim();const r=document.createElement('div');r.className='row';
-    r.innerHTML='<span class="lbl">Line '+(i+1)+'</span>';const inp=document.createElement('input');inp.style.flex='1';inp.placeholder=o;inp.value=prefs.hookLines[i]||'';
-    const c=document.createElement('span');c.className='cnt';const up=()=>{c.textContent=inp.value.length+'/'+o.length;c.classList.toggle('over',inp.value.length>o.length);prefs.hookLines[i]=inp.value;savePrefs()};
-    inp.oninput=up;r.appendChild(inp);r.appendChild(c);box.appendChild(r);up()});
-  const n=document.createElement('div');n.className='hint';n.textContent='Neo original keeps his sizes, positions and stagger. Type your own lines here; leave them empty and the hook uses the words from the clip instead (never the sample words).';box.appendChild(n)}
 
 flow.onEvent(ev=>{if(ev.type==='log')log(ev.msg);else if(ev.type==='error')log('ERROR: '+ev.msg);
   else if(ev.type==='progress'&&fdProg(ev)){}
@@ -963,8 +945,6 @@ async function mcNext(){if(mcBusy)return;mcBusy=true;$('mcGo').disabled=true;
     if(mcStage==='pick'){
       const m=story&&story.modes[story.mode];
       if(m&&m.eligible&&m.id!=='E'&&m.id!=='A'){mcShow('Building order '+m.id+' as a new timeline…',null,'run');if(!await buildOrder()){mcShow('Order did not build. Pick another order, then Continue.','Continue','pick');return}}
-      if(!curHookText()&&prefs.hookOn==='on')log('No hook text picked: the hook keeps its current text.');
-      if(curHookText()){$('sUse').click();if(!hookMeta()){mcShow('Pick a hook style in the picker, then press Continue.','Continue','pick');return}}
       mcShow('Making the caption plan…',null,'run');await makePlan();
       if(!plan){mcShow('Plan failed. Check the log, then Continue.','Continue','pick');return}
       mcShow('2 of 2 · Check the captions in card 6, then press Continue to build and preview.','Build + preview','review');
@@ -975,7 +955,8 @@ async function mcNext(){if(mcBusy)return;mcBusy=true;$('mcGo').disabled=true;
       if(!built||built.timeline==null){mcShow('Build failed. Check the log.','Try again','review');return}
       if(plan.hook){mcShow('Rendering the hook preview…',null,'run');await preview(plan.hook.range[0],Math.max(plan.hook.range[1],plan.hook.range[0]+Math.round(2*plan.fps)))}
       const bad=((story&&story.campaign)||[]).filter(c=>c.status==='fail').map(c=>c.msg);
-      mcShow('Done: '+built.timeline+'.'+(bad.length?' Campaign problems: '+bad.join('; ')+'.':'')+' Before you post: host in frame, no other logos, nothing negative, watermark in CapCut.','OK','done')}
+      const hk=curHookText()&&!(plan.hooks||[]).length&&await useHookText();   // the Story card's hook text: its words picked, Hook ↑ cards open
+      mcShow('Done: '+built.timeline+'.'+(hk?' Hook cards are open under the words: pick one, then Apply hook.':'')+(bad.length?' Campaign problems: '+bad.join('; ')+'.':'')+' Before you post: host in frame, no other logos, nothing negative, watermark in CapCut.','OK','done')}
     else{mcReset()}}
   catch(e){log('Make clip stopped: '+e.message);mcReset()}
   finally{mcBusy=false;$('mcGo').disabled=false}}
@@ -1086,19 +1067,23 @@ $('sCopy').onclick=()=>{navigator.clipboard.writeText(story.caption_template).th
 $('sMk').onclick=async()=>{if(!story)return;const ht=$('sHookText').value.trim();
   const mk=story.markers.map(m=>m.name==='Hook'&&ht?Object.assign({},m,{note:'Text hook: '+ht+' | line: '+m.note.split('| line: ').pop()}):m);
   const r=await runJob('story_apply',{markers:mk});if(r&&r.type==='story_applied')log('Added '+r.added+'/'+r.total+' markers to '+r.timeline+'. Nothing was cut.');else log('Markers failed.')};
-$('sUse').onclick=()=>{const t=$('sHookText').value.trim();if(!t)return;
-  const words=t.split(/\s+/);prefs.hookOn='on';prefs.hookMode='neo';prefs.hookTiming='neo';
-  const h=hookMeta();
-  if(!h){openPicker('hooks',id=>{prefs.hookPreset=id;prefs.hookLines=[];fillHookLines(words);fitHookMode();renderHook()});return}
-  fillHookLines(words);fitHookMode();renderHook()};
-function fitHookMode(){const h=hookMeta();if(!h)return;const L=[...h.layers].sort((a,b)=>a[1]-b[1]);
-  if(L.some((l,i)=>(prefs.hookLines[i]||'').length>((l[4]||'').trim().length||12))){setPill('hookMode','adapt');log('Hook text is longer than this style fits, so it uses Adapt to speech.')}}
-function fillHookLines(words){const h=hookMeta();if(!h)return;const L=[...h.layers].sort((a,b)=>a[1]-b[1]);const budgets=L.map(l=>(l[4]||'').trim().length||12);
-  const out=[];let i=0;for(let k=0;k<L.length;k++){let line='';const left=L.length-k;
-    while(i<words.length&&(words.length-i>left-1)&&(line===''||(line+' '+words[i]).length<=budgets[k]+2)){line=line?line+' '+words[i]:words[i];i++}
-    out.push(line)}
-  while(i<words.length){out[out.length-1]+=' '+words[i++]}
-  prefs.hookLines=out;savePrefs();['hookOn','hookMode','hookTiming'].forEach(k=>setPill(k,prefs[k]));renderHookLines();log('Hook lines filled from the story text. Check the character counts.')}
+// Use as Hook text: find the hook text's words in this clip (the Story option's own time first, else word for word),
+// select them on the word strip and open Hook ↑, so the hook lands on the build exactly like picking the words by hand
+const hkNorm=s=>String(s).toLowerCase().replace(/[^\p{L}\p{N}']+/gu,'').replace(/^'+|'+$/g,'');
+function hookFind(tok,text,opt){const q=String(text).split(/\s+/).map(hkNorm).filter(Boolean);if(!q.length)return null;
+  const W=tok.map(t=>hkNorm(t.word?t.word[0]:wsWords(plan.captions[t.ci])[t.wi][0])),hits=[];
+  for(let i=0;i+q.length<=tok.length;i++)if(q.every((w,k)=>W[i+k]===w))hits.push([i,i+q.length-1]);
+  if(!hits.length)return null;
+  if(opt&&opt.start!=null)hits.sort((x,y)=>Math.abs(tok[x[0]].s-opt.start)-Math.abs(tok[y[0]].s-opt.start));
+  return hits[0]}
+async function useHookText(){const t=curHookText();if(!t)return false;
+  if(!plan||!isBuilt()){log('Build first: press Build captioned timeline, then Use as Hook text.');return false}
+  if(!ws.tok.length)wsBuild();
+  const so=selOption(),r=hookFind(ws.tok,t,so&&hkNorm(so.text)===hkNorm(t)?so:null);
+  if(!r){log('Hook text not found word for word in this clip\'s captions: “'+t+'”. Pick words on the word strip instead.');return false}
+  showTab('clip');ws.a=r[0];ws.b=r[1];wsPaint();$('wsStrip').scrollIntoView({block:'center',behavior:'smooth'});
+  log('Hook text picked on the word strip: “'+t+'”. Pick a hook card, then Apply hook.');await wsHookOpen();return true}
+$('sUse').onclick=()=>useHookText();
 
 // ---------------------------------------------------------------- campaigns
 const STATUS=['New','Editing','Exported','Posted','Submitted'];
@@ -1534,10 +1519,10 @@ $('fdProxyB').onclick=fdProxy;
 
 (async()=>{TOOLS=await flow.tools();STY=(await flow.readJSON('previews/styles_index.json'))||[];HK=(await flow.readJSON('previews/hooks_index.json'))||[];
   prefs=Object.assign({},D,(await flow.prefs())||{});prefs.rulebook=Object.assign({},D.rulebook,prefs.rulebook||{});setListView(!!prefs.listView);$('liveOn').checked=prefs.live!==false;$('liveOn').onchange=()=>{prefs.live=$('liveOn').checked;savePrefs();if(prefs.live)liveSchedule();else clearTimeout(liveT)};$('listView').onclick=()=>{setListView(!prefs.listView);savePrefs()};
-  for(const k of ['look','pacing','words','size','hookOn','hookMode','hookTiming'])setPill(k,prefs[k]);
+  for(const k of ['look','pacing','words','size'])setPill(k,prefs[k]);
   setPill('exPreset',prefs.exPreset||'9x16');exSync();setPill('ti_thr',prefs.ti_thr||'0.35');setPill('ti_pad',prefs.ti_pad||'0.1');
   for(const [k,v] of [['story_goal','auto'],['story_mode','auto'],['story_profile','balanced'],['story_scope','auto']])setPill(k,prefs[k]||v);
   prefs.story_type=prefs.story_type||'auto';$('sCustom').value=prefs.sCustom||'';$('sLang').checked=!!prefs.sLang;await loadCamps();drawTypePills();drawCampSel();drawPfCamp();$('punch').value='';
   $('acOn').checked=prefs.autoCap!==false;$('acOn').onchange=()=>{prefs.autoCap=$('acOn').checked;savePrefs()};
-  renderRoles();renderHook();showTab('find');if((await acLive()).length){acShow('Going on with the captions Keep queued before…');acRun()}const s0=await status();if(s0&&s0.cached)ensureAnalysis(false)})();
+  renderRoles();showTab('find');if((await acLive()).length){acShow('Going on with the captions Keep queued before…');acRun()}const s0=await status();if(s0&&s0.cached)ensureAnalysis(false)})();
 </script></body></html>

@@ -37,11 +37,6 @@ console.log('  toast api exists:',await p.evaluate(()=>typeof toast));
 await p.evaluate(()=>{log('Building…')});console.log('5 toast busy:',await p.$eval('#toast',e=>e.className+'|'+e.textContent+'|'+getComputedStyle(e).display));
 await p.evaluate(()=>{log('Built X: 52/52 captions verified')});console.log('  toast done:',await p.$eval('#toast',e=>e.className+'|'+e.textContent));
 await p.evaluate(()=>{log('The preview frame is black.')});console.log('  toast err:',await p.$eval('#toast',e=>e.className));
-// hook fit: long text switches to adapt
-await p.evaluate(()=>{prefs.hookPreset=prefs.hookPreset||(HK[0]&&HK[0].id)});
-await p.evaluate(()=>{HK=[{id:10,file:'x.mp4',family:'Inverted',layers:[[0,0,0,0,'hot take',1],[0,1,0,0,'incoming',1]]}];prefs.hookPreset=10;prefs.hookLines=['Do we want','to hate him?'];setPill('hookMode','neo');fitHookMode()});
-console.log('6a hook mode after fit:',await p.evaluate(()=>prefs.hookMode));
-await p.evaluate(()=>{prefs.hookLines=['hi','there'];setPill('hookMode','neo');fitHookMode()});console.log('6b short text keeps:',await p.evaluate(()=>prefs.hookMode));
 await p.evaluate(()=>{$('sHookText').value='Do we want to hate him?'});
 await p.click('#sOrd');await p.waitForTimeout(800);
 console.log('7 after Build order calls:',(await calls()).slice(-6).join(' '),'| selOpt:',await p.evaluate(()=>selOpt),'| hook:',await p.inputValue('#sHookText'),'| crumb:',await p.textContent('#st'));
