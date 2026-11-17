@@ -310,7 +310,7 @@ body{padding-bottom:26px}
 </div>
 <div class="col" id="fdRight">
   <div class="card"><h3>Clips <span id="fdCount"></span></h3><div class="pills" id="fdChips"></div><div id="fdList"></div></div>
-  <div class="card" id="fdRevCard" style="display:none"><h3>3 · Review <span id="fdRevS">J/K move, 1 keep, 2 skip, 3 fix</span></h3><div id="fdRev"></div><div class="row" id="fdRnRow"><input id="fdRnName" style="flex:1" placeholder="Rename the selected clip and all its builds"><button id="fdRnGo">Rename</button></div></div>
+  <div class="card" id="fdRevCard" style="display:none"><h3>3 · Review <span id="fdRevS">J/K move, 1 keep, 2 skip, 3 fix</span></h3><div id="fdRev"></div><div class="row"><label class="hint"><input type="checkbox" id="acOn" checked> Keep also builds the captioned timeline (your saved Look, Words, Size; one at a time)</label></div><div class="hint" id="acOut"></div><div class="row" id="fdRnRow"><input id="fdRnName" style="flex:1" placeholder="Rename the selected clip and all its builds"><button id="fdRnGo">Rename</button></div></div>
 </div></div></div>
 <div id="campView" style="display:none"><div class="cgrid">
  <div class="col" id="cLeft">
@@ -424,8 +424,28 @@ async function keepHere(){const tl=(plan&&plan.built)||(analysis&&analysis.timel
   if(r&&r.type==='kept'&&r.new_key){const nm=r.renamed||{},sw=x=>nm[x]||x;      // renamed: the clip's key moved with its name
     if(analysis){analysis.key=r.new_key;analysis.timeline=sw(analysis.timeline)}if(plan){plan.key=r.new_key;if(plan.built)plan.built=sw(plan.built)}
     curKey=r.new_key;if(built&&built.timeline)built.timeline=sw(built.timeline);buildLabel()}
-  if(r&&r.type==='kept')log('Moved to '+r.bin+': '+r.kept.join(', ')+(r.failed.length?' · couldn\'t move: '+r.failed.join(', '):'')+'. Rebuilds land there too.');
+  if(r&&r.type==='kept'){log('Moved to '+r.bin+': '+r.kept.join(', ')+(r.failed.length?' · couldn\'t move: '+r.failed.join(', '):'')+'. Rebuilds land there too.');acKept(r.autocap)}
   else log('Keep failed'+(r&&r.msg?': '+r.msg:'.'))}
+// ---- auto captions on Keep: the engine keeps the queue on disk (autocap.json), builds ONE clip per autocap_next,
+// in Keep order. The panel only drives it and shows "Building 1 of 2"; a failed one is reported, the next still runs.
+let acBusy=false;
+function acShow(m){const o=$('acOut');if(o)o.textContent=m;if(m)log(m)}
+function acKept(a){if(!a)return;if(a.off)return;
+  (a.skipped||[]).forEach(x=>log('Captions for '+x.timeline+': not built, '+x.why+'.'));
+  if(a.queued&&a.queued.length){clearTimeout(window.__acT);window.__acT=setTimeout(acRun,window.__AC_WAIT??1500)}}   // a short wait: Keeps pressed quickly one after another join the same run ("1 of 2")
+async function acLive(key){const d=await flow.readJSON('autocap.json');return ((d&&d.items)||[]).filter(i=>(i.state==='queued'||i.state==='building')&&(!key||i.key===key))}
+async function acRun(){if(acBusy)return;acBusy=true;let fails=0,nb=0;
+  try{for(let k=0;k<100;k++){const r=await runJob('autocap_next',{});
+      if(!r||r.type!=='autocap'){acShow('Auto captions stopped: '+((r&&(r.msg||r.error))||'no answer')+'. The rest waits in the queue (next Keep or panel start goes on).');break}
+      if(r.idle)break;
+      if(r.state==='failed'){fails++;acShow('Captions '+r.n+' of '+r.of+' FAILED for '+r.timeline+': '+r.msg+(r.left?' · going on with the next one':''))}
+      else if(r.state==='skipped')acShow('Captions '+r.n+' of '+r.of+': '+r.timeline+' skipped, '+r.msg);
+      else{nb++;acShow('Captions '+r.n+' of '+r.of+' built: '+r.built+' ('+r.msg+')'+(r.left?' · next one starting':''))}
+      if(analysis&&r.key===analysis.key&&r.state!=='failed'){plan=null;built=null;await loadSavedPlan()}   // the open clip got its build: show it, button reads Up to date
+      if(!r.left)break}}
+  finally{acBusy=false}
+  if(nb||fails)acShow('Auto captions done: '+nb+' built'+(fails?', '+fails+' failed (see above)':'')+'.')}
+flow.onEvent(ev=>{if(ev.type==='autocap_state'){const o=$('acOut');if(o)o.textContent='Building captions '+ev.n+' of '+ev.of+': '+ev.timeline+'…'}});
 function buildLabel(){$('keepBtn').disabled=!(analysis&&analysis.timeline);const n=analysis&&analysis.timeline;$('build').title=n?'Rebuild '+n+' with my edits':'Rebuild with my edits'}
 async function status(opt){const s=await runJob('status',{});if(!s||s.error)return s;if(s.type==='busy'){if(/settling/.test(s.holder||'')){clearTimeout(window.__stT);window.__stT=setTimeout(status,16000)}return s}   // another job holds Resolve, or Resolve is settling after one: keep what's shown, look again after
   if(s.type==='error'){$('st').textContent='Engine not reachable';return s}
@@ -518,7 +538,8 @@ async function applyNow(live){const tl=(built&&built.key===plan.key&&built.timel
   plan.captions.forEach(c=>{c.edited=later.has(c.start)});liveSig=liveSigNow();chgCount();wsBuild();
   log((live?'Live: ':'')+'Applied '+r.done+' caption'+(r.done===1?'':'s')+' on '+r.timeline+(r.removed?', '+r.removed+' hidden':'')+'. No rebuild.'+
     (r.rebuild.length?' '+r.rebuild.length+' change'+(r.rebuild.length>1?'s':'')+' (new timing or another kind of style) need Rebuild (the blue button).':''))}
-async function planAndBuild(){if(planBusy)return;if(upToDate()){log('Already up to date: nothing to build or apply.');mainBtn();return}planBusy=true;$('plan').disabled=true;try{if(!(plan&&analysis&&plan.key===analysis.key))await makePlan();
+async function planAndBuild(){if(planBusy)return;if(upToDate()){log('Already up to date: nothing to build or apply.');mainBtn();return}
+  if(analysis&&!(plan&&plan.built)&&(await acLive(analysis.key)).length){log(analysis.timeline+' is being built by Keep (auto captions). Wait for it, it shows here when done.');return}planBusy=true;$('plan').disabled=true;try{if(!(plan&&analysis&&plan.key===analysis.key))await makePlan();
     if(plan&&analysis&&plan.key===analysis.key&&((built&&built.key===plan.key)||plan.built)){if(chg.rb&&chg.n===chg.rb){await build();return}await applyNow();return}if(plan&&analysis&&plan.key===analysis.key&&!((prefs.place||{})[plan.key]))await autoPlace();if(plan&&analysis&&plan.key===analysis.key)await build()}finally{planBusy=false;$('plan').disabled=false;mainBtn()}}
 $('plan').onclick=planAndBuild;
 // Start over = the only way to re-plan a clip (throws its edits away), so it asks first: press twice within 4 s
@@ -1469,9 +1490,9 @@ async function fdReview(i,st){const m=fd.made[i];if(!m)return;
   if(!fd.ep){$('fdMkOut').textContent='Pick the video again (left side) first, then press '+st+'.';return}
   if(fd.revBusy)return;
   const undo=m.status===st;if(undo)st='review';       // pressing the button that is already on un-selects it: back to Clips
-  fd.revBusy=true;$('fdMkOut').textContent=undo?'Un-selecting…':'Moving to '+st+'…';
+  fd.revBusy=true;$('fdMkOut').textContent=undo?'Un-selecting…':'Moving to '+st+'…'+(acBusy?' (after the captions build that is running)':'');
   try{const r=await runJob('clip_review',{key:m.key||fd.ep.key,items:[{timeline:m.timeline,id:m.id,status:st,reason:m.reason||''}]});
-    if(r&&r.type==='reviewed'&&r.moved.length){m.status=st;if(!undo)fd.cur=Math.min(fd.made.length-1,i+1);fdRev();$('fdMkOut').textContent=undo?'Un-selected: back in FLOW / Clips.':'Marked '+st+': moved to FLOW / '+({keep:'Done',skip:'Clips',fix:'Clips'}[st]||st)+'.'}
+    if(r&&r.type==='reviewed'&&r.moved.length){m.status=st;if(!undo)fd.cur=Math.min(fd.made.length-1,i+1);fdRev();$('fdMkOut').textContent=undo?'Un-selected: back in FLOW / Clips.':'Marked '+st+': moved to FLOW / '+({keep:'Done',skip:'Clips',fix:'Clips'}[st]||st)+'.';acKept(r.autocap)}
     else{const why=((r&&r.failed||[]).join(', '))||(r&&r.msg)||'unknown';log('Could not move it: '+why+' (was it renamed?)');$('fdMkOut').textContent='Could not move it: '+why}
   }finally{fd.revBusy=false}}
 document.addEventListener('keydown',e=>{if($('findView').style.display==='none'||/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||'')))return;const n=fd.made.length;if(!n)return;
@@ -1494,5 +1515,6 @@ $('fdProxyB').onclick=fdProxy;
   setPill('exPreset',prefs.exPreset||'9x16');exSync();setPill('ti_thr',prefs.ti_thr||'0.35');setPill('ti_pad',prefs.ti_pad||'0.1');
   for(const [k,v] of [['story_goal','auto'],['story_mode','auto'],['story_profile','balanced'],['story_scope','auto']])setPill(k,prefs[k]||v);
   prefs.story_type=prefs.story_type||'auto';$('sCustom').value=prefs.sCustom||'';$('sLang').checked=!!prefs.sLang;await loadCamps();drawTypePills();drawCampSel();drawPfCamp();$('punch').value='';
-  renderRoles();renderHook();showTab('find');const s0=await status();if(s0&&s0.cached)ensureAnalysis(false)})();
+  $('acOn').checked=prefs.autoCap!==false;$('acOn').onchange=()=>{prefs.autoCap=$('acOn').checked;savePrefs()};
+  renderRoles();renderHook();showTab('find');if((await acLive()).length){acShow('Going on with the captions Keep queued before…');acRun()}const s0=await status();if(s0&&s0.cached)ensureAnalysis(false)})();
 </script></body></html>

@@ -180,7 +180,7 @@ def dump_crash(trace, arg_file=None):
 
 
 HEAVY = {"build", "analyze", "pvsource", "preview", "export", "clips_make", "clip_preview", "tighten", "reorder",
-         "episode", "scratch"}
+         "episode", "scratch", "autocap_next"}
 MIN_FREE = float(os.environ.get("FLOW_MIN_FREE_GB", "1"))
 
 
@@ -3694,6 +3694,7 @@ def cmd_clip_review(args):
     folders = {"keep": "Keep", "skip": "Skip", "fix": "Fix", "review": "To review"}
     os.makedirs(os.path.dirname(REVIEWS), exist_ok=True)
     moved, missed = [], []
+    ac = {"queued": [], "skipped": [], "left": 0, "off": False}
     for it in items:
         st = it.get("status")
         if st not in folders:
@@ -3707,6 +3708,15 @@ def cmd_clip_review(args):
             missed.append(it["timeline"])
             continue
         moved.append(it["timeline"])
+        if st == "keep":                                  # Keep also builds its captions (queued, one at a time)
+            r = autocap_add(p, t)
+            if r:
+                ac["queued"] += r["queued"]; ac["skipped"] += r["skipped"]; ac["left"] = r["left"]; ac["off"] = r.get("off", False)
+        else:
+            try:
+                autocap_drop(it["timeline"])
+            except Exception:
+                pass
         for m in made:
             if m["timeline"] == it["timeline"]:
                 m["status"] = st
@@ -3720,7 +3730,7 @@ def cmd_clip_review(args):
                                 "start": c.get("start"), "end": c.get("end")}) + "\n")
     json.dump(made, open(os.path.join(EPI, key, "made.json"), "w"))
     save()
-    emit("reviewed", moved=moved, failed=missed)
+    emit("reviewed", moved=moved, failed=missed, autocap=ac)
 
 
 KEEP_BIN = "Done"
@@ -3933,8 +3943,212 @@ def cmd_keep(args):
         log("Couldn't move %s into Keep; it stays where it is." % ", ".join(failed))
     names, old_key, new_key = rename_kept(p, group) if group else ({}, None, None)
     save()
+    base = group[0] if group and not FLOW_SUFFIX.search(group[0].GetName()) else None
+    ac = autocap_add(p, timeline_by_name(p, names.get(base.GetName(), base.GetName())) if base else None)
     emit("kept", kept=[names.get(k, k) for k in kept], failed=failed, bin=CLIPS_BIN + " / " + KEEP_BIN,
-         renamed=names, old_key=old_key, new_key=new_key)
+         renamed=names, old_key=old_key, new_key=new_key, autocap=ac)
+
+
+# ---------------------------------------------------------------- auto captions on Keep (2026-11-17)
+# Keep also builds the clip's captioned timeline with his saved panel defaults (prefs.json: Look, Words, Size...).
+# The queue lives on disk (autocap.json), not in the panel: the panel reloads on every install and can be closed, and
+# disk is the truth (design rule 3). Keep only queues; `autocap_next` builds ONE clip per engine run under the Resolve
+# lock, so several Keeps never build at once (two imports together froze Resolve), in the order Keep was pressed.
+AUTOCAP_FILE = os.path.join(TOOLS, "autocap.json")
+PREFS_FILE = os.path.join(TOOLS, "app", "prefs.json")
+AUTOCAP_LIVE = ("queued", "building")
+
+
+def _ac_load():
+    d = _jload(AUTOCAP_FILE, None)
+    return d if isinstance(d, dict) and isinstance(d.get("items"), list) else {"items": [], "batch": 0}
+
+
+def _ac_save(d):
+    done = [i for i in d["items"] if i.get("state") not in AUTOCAP_LIVE]
+    if len(done) > 20:                                     # keep the last 20 results, every queued one
+        drop = set(id(i) for i in done[:-20])
+        d["items"] = [i for i in d["items"] if id(i) not in drop]
+    tmp = AUTOCAP_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(d, f, indent=1)
+    os.replace(tmp, AUTOCAP_FILE)
+
+
+def panel_prefs():
+    d = _jload(PREFS_FILE, {})
+    return d if isinstance(d, dict) else {}
+
+
+def clip_builds(p, t):
+    """Captioned builds of clean clip t that still exist (vN / FLOW vN / linked by id, or the one its saved plan names)."""
+    out = [x.GetName() for x in shape_family(p, t) if not same_timeline(x, t)]
+    pl = _jload(os.path.join(CACHE, tl_key(p, t), "plan.json"), {}) or {}
+    if pl.get("built") and pl["built"] not in out and timeline_by_name(p, pl["built"]):
+        out.append(pl["built"])
+    return out
+
+
+def autocap_add(p, t):
+    """Queue clean clip t for its captioned build (a problem here never fails the Keep itself: logged, None)."""
+    try:
+        return _autocap_add(p, t)
+    except Exception as e:
+        log("Couldn't queue the captions build for this clip (%s: %s). Build it in the Captions tab." % (type(e).__name__, e))
+        return None
+
+
+def _autocap_add(p, t):
+    """Never twice: a clip that has a build, or is queued/building, is skipped. Off when the panel switch
+    prefs.autoCap is off. Returns what happened, for the panel."""
+    if t is None:
+        return None
+    if panel_prefs().get("autoCap") is False:
+        return {"off": True, "queued": [], "skipped": [], "left": len(_ac_live(_ac_load()))}
+    d = _ac_load()
+    live = _ac_live(d)
+    name, key = t.GetName(), tl_key(p, t)
+    why = None
+    if any(i["key"] == key or i["timeline"] == name for i in live):
+        why = "already in the queue"
+    elif clip_builds(p, t):
+        why = "already has a captioned timeline (%s)" % clip_builds(p, t)[0]
+    if why:
+        return {"queued": [], "skipped": [{"timeline": name, "why": why}], "left": len(live)}
+    if not live:                                             # a new run of Keeps: "Building 1 of N" counts from here
+        d["batch"] = int(d.get("batch") or 0) + 1
+    d["items"].append({"timeline": name, "key": key, "state": "queued", "at": time.time(), "batch": d["batch"], "tries": 0})
+    _ac_save(d)
+    log("Captions for %s: queued (%d waiting)." % (name, len(live) + 1))
+    return {"queued": [name], "skipped": [], "left": len(live) + 1}
+
+
+def _ac_live(d):
+    return [i for i in d["items"] if i.get("state") in AUTOCAP_LIVE]
+
+
+def autocap_drop(name):
+    """Skip / un-Keep before its build started: take it out of the queue (a running build is left to finish)."""
+    d = _ac_load()
+    n = len(d["items"])
+    d["items"] = [i for i in d["items"] if not (i["timeline"] == name and i.get("state") == "queued")]
+    if len(d["items"]) != n:
+        _ac_save(d)
+        log("Captions for %s: taken out of the queue." % name)
+
+
+def _inner(fn, args):
+    """Run one engine command inside this job. Its logs and progress go to the panel as usual; its result (or the
+    error a fail() raised) comes back here instead of ending the job, so one failed build doesn't stop the queue."""
+    global emit
+    real, got = emit, []
+
+    def cap(kind, **kw):
+        if kind in ("log", "progress"):
+            real(kind, **kw)
+        else:
+            got.append(dict(kw, type=kind))
+    emit = cap
+    try:
+        fn(args)
+    except SystemExit:
+        pass
+    finally:
+        emit = real
+    return got[-1] if got else {"type": "error", "msg": "%s gave no answer." % fn.__name__}
+
+
+def autocap_params(key, timeline, prefs):
+    """The same plan the Captions tab's blue button makes (makePlan) from his saved defaults; nothing typed in the panel."""
+    place = (prefs.get("place") or {}).get(key) or {}
+    return {"key": key, "reuse": True, "timeline": timeline, "pacing": prefs.get("pacing", "smooth"),
+            "words": prefs.get("words", "auto"), "size": prefs.get("size", "medium"), "rulebook": prefs.get("rulebook") or {},
+            "punch": [], "hook": None, "disable_old_titles": True, "look": prefs.get("look") or "viral",
+            "y": place.get("y"), "scale": place.get("scale") or 1, "pill": ""}
+
+
+def _ac_one(p, it):
+    """Build one queued clip. Returns (state, message, built timeline)."""
+    t = timeline_by_name(p, it["timeline"])
+    if not t:
+        return "failed", "%s is gone (renamed or deleted in Resolve)." % it["timeline"], None
+    have = clip_builds(p, t)
+    if have:
+        return "skipped", "already has a captioned timeline (%s)." % have[0], have[0]
+    key = tl_key(p, t)
+    prefs = panel_prefs()
+    if not os.path.exists(os.path.join(CACHE, key, "words.json")):
+        make_current(p, t)                                   # analyze works on the open timeline
+        r = _inner(cmd_analyze, {})
+        if r.get("type") != "analyzed":
+            return "failed", "transcript: %s" % (r.get("msg") or "failed"), None
+        key = r.get("key") or key
+    params = autocap_params(key, t.GetName(), prefs)
+    if params["y"] is None:                                  # same as the blue button: keep clear of text in the footage
+        r = _inner(cmd_textscan, {"key": key})
+        if r.get("type") == "textscan" and not r.get("busy") and r.get("y") is not None:
+            params["y"] = r["y"]
+    r = _inner(cmd_plan, params)
+    if r.get("type") != "planned":
+        return "failed", "captions plan: %s" % (r.get("msg") or "failed"), None
+    if r.get("built") and timeline_by_name(p, r["built"]):
+        return "skipped", "already has a captioned timeline (%s)." % r["built"], r["built"]
+    r = _inner(cmd_build, r)
+    if r.get("type") != "built":
+        return "failed", "build: %s" % (r.get("msg") or "failed"), None
+    return "done", "%d/%d captions" % (r.get("verified", 0), r.get("captions", 0)), r.get("timeline")
+
+
+def cmd_autocap_next(_args):
+    """Build the first clip in the Keep queue (one per run). Emits autocap: what was built, how many are left."""
+    d = _ac_load()
+    for i in d["items"]:                    # we hold the Resolve lock: a 'building' one is left from a job that died
+        if i.get("state") == "building":
+            i["tries"] = int(i.get("tries") or 0) + 1
+            i["state"] = "queued" if i["tries"] < 2 else "failed"
+            if i["state"] == "failed":
+                i["msg"] = "stopped twice in the middle of its build (Resolve closed or crashed?)."
+    live = _ac_live(d)
+    if not live:
+        _ac_save(d)
+        emit("autocap", idle=True, left=0)
+        return
+    it = live[0]
+    batch = [i for i in d["items"] if i.get("batch") == it.get("batch")]
+    n, of = batch.index(it) + 1, len(batch)
+    it["state"], it["pid"] = "building", os.getpid()
+    _ac_save(d)
+    emit("autocap_state", timeline=it["timeline"], key=it["key"], n=n, of=of)
+    log("Building captions %d of %d: %s…" % (n, of, it["timeline"]))
+    wait = min(quiet_left(), QUIET_S)
+    if wait > 0:                             # Resolve is still busy after the last heavy job: let it settle first
+        time.sleep(wait)
+    p = project()
+    before = p.GetCurrentTimeline()
+    bname = before.GetName() if before else None
+    try:
+        state, msg, out = _ac_one(p, it)
+    except Exception as e:                   # a FLOW bug in one clip must not stop the next one
+        state, msg, out = "failed", "FLOW bug: %s: %s" % (type(e).__name__, e), None
+    if state == "failed":
+        bug("fail", "auto captions: %s: %s" % (it["timeline"], msg))
+    if bname and bname != out:               # put back what he had open (the build doesn't yank him to another clip)
+        try:
+            b = timeline_by_name(p, bname)
+            if b and not same_timeline(p.GetCurrentTimeline(), b):
+                p.SetCurrentTimeline(b)
+        except Exception:
+            pass
+    d = _ac_load()
+    for i in d["items"]:
+        if i.get("state") == "building" and i["timeline"] == it["timeline"]:
+            i.update(state=state, msg=msg, built=out, ended=time.time())
+            i.pop("pid", None)
+    _ac_save(d)
+    left = len(_ac_live(d))
+    log("Captions %d of %d, %s: %s%s" % (n, of, it["timeline"], {"done": "built " + str(out) + ", ", "skipped": "skipped, ",
+                                                                  "failed": "FAILED, "}[state], msg))
+    emit("autocap", timeline=it["timeline"], key=it["key"], state=state, msg=msg, built=out, n=n, of=of, left=left)
 
 
 def cmd_clips_post(args):
@@ -5058,7 +5272,7 @@ def cmd_tl_from_source(args):
     emit("tl_from_source", timeline=name, file=path, reused=False, note=note)
 
 
-COMMANDS = {"tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "shape_now": cmd_shape_now, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "autocap_next": cmd_autocap_next, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "shape_now": cmd_shape_now, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 OFFLINE = {"selftest", "mtranscribe", "moments", "story"}   # never touch Resolve: no call watcher
 
