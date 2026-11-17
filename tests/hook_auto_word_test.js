@@ -41,7 +41,10 @@ ok((await p.textContent('#wsHooks .effect.best[data-kind="caption"]')).includes(
 ok((await p.textContent('#wsHooks .hint')).includes('Best fit for 2 words'),'the hint says which one fits best and why');
 ok((await p.textContent('#wsEffectPreview')).includes('Use caption style')&&await p.$eval('#wsHooks .effect.best[data-kind="caption"]',e=>e.classList.contains('on')),
   'the best card is preselected with its preview, so Apply or 1 uses it');
-await p.mouse.click(5,5);await drag(3,4);await p.click('#wsOwn');
+await p.mouse.click(5,5);await drag(3,4);await p.evaluate(()=>window.__sug.length=0);await p.click('#wsOwn');await p.waitForTimeout(300);
+// Aiman 2026-11-18: + One caption opens the suggestions for the new caption by itself (before: press H yourself)
+ok((await p.evaluate(()=>window.__sug.slice()))[0]==='BRO? GOD','+ One caption asks for suggestions on exactly the new caption: '+JSON.stringify(await p.evaluate(()=>window.__sug)));
+ok(await p.$eval('#wsHooks',e=>e.style.display!=='none'&&!!e.querySelector('.effect')),'the suggestion cards are open');
 const group=await p.evaluate(()=>plan.captions.find(c=>c.grouped));
 ok(group&&group.text==='BRO? GOD'&&group.words.length===2,'cross-caption selection became one caption: '+JSON.stringify(group));
 ok(await p.evaluate(()=>plan.captions.every((c,i)=>c.end>c.start&&(!i||c.start>=plan.captions[i-1].end))),
@@ -51,7 +54,7 @@ ok(await p.evaluate(()=>plan.captions.filter(c=>c.edited&&c.words&&c.words.lengt
   'every piece starts at its own first word (w0), not its parent caption\'s: '+JSON.stringify(await p.evaluate(()=>plan.captions.map(c=>[c.text,c.w0]))));
 ok(await p.evaluate(()=>{const g=$('wsGroupState'),st=$('wsStrip');return !!(g.compareDocumentPosition(st)&Node.DOCUMENT_POSITION_FOLLOWING)}),
   'Pending/Restore line sits above the word strip (the floating word bar covered it below)');
-ok(await p.$eval('#wsHooks',e=>e.style.display==='none'),'old suggestion cards close after + One caption');
+ok(await p.evaluate(()=>window.__sug.length===1),'old cards for the separate captions are replaced by one fresh ask for the new caption');
 await p.click('#wsHk');await p.waitForSelector('#wsHooks .effect[data-kind="caption"]');
 await p.click('#wsHooks .effect[data-kind="caption"]');
 ok((await p.textContent('#wsEffectPreview')).includes('BRO? GOD'),'preview uses the selected words');
