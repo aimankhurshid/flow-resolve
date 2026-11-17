@@ -39,6 +39,6 @@ def run(args):
 r = run({"apply": False})
 assert r["names"] == ["Ep1 FLOW v1", "Ep1 TIGHT v1", "Ep1 ORDD v1", "Ep1 ORDER v3"], r   # open timeline + normal names untouched
 r = run({"apply": True})
-assert r["moved"] == 4 and P.mp.made == ["FLOW", "Temp"] and P.mp.moves[0][1] == "Temp", (r, P.mp.moves)
+assert r["moved"] == 4 and P.mp.made == ["FLOW", "Extras", "Temp"] and P.mp.moves[0][1] == "Temp", (r, P.mp.moves)
 assert "Ep1 FLOW v2" not in P.mp.moves[0][0] and "Ep1" not in P.mp.moves[0][0]
 print("engine scratch test ok:", r["names"])

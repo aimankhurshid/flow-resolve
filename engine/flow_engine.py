@@ -2965,7 +2965,7 @@ def place_next_to(mp, nt, src):
     build landed in 'Temp', another in 'Hooks'). A source in the Temp bin sends it to Clips.
     Read back: returns the bin name it is in."""
     dest = folder_of(mp, src)
-    if not dest or dest.GetName() == OLD_BIN:
+    if not dest or dest.GetName() in (OLD_BIN, SOURCES_BIN, HOOK_BIN):
         dest = _clips_bin(mp, "To review")
     mpi = nt.GetMediaPoolItem()
     if mpi:
@@ -3183,8 +3183,12 @@ def cmd_moments(args):
 # ---------------------------------------------------------------- find clips (episode pack, timelines per clip, review)
 EPI = TOOLS + "/episodes"
 REVIEWS = TOOLS + "/data/reference/notes/clip_reviews.jsonl"
-CLIPS_BIN = "FLOW"       # one top bin: FLOW / Clips, Done, Hooks, Temp
-_BIN_MAP = {"To review": "Clips", "Fix": "Clips", "Skip": "Clips", "Keep": "Done"}   # status lives in made.json, only Keep moves
+CLIPS_BIN = "FLOW"       # one top bin: FLOW / 1 Sources, 2 Review, 3 Editing, Extras (Hooks, Temp)  (Aiman 2026-11-18)
+SOURCES_BIN, REVIEW_BIN = "1 Sources", "2 Review"
+_BIN_MAP = {"To review": REVIEW_BIN, "Fix": REVIEW_BIN, "Skip": REVIEW_BIN, "Keep": "3 Editing",   # status lives in made.json, only Keep moves
+            "Clips": REVIEW_BIN, "Done": "3 Editing", "Sources": SOURCES_BIN}
+_BIN_PARENT = {"Temp": "Extras", "Hooks": "Extras"}      # FLOW's own stuff, out of the way
+_bins_migrated = set()
 YTDLP = os.environ.get("FLOW_YTDLP", "/opt/homebrew/bin/yt-dlp")
 
 
@@ -3522,16 +3526,69 @@ def pool_item_for(mp, path):
     return walk(mp.GetRootFolder())
 
 
+def _sub_bin(mp, parent, name):
+    f = find_folder(parent, name) or mp.AddSubFolder(parent, name)
+    if not f:
+        fail("Couldn't make the '%s' bin." % name)
+    return f
+
+
+def _migrate_bins(mp, top):
+    """Old layout (FLOW / Clips, Done, Hooks, Temp) -> the new one. Bins can't be renamed by script: clips and sub-bins
+    move, the emptied old bin goes. Read back; never fails a job (worst case the old bin stays)."""
+    try:
+        for old, new in (("Clips", REVIEW_BIN), ("Done", "3 Editing")):
+            o = find_folder(top, old)
+            if not o:
+                continue
+            n = _sub_bin(mp, top, new)
+            if o.GetClipList():
+                mp.MoveClips(o.GetClipList(), n)
+            if o.GetSubFolderList():
+                mp.MoveFolders(o.GetSubFolderList(), n)
+            if not o.GetClipList() and not o.GetSubFolderList():
+                mp.DeleteFolders([o])
+        for name, parent in _BIN_PARENT.items():
+            o = find_folder(top, name)
+            if not o:
+                continue
+            ex = _sub_bin(mp, top, parent)
+            have = find_folder(ex, name)
+            if not have:
+                mp.MoveFolders([o], ex)
+            else:
+                if o.GetClipList():
+                    mp.MoveClips(o.GetClipList(), have)
+                if o.GetSubFolderList():
+                    mp.MoveFolders(o.GetSubFolderList(), have)
+                if not o.GetClipList() and not o.GetSubFolderList():
+                    mp.DeleteFolders([o])
+    except Exception as e:
+        log("Couldn't tidy the old FLOW bins (%s); they stay as they are." % str(e)[:120])
+
+
 def _clips_bin(mp, sub):
     root = mp.GetRootFolder()
     top = find_folder(root, CLIPS_BIN) or mp.AddSubFolder(root, CLIPS_BIN)
     if not top:
         fail("Couldn't make the '%s' bin in the media pool." % CLIPS_BIN)
+    if id(mp) not in _bins_migrated:
+        _bins_migrated.add(id(mp))
+        _migrate_bins(mp, top)
     sub = _BIN_MAP.get(sub, sub)
-    f = find_folder(top, sub) or mp.AddSubFolder(top, sub)
-    if not f:
-        fail("Couldn't make the '%s' bin." % sub)
-    return f
+    if sub in _BIN_PARENT:
+        top = _sub_bin(mp, top, _BIN_PARENT[sub])
+    return _sub_bin(mp, top, sub)
+
+
+def move_to_sources(mp, item):
+    """The source video goes to FLOW / 1 Sources (Make clips). Label-only change elsewhere; FLOW finds it by path."""
+    if not item:
+        return
+    try:
+        mp.MoveClips([item], _clips_bin(mp, "Sources"))
+    except Exception as e:
+        log("Couldn't move the source video to FLOW / %s (%s)." % (SOURCES_BIN, str(e)[:120]))
 
 
 SHAPES = {"9x16": (1080, 1920), "4x5": (1080, 1350), "1x1": (1080, 1080), "16x9": (1920, 1080)}
@@ -3823,6 +3880,7 @@ def cmd_clips_make(args):
                 secs = int(round(sum(b - a for a, b in segs) / float(cfps or 25)))
                 base_name = "%s %ds" % (stem_name, secs)      # 'GW-01 Spoken 55s': tag, number, kind, length
                 rename_source_clip(item, tag)
+                move_to_sources(mp, item)
             else:
                 base_name = stem_name = long_name      # no tag asked yet: old long names
             name = free_name(p, base_name)
@@ -3886,7 +3944,7 @@ def cmd_clips_make(args):
     json.dump([m for m in old if m["timeline"] not in names] + made, open(os.path.join(EPI, key, "made.json"), "w"))
     if same:
         log("Already made (still in the project, same settings): %s. Not made again." % ", ".join(m["timeline"] for m in same))
-    emit("clips_made", key=key, made=made, failed=bad, folder=CLIPS_BIN + " / Clips", warn=sorted(warn), learn=learn,
+    emit("clips_made", key=key, made=made, failed=bad, folder=CLIPS_BIN + " / " + REVIEW_BIN, warn=sorted(warn), learn=learn,
          archived=archived, same=same)
 
 
@@ -3943,7 +4001,7 @@ def cmd_clip_review(args):
     emit("reviewed", moved=moved, failed=missed, autocap=ac)
 
 
-KEEP_BIN = "Done"
+KEEP_BIN = "3 Editing"
 
 
 def keep_together(p, mp, t):
@@ -4890,7 +4948,7 @@ HOOK_HOLD = 450      # each stored layer runs this much longer than drawn, so a 
 
 def _hook_bin(mp, sub=None):
     root = mp.GetRootFolder()
-    top = _clips_bin(mp, HOOK_BIN)       # FLOW / Hooks
+    top = _clips_bin(mp, HOOK_BIN)       # FLOW / Extras / Hooks
     if not sub:
         return top
     f = find_folder(top, sub) or mp.AddSubFolder(top, sub)

@@ -1,5 +1,13 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Bin layout v2 DONE (2026-11-18), mock-tested, live check by Aiman pending
+Aiman: Hooks bin full of templates was confusing; wants sources and clips being edited apart. Picked:
+`FLOW / 1 Sources` (source videos, moved at Make clips: `move_to_sources`), `2 Review` (new clips), `3 Editing` (Kept + builds),
+`Extras / Hooks` (templates + `used`), `Extras / Temp`. `_clips_bin` maps old names (`_BIN_MAP`, `_BIN_PARENT`) and migrates the
+old layout once per run (`_migrate_bins`: no folder rename in the API, so clips/sub-bins move and the emptied bin is deleted).
+Tests: bin_layout_test.py (migration + sources) + 4 updated. Live: any FLOW bin action migrates (e.g. Tidy scratch timelines).
+Source video already in Master moves on the next Make clips only.
+
 ## Story order keeps caption edits + hooks DONE (2026-11-18), mock-tested, live check by Aiman pending
 - Engine `order_plan` (`engine/flow_engine.py`, before `cmd_reorder`): unhooks the clip's saved plan, maps captions through
   the reorder spans (same rule as `remap_words_multi`: word middle inside a span), keeps style/colour/mul/text fixes; a caption

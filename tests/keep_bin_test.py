@@ -29,10 +29,11 @@ class TL:
     def GetName(self): return self.item.name
 
 
-review, old, hooks = Folder("Clips"), Folder(E.OLD_BIN), Folder("Hooks")
-clips = Folder(E.CLIPS_BIN, [review, old])
+review, old, hooks = Folder(E.REVIEW_BIN), Folder(E.OLD_BIN), Folder("Hooks")
+extras = Folder("Extras", [old])
+clips = Folder(E.CLIPS_BIN, [review, extras])
 root = Folder("Master", [clips, hooks])
-ALL = lambda: [root, hooks] + [clips] + clips.subs
+ALL = lambda: [root, hooks, clips, extras, old] + [s for s in clips.subs if s is not extras]
 
 
 class MP:
