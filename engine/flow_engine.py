@@ -4901,10 +4901,14 @@ def hook_captions(p, t, a, b, key=None):
                 track = n
                 break
     def owned(it, n):
-        c = legacy.get(it.GetStart()) if n == track else None
+        # FLOW's own caption (flow:caption marker) is found by its place: the plan may hold a style/text change that
+        # waits for Rebuild (live 2026-11-18: word-bar Glow on "George Washington." -> plan Glow Pop Up, Resolve still
+        # Inverted Pop Slide, so hook #10 didn't hide it). Unmarked old titles still need the exact style + text.
+        mk = any(m.get("customData") == "flow:caption" for m in (it.GetMarkers() or {}).values())
+        c = legacy.get(it.GetStart()) if (n == track or mk) else None
         x = text_tool(it) if c else None
-        ok = (c and x and it.GetEnd() == c["end"] and it.GetName() == c["style"]
-              and (x.GetInput("StyledText") or "").replace("\n", " ") == c["text"])
+        ok = (c and x and it.GetEnd() == c["end"] and (mk or (it.GetName() == c["style"]
+              and (x.GetInput("StyledText") or "").replace("\n", " ") == c["text"])))
         return (c, x) if ok else (None, None)
 
     found, edits = [], []

@@ -55,6 +55,27 @@ with tempfile.TemporaryDirectory() as root:
         assert fe.hook_captions(None, Timeline(), 15, 50) == ([], [])
         gone, edits = fe.hook_captions(None, Timeline(), 15, 50, "key")
         assert gone == [partial, full] and edits == [(prev, "to meet you. Hey,", 0)]
+# live 2026-11-18 (GW-02 Spoken 56s v1): word-bar Glow on "George Washington." -> plan style Glow Pop Up, Resolve still has
+# Inverted Pop Slide until Rebuild. Hook #10 starts 2 frames inside it: FLOW's own (marked) caption must still go
+class Marked(Item):
+    def GetMarkers(self): return {0: {"customData": "flow:caption"}}
+g0 = Marked("Inverted Pop Slide", 0, 24, "This is George.")
+g1 = Marked("Inverted Pop Slide", 24, 46, "George Washington.")
+class TL2:
+    def GetTrackCount(self, kind): return 2
+    def GetItemListInTrack(self, kind, track): return [g0, g1] if track == 2 else []
+with tempfile.TemporaryDirectory() as root:
+    os.mkdir(os.path.join(root, "key"))
+    with open(os.path.join(root, "key", "plan.json"), "w") as f:
+        json.dump({"captions": [
+            {"start": 0, "end": 24, "style": "Inverted Pop Slide", "text": "This is George.", "words": [["This", 2, 8], ["is", 8, 12], ["George.", 12, 22]]},
+            {"start": 24, "end": 46, "style": "Glow Pop Up", "text": "George Washington.",
+             "words": [["George", 26, 34], ["Washington.", 34, 44]]}]}, f)
+    with patch.object(fe, "CACHE", root), patch.object(fe, "flow_base", return_value=base), \
+         patch.object(fe, "tl_key", return_value="key"), patch.object(fe, "text_tool", side_effect=lambda it: it):
+        gone, edits = fe.hook_captions(None, TL2(), 26, 47)
+        assert gone == [g1], ("caption with a pending style change under the hook must be hidden", gone)
+        assert not edits, edits
 print("hook caption ownership and partial words ok")
 
 # the hook ends with the picked words (+0.6 s), not the preset's own length: "Thank you, sir." must not hide the next line
