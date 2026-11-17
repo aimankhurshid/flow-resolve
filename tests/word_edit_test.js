@@ -53,7 +53,7 @@ ok((await p.textContent('#wsHint')).includes('Glow only exists'),'glow on yellow
 await p.click('#wsBar .cd[data-c="white"]');await p.click('#wsGlow');
 await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(300);
 caps=await p.evaluate(()=>window.__built.captions);
-ok(caps[1].style==='FLOW Viral Glow','white + glow = FLOW Viral Glow, got '+caps[1].style);
+ok(caps[1].style==='Glow Pop Up'&&caps[1].color==='white','white + glow = NeoEditFX Glow Pop Up (white), got '+caps[1].style);
 await p.click('#wsBar .cd[data-c="yellow"]');await p.evaluate(()=>document.getElementById('build').click());await p.waitForTimeout(300);
 ok((await p.evaluate(()=>window.__built.captions))[1].style==='FLOW Viral Yellow','a colour turns a hook back into a normal caption');
 // hide, undo

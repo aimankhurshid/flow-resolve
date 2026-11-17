@@ -212,7 +212,7 @@ body{padding-bottom:26px}
     <div class="row"><button id="lpPlay">▶</button><input type="range" id="lpSeek" min="0" max="1000" value="0" style="flex:1"><span id="lpTime" class="hint" style="width:62px;text-align:right">0.0 s</span></div>
     <div id="wsWrap"><div class="row"><span class="hint" id="wsHint" style="flex:1">Style words: click, drag or shift-click to select them, then pick an effect.</span><button id="wsUndo" title="Undo the last word change" disabled>Undo</button></div><div id="wsHookList"></div><div id="wsGroupState" class="hint"></div><div id="wsStrip"></div>
       <div id="wsBar"><button class="cd" data-c="white" style="background:#fff" title="White"></button><button class="cd" data-c="yellow" style="background:#ffe600" title="Yellow"></button><button class="cd" data-c="red" style="background:#ff2d2d" title="Red"></button><button class="cd" data-c="green" style="background:#39ff14" title="Green"></button>
-        <button id="wsGlow" title="Glow (white and red only)">Glow</button><button id="wsSm" title="Smaller">A−</button><button id="wsBg" title="Bigger">A+</button><button id="wsHk" title="Suggest caption styles and hooks for exactly these words (H)">Suggest <kbd>H</kbd></button><button id="wsOwn" title="Make the selected words one caption (M)">+ One caption <kbd>M</kbd></button><button id="wsHide" title="Take these words out of the captions">Hide</button></div>
+        <button id="wsGlow" title="NeoEditFX glow (Glow Pop Up) on the picked words, white or red. Press again to take it off. Needs Rebuild.">Glow</button><button id="wsSm" title="Smaller">A−</button><button id="wsBg" title="Bigger">A+</button><button id="wsHk" title="Suggest caption styles and hooks for exactly these words (H)">Suggest <kbd>H</kbd></button><button id="wsOwn" title="Make the selected words one caption (M)">+ One caption <kbd>M</kbd></button><button id="wsHide" title="Take these words out of the captions">Hide</button></div>
       <div id="wsHooks"></div></div>
     <div class="row"><button id="lpLoad">Load preview</button><span class="hint">Live = drawn by FLOW, instant. Real = rendered by Resolve, exact.</span></div>
     <details id="lpReal"><summary class="hint">Real render from Resolve</summary>
@@ -578,7 +578,7 @@ function fitFont(text,style,stageW,m2){const caps=/^FLOW /.test(style),lines=spl
   cvs.font='900 100px Poppins,"Arial Black",sans-serif';const w100=Math.max(1,cvs.measureText(widest.toUpperCase()).width);
   return {text:lines.join('\n'),px:100*(wUnits(widest)*size*.23*stageW)/w100}}
 // NeoEditFX glow presets (Look -> Glow): Resolve's NeoGlow glows the text in its own colour (c.color white/red)
-const NEO_COL={white:'#fff',red:'#ff2e2e'};const isNeoGlow=n=>/^Glow /.test(n||'');
+const NEO_COL={white:'#fff',red:'#ff2e2e'};const isNeoGlow=n=>/^Glow /.test(n||'');const NEO_WORD_GLOW='Glow Pop Up';   // the word bar's Glow button
 function applyLook(el,n,px,color){const L=styleLook(n),pf=!/^FLOW /.test(n||'')&&packFont(n);
   if(isNeoGlow(n)){const col=NEO_COL[color]||'#fff';if(pf){el.style.fontFamily=pf.family;el.style.fontWeight=pf.weight}else{el.style.fontFamily='';el.style.fontWeight=''}
     el.style.color=col;el.style.textShadow='0 0 .1em '+col+',0 0 .28em '+col+',0 2px 4px rgba(0,0,0,.5)';el.style.fontSize=px+'px';return}
@@ -743,10 +743,14 @@ function wsOp(caps,tok,r,kind,val,fps,nid){
     const groups=[];if(a>0)groups.push([0,a-1,0]);groups.push([a,b,1]);if(b<n-1)groups.push([b+1,n-1,0]);
     let st=c.style,mul=c.mul||1,role=c.role;
     if(kind==='style')st=val;
-    if(kind==='color'||kind==='glow'||kind==='hook'){const p=wsParse(c.style);
+    let color=c.color;
+    if(kind==='color'||kind==='glow'||kind==='hook'){const p=wsParse(c.style),neo=isNeoGlow(c.style);if(neo){p.glow=true;p.col=c.color||'white'}
       if(kind==='color'){p.col=val;p.hook=false;if(val!=='white'&&val!=='red')p.glow=false}   // glow only exists for white and red
       else if(kind==='glow')p.glow=!p.glow;else{p.hook=true}
-      const s2=wsCompose(p);if(!s2){err='Glow only exists for white and red.';return}st=s2;if(kind==='hook')role='Hook'}
+      if(p.glow&&!p.hook){if(p.col!=='white'&&p.col!=='red'){err='Glow only exists for white and red.';return}   // word-bar Glow = NeoEditFX glow (Aiman 2026-11-18)
+        st=neo?c.style:NEO_WORD_GLOW;color=p.col}
+      else{const s2=wsCompose(p);if(!s2){err='Glow only exists for white and red.';return}st=s2;color=undefined}
+      if(kind==='hook')role='Hook'}
     if(kind==='size')mul=Math.min(2,Math.max(.01,Math.round(mul*val*100)/100));
     let pe=c.start;
     groups.forEach((g,k)=>{
@@ -757,7 +761,7 @@ function wsOp(caps,tok,r,kind,val,fps,nid){
       e=Math.max(e,s+1);
       const piece=Object.assign({},c,{text:w.map(x=>x[0]).join(' '),start:s,end:e,w0:w[0][1],words:w.map(x=>[x[0],x[1],x[2]]),edited:true,id:k===0?c.id:nid++});   // w0: this piece's own first word, not the parent's
       if(kind==='own')piece.groupId=groupId;
-      if(isSel){piece.style=st;piece.mul=mul;piece.role=role}
+      if(isSel){piece.style=st;piece.mul=mul;piece.role=role;if(color)piece.color=color;else delete piece.color}
       out.push(piece);if(isSel)picked.push(piece);pe=e});
   });
   if(err)return{err};
@@ -778,7 +782,7 @@ function wsUnGroup(id,source){if(!plan||!source||!source.length)return;
 function wsRange(){return ws.a<0?null:[Math.min(ws.a,ws.b),Math.max(ws.a,ws.b)]}
 function wsBuild(){const S=$('wsStrip');S.innerHTML='';ws.tok=[];ws.cur=-1;if(!plan)return;
   const tokens=[];
-  plan.captions.forEach((c,ci)=>wsWords(c).forEach((w,wi)=>tokens.push({w,ci,wi,hook:false,grouped:!!c.grouped,col:styleLook(c.style).col})));
+  plan.captions.forEach((c,ci)=>wsWords(c).forEach((w,wi)=>tokens.push({w,ci,wi,hook:false,grouped:!!c.grouped,col:isNeoGlow(c.style)?(c.color==='red'?'#ff2d2d':'#fff'):styleLook(c.style).col})));
   const hook=plan.hook,recs=plan.hooks||[];
   if(recs.length)recs.forEach(h=>h.words.forEach(w=>tokens.push({w,ci:-1,wi:-1,hook:true,hid:h.preset,col:'#ffe083'})));   // hooks on the timeline (saved, survive a reload)
   else if(hook) (hook.editorWords||hook.words||[]).forEach(w=>tokens.push({w,ci:-1,wi:-1,hook:w[1]>=hook.range[0]&&w[1]<hook.range[1],hid:hook.preset,col:'#ffe083'}));
