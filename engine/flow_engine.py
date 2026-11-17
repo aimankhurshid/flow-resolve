@@ -2639,6 +2639,83 @@ EXPORT_DIR = TOOLS + "/exports"
 PRESETS = {"9x16": (1080, 1920, "9:16 Shorts / Reels"), "4x5": (1080, 1350, "4:5 feed")}
 
 
+ORDER_DROP = ("built", "built_id", "source_id", "hook_lines", "adopted_from", "saved", "type")
+
+
+def order_plan(sp, spans, dups, new_start, nkey):
+    """The clip's saved plan (his edits + hooks) for a reordered timeline (Aiman 2026-11-18: a new Story order lost
+    them). spans = [(a, b), ...] in play order, same as remap_words_multi; dups[i] = span i is a teaser copy.
+    Captions follow their words into every span (a teaser copy gets the style too); words outside every span drop.
+    Hooks go only to their original place (never a teaser copy) as unplaced records: cmd_build puts them on."""
+    caps = list(sp.get("captions") or [])
+    for h in reversed(sp.get("hooks") or []):        # hooked captions come back first, so their words get mapped too
+        caps = unhook_captions(caps, h)
+    offs, acc = [], 0
+    for a, b in spans:
+        offs.append(new_start + acc - a)
+        acc += b - a
+
+    def inside(w, a, b):
+        return a <= (w[1] + w[2]) / 2.0 < b
+
+    out = []
+    for k, (a, b) in enumerate(spans):
+        o = offs[k]
+        for c in caps:
+            ws = c.get("words") or []
+            keep = [i for i, w in enumerate(ws) if inside(w, a, b)]
+            if not keep:
+                continue
+            nw = [[w[0], max(w[1], a) + o, min(w[2], b) + o] + list(w[3:]) for w in (ws[i] for i in keep)]
+            toks = str(c.get("text", "")).split()
+            if len(keep) == len(ws):
+                text = c.get("text", "")
+            elif len(toks) == len(ws):                   # keeps his text fixes / capitals word by word
+                text = " ".join(toks[i] for i in keep)
+            else:
+                text = " ".join(str(w[0]) for w in nw)
+            st = (max(c["start"], a) if len(keep) == len(ws) or keep[0] == 0 else ws[keep[0]][1]) + o
+            en = (min(c["end"], b) if keep[-1] == len(ws) - 1 else ws[keep[-1]][2]) + o
+            out.append(dict(c, text=text, start=st, end=max(en, st + 1), w0=nw[0][1], words=nw))
+    out.sort(key=lambda c: c["start"])
+    for i, c in enumerate(out):
+        c["id"] = i
+
+    def place(words):
+        """offset of the one non-teaser span holding all these words, else None"""
+        for k, (a, b) in enumerate(spans):
+            if not (dups[k] if k < len(dups) else False) and words and all(inside(w, a, b) for w in words):
+                return k
+        return None
+
+    hooks = []
+    for h in sp.get("hooks") or []:
+        k = place(h.get("words") or [])
+        if k is None:
+            log("Hook %s's words aren't in this order, so it's left off." % h.get("id"))
+            continue
+        a, b, o = spans[k][0], spans[k][1], offs[k]
+        r = h.get("range") or [h["words"][0][1], h["words"][-1][2]]
+        hooks.append({"preset": h.get("preset"), "words": [[w[0], w[1] + o, w[2] + o] for w in h["words"]],
+                      "range": [max(r[0], a) + o, min(r[1], b) + o]})
+    m = {k: v for k, v in sp.items() if k not in ORDER_DROP}
+    m.update(key=nkey, start=new_start, captions=out, hooks=hooks)
+    oh = sp.get("hook")
+    if oh:
+        k = place(oh.get("words") or [])
+        if k is None:
+            m["hook"] = None
+        else:
+            o, (a, b) = offs[k], spans[k]
+            r = oh.get("range") or [oh["words"][0][1], oh["words"][-1][2]]
+            m["hook"] = dict(oh, words=[[w[0], w[1] + o, w[2] + o] for w in oh["words"]], range=[max(r[0], a) + o, min(r[1], b) + o],
+                             placed=False)
+            if oh.get("editorWords"):
+                import flow_tighten as FT
+                m["hook"]["editorWords"] = FT.remap_words_multi(oh["editorWords"], spans, new_start)
+    return m
+
+
 def cmd_reorder(args):
     """Build the chosen Story order into a NEW timeline. args: key, segments=[[a,b],...] in play order (absolute frames;
     a span may repeat, e.g. a hook fragment copied to the front), optional timeline, label. Words are remapped, so no
@@ -2661,14 +2738,16 @@ def cmd_reorder(args):
     W = data["words"]
     lo, hi = t.GetStartFrame(), t.GetEndFrame()
     pad = int(args.get("pad", 3))
-    spans = []
-    for a, b in args["segments"]:
+    spans, dups = [], []
+    dl = args.get("dups") or []
+    for i, (a, b) in enumerate(args["segments"]):
         a, b = max(int(a), lo), min(int(b), hi)
         # give the last word a few frames of tail, but never run into the next word
         nxt = min([w[1] for w in W if w[1] >= b] or [b + pad])
         b = min(hi, max(b, min(b + pad, nxt - 1)))
         if b - a >= 2:
             spans.append((a, b))
+            dups.append(bool(dl[i]) if i < len(dl) else False)
     if not spans:
         fail("No usable segments.")
     items = t.GetItemListInTrack("video", 1) or []
@@ -2741,8 +2820,18 @@ def cmd_reorder(args):
     nkey = tl_key(p, nt)
     os.makedirs(os.path.join(CACHE, nkey), exist_ok=True)
     json.dump(nd, open(os.path.join(CACHE, nkey, "words.json"), "w"))
+    # his caption edits + hooks follow the words (Aiman 2026-11-18): the panel's plan(only_saved) finds this plan
+    carried = 0
+    sp = _jload(os.path.join(d, "plan.json"), {}) or {}
+    if sp.get("captions"):
+        op = order_plan(sp, spans, dups, ns, nkey)
+        op["fps"] = fps
+        save_plan(op)
+        carried = len(op["hooks"])
+        log("Kept your caption edits on the new order (%d captions, %d hook%s go back on when you build it)."
+            % (len(op["captions"]), carried, "" if carried == 1 else "s"))
     save()
-    emit("reordered", timeline=name, key=nkey, got_s=round((nt.GetEndFrame() - ns) / fps, 1), words=len(words), pieces=len(spans))
+    emit("reordered", timeline=name, key=nkey, hooks=carried, got_s=round((nt.GetEndFrame() - ns) / fps, 1), words=len(words), pieces=len(spans))
 
 
 def src_size(t):

@@ -780,11 +780,13 @@ function wsBuild(){const S=$('wsStrip');S.innerHTML='';ws.tok=[];ws.cur=-1;if(!p
   const tokens=[];
   plan.captions.forEach((c,ci)=>wsWords(c).forEach((w,wi)=>tokens.push({w,ci,wi,hook:false,grouped:!!c.grouped,col:isNeoGlow(c.style)?(c.color==='red'?'#ff2d2d':'#fff'):styleLook(c.style).col})));
   const hook=plan.hook,recs=plan.hooks||[];
-  if(recs.length)recs.forEach(h=>h.words.forEach(w=>tokens.push({w,ci:-1,wi:-1,hook:true,hid:h.preset,col:'#ffe083'})));   // hooks on the timeline (saved, survive a reload)
+  if(recs.length)recs.filter(h=>h.timeline).forEach(h=>h.words.forEach(w=>tokens.push({w,ci:-1,wi:-1,hook:true,hid:h.preset,col:'#ffe083'})));   // hooks on the timeline (saved, survive a reload)
   else if(hook) (hook.editorWords||hook.words||[]).forEach(w=>tokens.push({w,ci:-1,wi:-1,hook:w[1]>=hook.range[0]&&w[1]<hook.range[1],hid:hook.preset,col:'#ffe083'}));
   tokens.sort((a,b)=>a.w[1]-b.w[1]);
-  $('wsHookList').innerHTML=recs.map((h,k)=>'<span class="hkTag" title="On '+esc(h.timeline)+'">Hook #'+h.preset+': '+esc(h.words.map(w=>w[0]).join(' '))+'<button data-k="'+k+'">✕ Remove</button></span>').join('');
-  $('wsHookList').querySelectorAll('button').forEach(bt=>bt.onclick=()=>wsRemoveHook(recs[+bt.dataset.k]));
+  // a hook carried over from a new Story order has no timeline yet: Build puts it on; ✕ Drop just leaves it off
+  $('wsHookList').innerHTML=recs.map((h,k)=>'<span class="hkTag" title="'+(h.timeline?'On '+esc(h.timeline):'Goes on when you build')+'">Hook #'+h.preset+': '+esc(h.words.map(w=>w[0]).join(' '))+(h.timeline?'':' (on Build)')+'<button data-k="'+k+'">'+(h.timeline?'✕ Remove':'✕ Drop')+'</button></span>').join('');
+  $('wsHookList').querySelectorAll('button').forEach(bt=>bt.onclick=()=>{const h=recs[+bt.dataset.k];if(h.timeline)return wsRemoveHook(h);
+    plan.hooks=plan.hooks.filter(x=>x!==h);saveDraft(true);wsBuild()});
   const grouped=plan.captions.find(c=>c.groupUndo&&c.groupId),gs=$('wsGroupState');
   gs.innerHTML=grouped?'One caption · '+(grouped.edited?'Pending Apply':'Applied')+' <button id="wsUngroup">✕ Restore original captions</button>':'';
   if(grouped)$('wsUngroup').onclick=()=>wsUnGroup(grouped.groupId,grouped.groupUndo);
@@ -1057,10 +1059,10 @@ async function buildOrder(){if(!story||!analysis)return false;if(!await ensureAn
   if(!m||!m.eligible){log('Pick an order that is available.');return false}
   if(m.id==='E'){log('Order E is as spoken: nothing to move.');return false}
   const ht=$('sHookText').value;$('sOrd').disabled=true;log('Building order '+m.id+' ('+m.name+')…');
-  const r=await runJob('reorder',{key:analysis.key,timeline:analysis.timeline,segments:m.segments.map(s=>[s.a,s.b]),label:'ORD'+m.id});$('sOrd').disabled=false;
+  const r=await runJob('reorder',{key:analysis.key,timeline:analysis.timeline,segments:m.segments.map(s=>[s.a,s.b]),dups:m.segments.map(s=>!!s.dup),label:'ORD'+m.id});$('sOrd').disabled=false;
   if(r&&r.type==='reordered'){log('Made '+r.timeline+' ('+r.got_s+' s, '+r.pieces+' pieces). Now analyzing it.');
     await analyze(false);story=null;$('storyCard').style.display='none';setPill('story_mode','E');selOpt=null;await runStory(0);
-    if(story&&ht){const c=story.options.filter(o=>o.text===ht).sort((a,b)=>a.start-b.start)[0];if(c)selOpt=c.id;$('sHookText').value=ht;renderStory();updCnt()}log('Order is built in. Check the hook text, then make the caption plan.');return true}
+    if(story&&ht){const c=story.options.filter(o=>o.text===ht).sort((a,b)=>a.start-b.start)[0];if(c)selOpt=c.id;$('sHookText').value=ht;renderStory();updCnt()}log(plan&&plan.key===analysis.key?'Order is built in with your caption edits'+(r.hooks?' ('+r.hooks+' hook'+(r.hooks===1?'':'s')+' go back on when you build)':'')+'. Press Build captioned timeline.':'Order is built in. Check the hook text, then make the caption plan.');return true}
   log('Build order failed.');return false}
 $('sOrd').onclick=buildOrder;
 $('sCopy').onclick=()=>{navigator.clipboard.writeText(story.caption_template).then(()=>log('Caption copied.'))};

@@ -1,7 +1,17 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
-## NEXT TASK (open): carry caption edits + hooks to a new Story order (Aiman said "do it", 2026-11-18)
-Today `reorder` (Story card "Build this order as a new timeline", also Make clip) copies the CLEAN clip into `<clip> ORD<X> v1`, remaps words.json (no re-transcribe), and the panel then analyzes the new timeline = new key = fresh captions: his word-strip edits (styles, Glow/NeoEditFX, colours, One caption, hidden words, text fixes) and placed hooks (plan.json `hooks`) are lost on the ORD timeline. His build (`X v1`) and clean clip stay untouched. Want: edits + hooks follow the words to their new times. Engine decides (design rule 1): in/after `cmd_reorder` map the clip's saved plan (cache/<old key>/plan.json captions + hooks) through the same segment map as the words, save as the new key's plan (`only_saved` finds it), panel shows it; captions build with the normal blue button, then hooks re-placed via `hook_apply` on the new build (hook records need the new times; captions under them hidden as usual). Words in cut parts drop; a caption split by a cut becomes two pieces or drops its cut words. Duplicated teaser span (orders B/D, `dup: true`): style at both places, hook only at its original place (ask Aiman if unsure). Test first (engine mapping test + panel test), live check on `GW-02 Spoken 56s` (has 6 hooks + a glow word on `GW-02 Spoken 56s v1`).
+## Story order keeps caption edits + hooks DONE (2026-11-18), mock-tested, live check by Aiman pending
+- Engine `order_plan` (`engine/flow_engine.py`, before `cmd_reorder`): unhooks the clip's saved plan, maps captions through
+  the reorder spans (same rule as `remap_words_multi`: word middle inside a span), keeps style/colour/mul/text fixes; a caption
+  split by a cut keeps only its kept words; teaser copies (`dups`) get the style too; ids renumbered. Hooks become unplaced
+  records `{preset, words, range}` only at their non-teaser place (cut words → hook dropped). Drops built/built_id/source_id/hook_lines.
+- `cmd_reorder` saves it as the ORD key's plan.json; emits `reordered.hooks`. Build (blue button) puts hooks on via the existing
+  `replace_hooks` (captions under them hidden as usual).
+- Panel: sends `dups`, log says "with your caption edits … Press Build captioned timeline"; unplaced hooks show as
+  "Hook #N: … (on Build) ✕ Drop" and their words aren't doubled on the word strip.
+- Tests: `tests/order_plan_test.py`, `tests/order_plan_panel_test.js` (in check.sh). Dry run on real GW-02 plan: 101 captions → 102, 6 hooks kept.
+- Live check (Aiman): Story card on `GW-02 Spoken 56s` → pick an order → Build this order as a new timeline → Build captioned timeline
+  → screenshot of the ORD v1 timeline + panel. Expect his styles/glow + 6 hooks (fewer if cut) at new times.
 
 ## Build order failed on a built clip FIXED (2026-11-18), mock-tested, live check by Aiman
 Aiman (screenshot): Make clip > Continue with order C on `GW-02 Spoken 56s v1` open -> "Build order failed." bugs.jsonl: reorder fail "The open timeline isn't the one that was analyzed". **Cause:** the panel follows the clean clip (`GW-02 Spoken 56s`, analysis.key/timeline) while Resolve had the build open; `reorder` (and `tighten`, same code) got no `timeline`, so the engine used the open one and its tl_key (has the name) didn't match. **Fix:** panel sends `timeline: analysis.timeline` to `reorder` and `tighten` (engine already supports it). Test tests/order_timeline_test.js (failed before, in check.sh). **Live check (Aiman):** keep `GW-02 Spoken 56s v1` open, Story card: order C Question-first, "Build this order as a new timeline": a new `GW-02 Spoken 56s ORDC v1` appears, no "Build order failed".
