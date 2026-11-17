@@ -14,6 +14,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__shape=[];
    if(c==='pvsource')return{type:'pvsource',key:'k1',path:'/x/pv.mp4',cached:true,fps:25,start:90000,end:91000};
    if(c==='textscan')return{type:'textscan',key:'k1',text:[],y:null,moved:false,busy:false};
    if(c==='build')return{type:'built',timeline:'T1 FLOW v1',key:'k1',captions:2,verified:2,hook_layers:0,problems:[]};
+   if(c==='shape_now')return{type:'shape_now',timeline:a.timeline,shape:window.__now||'9x16',fit:'fit',w:1080,h:1920};
    if(c==='clips_shape'){window.__shape.push(a);return{type:'clips_shaped',done:['T1','T1 FLOW v1'],builds:['T1 FLOW v1'],same:[],failed:[],warn:[]}}
    return{type:'error',msg:'x '+c}},
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
@@ -27,13 +28,13 @@ ok(live.every(x=>!x.disabled&&!x.off&&x.pe!=='none'),'Shape/Picture dropdowns ar
 await p.evaluate(()=>fdStepApply('review'));
 ok(await p.evaluate(()=>!document.getElementById('fdShape').closest('.fdOff')),'and at the Review step');
 // 2. Captions tab: after a build the same change reaches the open clip + its build, in place
-await p.click('#tabClip');
+await p.click('#tabClip');await p.waitForTimeout(300);
 if(await p.$eval('#liveOn',e=>e.checked))await p.click('#liveOn');
 await p.click('#plan');await p.waitForTimeout(700);
 ok((await p.$eval('#plan',e=>e.textContent))==='Up to date ✓','built');
 ok(await p.isVisible('#capShape')&&await p.isEnabled('#capShape')&&await p.isEnabled('#capFit'),'Captions tab has Shape + Picture after a build');
 let msg='';p.once('dialog',d=>{msg=d.message();d.accept()});
-await p.selectOption('#capShape','4x5');await p.waitForTimeout(500);
+await p.evaluate(()=>{window.__now='4x5'});await p.selectOption('#capShape','4x5');await p.waitForTimeout(500);
 const a=await p.evaluate(()=>window.__shape.slice());
 ok(a.length===1&&a[0].shape==='4x5'&&a[0].fit==='keep'&&a[0].items.length===1&&/^T1( FLOW v1)?$/.test(a[0].items[0].timeline),'reshape asks for the open clip only (engine adds its build), shape 4:5, picture kept: '+JSON.stringify(a));
 ok(/in place/.test(msg)&&/captions/.test(msg),'confirm says in place + captions stay: '+msg);
@@ -43,6 +44,8 @@ ok(await p.$eval('#capShape',e=>e.value)==='keep'&&await p.$eval('#fdShape',e=>e
 // no new build / plan / apply was run by it, and the button is still Up to date
 ok((await p.evaluate(()=>window.__calls.filter(c=>c==='build'||c==='apply').length))===1,'no extra build/apply: calls '+await p.evaluate(()=>window.__calls.join(',')));
 ok((await p.$eval('#plan',e=>[e.textContent,e.disabled])).join()==='Up to date ✓,true','button stays Up to date');
+// the label says what the clip is now, and refreshes after the change
+ok((await p.textContent('#capShapeNow'))==='Now: 4:5 · Fit (bars)','label shows current shape/picture: '+await p.textContent('#capShapeNow'));
 // 3. Cancel changes nothing
 p.once('dialog',d=>d.dismiss());await p.selectOption('#capFit','fit');await p.waitForTimeout(300);
 ok((await p.evaluate(()=>window.__shape.length))===1&&await p.$eval('#capFit',e=>e.value)==='keep','Cancel: nothing sent, dropdown back');

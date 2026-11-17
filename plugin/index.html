@@ -177,6 +177,7 @@ body{padding-bottom:26px}
     <div class="row"><span class="lbl">Words</span><div class="pills" data-k="words"><button data-v="auto">Auto</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
     <div class="row"><span class="lbl">Size</span><div class="pills" data-k="size"><button data-v="small">Small</button><button data-v="medium">Medium</button><button data-v="bold">Bold</button></div></div>
     <div class="row" id="capShapeRow"><span class="lbl">Shape</span><select id="capShape"><option value="keep" selected>Keep as is</option><option value="9x16">9:16 Shorts / Reels</option><option value="4x5">4:5 feed</option><option value="1x1">1:1 square</option><option value="16x9">16:9 original</option><option value="">Project default</option></select><select id="capFit"><option value="keep" selected>Picture: keep</option><option value="fit">Fit (bars)</option><option value="fill">Fill (crop)</option><option value="">Project default</option></select></div>
+    <div class="hint" id="capShapeNow" style="margin:-2px 0 0"></div>
     <div class="hint" id="capShapeOut" style="margin:-2px 0 6px">Forgot the shape? Change it here any time: this clip and its captioned build change in place, captions and hooks stay.</div>
     <div class="row"><label class="hint" style="white-space:nowrap"><input type="checkbox" id="pillOn"> Title pill</label><input id="pillText" style="flex:1" placeholder="Guess the fake millionaire 💀 (empty = story hook)"></div>
     <div class="row" style="margin-top:8px"><button class="pri" id="plan" style="flex:1">Build captioned timeline</button><button id="startOver" title="Throw away this clip's captions and your edits, and make new ones">Start over</button></div>
@@ -1077,7 +1078,7 @@ const TPL={
 
 function showTab(t){for(const [id,k] of [['tabFind','find'],['tabClip','clip'],['tabCamp','camp']])$(id).classList.toggle('on',t===k);
   document.querySelector('main').style.display=t==='clip'?'grid':'none';$('findView').style.display=t==='find'?'block':'none';$('campView').style.display=t==='camp'?'block':'none';
-  if(t==='camp')renderCamp();if(t==='find')fdShow()}
+  if(t==='camp')renderCamp();if(t==='find')fdShow();if(t==='clip')capShapeNow()}
 $('tabFind').onclick=()=>showTab('find');
 $('tabClip').onclick=()=>showTab('clip');$('tabCamp').onclick=()=>showTab('camp');
 
@@ -1426,7 +1427,13 @@ async function capReshape(e){const sh=$('capShape'),fi=$('capFit'),name=(plan&&p
   const shape=sh.value,fit=fi.value;out('Changing…');
   const r=await reshapeRun([name],shape,fit,out,(sT+fT).trim()||'the project default');
   if(r&&!r.failed.length){if(shape!=='keep')$('fdShape').value=shape;if(fit!=='keep')$('fdFit').value=fit;['fdShape','fdFit'].forEach(id=>{$(id).dataset.was=$(id).value})}
-  reset()}
+  reset();if(r)capShapeNow()}
+// "Now: 9:16 · Fit (bars)": read-only look at the open clip, so "Keep as is" means something. Not polled: when the tab opens,
+// when the clip changes, after a reshape (a few Resolve reads, never writes).
+const SHAPE_TXT={'9x16':'9:16','4x5':'4:5','1x1':'1:1','16x9':'16:9'},FIT_TXT={fit:'Fit (bars)',fill:'Fill (crop)',project:'project default',mixed:'mixed'};
+async function capShapeNow(){const name=(plan&&plan.built)||(analysis&&analysis.timeline),T=$('capShapeNow');if(!name){T.textContent='';return}
+  const r=await runJob('shape_now',{timeline:name});if(!r||r.type!=='shape_now'||(r.w==null&&!r.fit))return;
+  T.textContent='Now: '+(SHAPE_TXT[r.shape]||(r.w?r.w+'×'+r.h:'?'))+' · '+(FIT_TXT[r.fit]||'?')}
 $('capShape').onchange=capReshape;$('capFit').onchange=capReshape;
 // one rename for the selected clip + all its builds (engine rename_family)
 $('fdRnGo').onclick=async()=>{const m=fd.made[fd.cur];const name=$('fdRnName').value.trim();

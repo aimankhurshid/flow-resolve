@@ -198,7 +198,7 @@ def check_disk(cmd):
 # One engine talks to Resolve at a time, across processes (panel, terminal, a second panel, a leftover engine).
 # Two engines calling Resolve at once deadlocked it on 2026-11-16 (a panel tl_video poll hit MediaPropCache during a
 # build's timeline import). flock is dropped by the OS when the holder dies, even on SIGKILL: no stale lock.
-POLLS = {"status", "tl_video"}      # background polls: skip when busy instead of waiting
+POLLS = {"status", "tl_video", "shape_now"}      # background polls: skip when busy instead of waiting
 LOCK_WAIT = float(os.environ.get("FLOW_LOCK_WAIT", "20"))
 _lock_fd = None
 
@@ -4091,6 +4091,30 @@ def cmd_clips_shape(args):
     emit("clips_shaped", done=done, failed=bad, warn=sorted(warn), same=same, builds=builds)
 
 
+def cmd_shape_now(args):
+    """What shape / picture is this clip right now? Read only (two settings + the V1 footage's Scaling), no writes: the panel
+    shows it next to the Shape / Picture dropdowns so you can see what 'Keep as is' means. Reads the timeline `timeline`."""
+    p = project()
+    t = timeline_by_name(p, args.get("timeline", ""))
+    if not t:
+        emit("shape_now", timeline=args.get("timeline"), shape=None, fit=None, w=None, h=None)
+        return
+    try:
+        w, h = int(t.GetSetting("timelineResolutionWidth")), int(t.GetSetting("timelineResolutionHeight"))
+    except Exception:
+        w = h = None
+    shape = next((k for k, v in SHAPES.items() if v == (w, h)), None)
+    vals = set()
+    for it in footage_items(t):
+        try:
+            vals.add(str(it.GetProperty("Scaling")))
+        except Exception:
+            vals.add("?")
+    names = {str(v): k for k, v in SCALE_VALUES.items()}
+    fit = names.get(next(iter(vals))) if len(vals) == 1 else ("mixed" if vals else None)
+    emit("shape_now", timeline=t.GetName(), shape=shape, fit=fit, w=w, h=h)
+
+
 def reshaped_made(names, shape, fit):
     """After a reshape: made.json records of these timelines no longer match the settings they were made with (their `sig`),
     so the 'already made, same settings' guard must not treat them as old-shape; and the cached live-preview video (rendered at
@@ -4987,7 +5011,7 @@ def cmd_tl_from_source(args):
     emit("tl_from_source", timeline=name, file=path, reused=False, note=note)
 
 
-COMMANDS = {"tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "shape_now": cmd_shape_now, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 OFFLINE = {"selftest", "mtranscribe", "moments", "story"}   # never touch Resolve: no call watcher
 

@@ -134,5 +134,21 @@ r = run({"items": [{"timeline": "GW-01 Spoken 27s"}], "shape": "keep", "fit": "f
 r = run({"items": [{"timeline": "GW-01 Spoken 27s"}], "shape": "keep", "fit": "fit"})
 t("already Fit = same, not failed", r["failed"] == [] and r["done"] == [] and len(r["same"]) == 2)
 
+# shape_now: read only, says what the clip is now
+clean, b1, other, mine = build(sc=2)
+P.tls = [mine, clean, b1, other]; P.cur = mine; CALLS.clear()
+def now(n):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf): fe.cmd_shape_now({"timeline": n})
+    return json.loads(buf.getvalue().strip().splitlines()[-1])
+n1 = now("GW-01 Spoken 27s v1")
+t("shape_now: 9:16 Fit", n1["shape"] == "9x16" and n1["fit"] == "fit" and (n1["w"], n1["h"]) == (1080, 1920))
+b1.set["timelineResolutionWidth"], b1.set["timelineResolutionHeight"] = "1920", "1080"; b1.tracks[0][0].sc = 3
+n2 = now("GW-01 Spoken 27s v1")
+t("shape_now: 16:9, mixed picture when pieces differ", n2["shape"] == "16x9" and n2["fit"] == "mixed")
+b1.tracks[0][1].sc = 3
+t("shape_now: Fill", now("GW-01 Spoken 27s v1")["fit"] == "fill")
+t("shape_now: writes nothing, missing timeline answers empty", CALLS == [] and now("nope")["shape"] is None)
+
 print("reshape build ok" if not fails else "FAIL " + "; FAIL ".join(fails))
 sys.exit(1 if fails else 0)
