@@ -474,8 +474,9 @@ async function analyze(force){$('analyze').disabled=true;$('anBar').style.width=
 async function loadSavedPlan(){if(!analysis||(plan&&plan.key===analysis.key))return;
   const r=await runJob('plan',{key:analysis.key,reuse:true,only_saved:true,timeline:analysis.timeline});
   if(r&&r.type==='planned'&&analysis&&r.key===analysis.key&&!(plan&&plan.key===r.key)){plan=r;restorePlace();
+    plan.captions.forEach((c,i)=>{if(c.id==null)c.id=i});   // ids first: the baseline below is matched by id
     origCaps=plan.captions.filter(c=>!c.edited).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));   // the baseline edits are counted against (was empty after a reload: edits never counted)
-    renderPlan(true);if(r.built)liveSig=liveSigNow();$('build').disabled=false;lpLoad(true);   // saved plan = what the build shows: no Live re-apply on reload. keep=true: no new render; a saved preview video comes back by itself (cached_only)
+    renderPlan(true);if(r.built)liveSig=liveSigNow();$('build').disabled=false;chgCount();lpLoad(true);   // saved plan = what the build shows: no Live re-apply on reload. keep=true: no new render; a saved preview video comes back by itself (cached_only)
     log('Loaded this clip\'s saved captions'+(r.built?' (on '+r.built+')':'')+'. Your edits are kept.');
     const d=await readDraft(r.key);
     if(d&&(d.built||null)===(r.built||null)){useDraft(d);log('Restored '+d.n+' unapplied edit'+(d.n>1?'s':'')+'.')}
