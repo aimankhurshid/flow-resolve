@@ -3534,6 +3534,10 @@ def cmd_clips_make(args):
     tl_names = {p.GetTimelineByIndex(k).GetName() for k in range(1, p.GetTimelineCount() + 1)}
     same = []
     mp.SetCurrentFolder(review)
+    _t0 = clean_tag(args.get("tag")) or get_tag(ep["file"])
+    if _t0:      # new clips are numbered in pick order (S01 first), not in the order the loop reaches them
+        for _id in sorted({c["id"] for c, _v in todo}):
+            clip_number(ep["file"], _t0, _id)
     try:
         for n, (c, v) in enumerate(todo, 1):
             emit("progress", stage="timelines", pct=int(100 * (n - 1) / len(todo)))

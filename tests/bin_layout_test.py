@@ -50,3 +50,13 @@ s = Src("George washington.mp4"); E.rename_source_clip(s, "GW")
 ok(s.n == "GW source", "source label: %s" % s.n)
 E.rename_source_clip(None, "GW")
 print("bin layout ok")
+# numbers follow pick order for new clips
+d = E._tags_load(); d["clips"] = {}; d["counts"] = {}; E._tags_save(d)
+for cid in sorted(["S02", "S01", "S03"]):
+    E.clip_number("/x/a.mp4", "ZZ", cid)
+ok([E.clip_number("/x/a.mp4", "ZZ", c) for c in ("S01", "S02", "S03")] == [1, 2, 3], "numbers in pick order")
+print("numbering ok")
+u = E._hook_bin(mp, "used")
+hb = E._hook_bin(mp)
+ok(u.n == "used" and u in hb.subs and len(mp.root.subs) == 1, "used hook copies bin is FLOW / Hooks / used")
+print("hook bin ok")
