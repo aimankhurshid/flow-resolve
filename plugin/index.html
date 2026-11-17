@@ -786,7 +786,7 @@ function wsBuild(){const S=$('wsStrip');S.innerHTML='';ws.tok=[];ws.cur=-1;if(!p
   // a hook carried over from a new Story order has no timeline yet: Build puts it on; ✕ Drop just leaves it off
   $('wsHookList').innerHTML=recs.map((h,k)=>'<span class="hkTag" title="'+(h.timeline?'On '+esc(h.timeline):'Goes on when you build')+'">Hook #'+h.preset+': '+esc(h.words.map(w=>w[0]).join(' '))+(h.timeline?'':' (on Build)')+'<button data-k="'+k+'">'+(h.timeline?'✕ Remove':'✕ Drop')+'</button></span>').join('');
   $('wsHookList').querySelectorAll('button').forEach(bt=>bt.onclick=()=>{const h=recs[+bt.dataset.k];if(h.timeline)return wsRemoveHook(h);
-    plan.hooks=plan.hooks.filter(x=>x!==h);saveDraft(true);wsBuild()});
+    plan.hooks=plan.hooks.filter(x=>x!==h);wsBuild();runJob('hook_remove',{key:plan.key,words:h.words}).then(r=>{if(r&&r.type==='hook_removed'&&r.hooks)plan.hooks=r.hooks})});   // saved in the plan: a reload keeps it off
   const grouped=plan.captions.find(c=>c.groupUndo&&c.groupId),gs=$('wsGroupState');
   gs.innerHTML=grouped?'One caption · '+(grouped.edited?'Pending Apply':'Applied')+' <button id="wsUngroup">✕ Restore original captions</button>':'';
   if(grouped)$('wsUngroup').onclick=()=>wsUnGroup(grouped.groupId,grouped.groupUndo);

@@ -10,6 +10,9 @@
 - Panel: sends `dups`, log says "with your caption edits … Press Build captioned timeline"; unplaced hooks show as
   "Hook #N: … (on Build) ✕ Drop" and their words aren't doubled on the word strip.
 - Tests: `tests/order_plan_test.py`, `tests/order_plan_panel_test.js` (in check.sh). Dry run on real GW-02 plan: 101 captions → 102, 6 hooks kept.
+- Live run 1 (Aiman, ORDC): plan carried ("3 hooks go back on"), but `GW-02 Spoken 56s ORDC v1` was read as a FLOW build
+  (short-name rule: ends in ` v1`) → "clean timeline is gone" + live preview refused. Fixed: `SCRATCH_COPY` (ORD?/ORDER/TIGHT vN)
+  is never a build. ✕ Drop on an unplaced hook now saves via `hook_remove {key, words}` (plan only, no Resolve), survives reload.
 - Live check (Aiman): Story card on `GW-02 Spoken 56s` → pick an order → Build this order as a new timeline → Build captioned timeline
   → screenshot of the ORD v1 timeline + panel. Expect his styles/glow + 6 hooks (fewer if cut) at new times.
 

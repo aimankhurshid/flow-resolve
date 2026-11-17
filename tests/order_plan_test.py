@@ -77,4 +77,21 @@ body = src[src.index("def cmd_reorder"):src.index("def src_size")]
 ok("order_plan(" in body and "save_plan(" in body, "cmd_reorder maps + saves the plan")
 html = open(os.path.join(ROOT, "plugin", "index.html")).read()
 ok("dups:m.segments.map(s=>!!s.dup)" in html, "panel sends which segments are teaser copies")
+# live 2026-11-18: 'GW-02 Spoken 56s ORDC v1' was read as a FLOW build ("clean timeline is gone", live preview refused).
+# Reorder / tighten copies are clean timelines; a build OF one still is a build.
+for n in ("GW-02 Spoken 56s ORDC v1", "GW-02 Spoken 56s ORDER v2", "GW-02 Spoken 56s TIGHT v1"):
+    ok(not E.FLOW_SUFFIX.search(n), "%s is a clean copy, not a build" % n)
+ok(E.FLOW_SUFFIX.search("GW-02 Spoken 56s ORDC v1 v1") and E.FLOW_SUFFIX.search("GW-02 Spoken 56s v1"), "builds still recognised")
+ok(E.FLOW_SUFFIX.sub("", "GW-02 Spoken 56s ORDC v1 v1") == "GW-02 Spoken 56s ORDC v1", "a build of an order points at the order")
+
+# ✕ Drop on a hook not placed yet only edits the saved plan (survives a reload), never touches Resolve
+os.makedirs(os.path.join(E.CACHE, "ord2"), exist_ok=True)
+E.save_plan(dict(m, key="ord2"))
+got = []
+E.emit = lambda t, **k: got.append(dict(k, type=t))
+E.project = lambda: (_ for _ in ()).throw(AssertionError("Resolve touched"))
+E.cmd_hook_remove({"key": "ord2", "words": h["words"]})
+saved = json.load(open(os.path.join(E.CACHE, "ord2", "plan.json")))
+ok(saved["hooks"] == [] and len(saved["captions"]) == len(C), "dropped from the saved plan, captions untouched: %r" % saved["hooks"])
+ok(got and got[-1]["type"] == "hook_removed" and got[-1]["hooks"] == [], "panel told: %r" % got)
 print("order plan ok")

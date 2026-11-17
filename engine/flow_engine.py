@@ -1277,6 +1277,7 @@ def next_name(p, base):
 
 SHORT_CLIP = re.compile(r"^([A-Z0-9]{2,4})-\d{2,} \S")     # 'GW-01 Reordered'
 _V_END = re.compile(r"\s+v\d+$")
+SCRATCH_COPY = re.compile(r"\s(?:ORD[A-Z]?|ORDER|TIGHT) v\d+$")   # cmd_reorder / cmd_tighten names
 
 
 class _BuildSuffix:
@@ -1287,6 +1288,8 @@ class _BuildSuffix:
         m = re.search(r"\s+FLOW v\d+$", name)
         if m:
             return m
+        if SCRATCH_COPY.search(name):   # reorder / tighten copies are clean (live 2026-11-18: ORDC v1 read as a build)
+            return None
         return _V_END.search(name) if SHORT_CLIP.match(name) else None
 
     def sub(self, repl, name):
@@ -5249,11 +5252,18 @@ def cmd_hook_remove(args):
     """Take a hook FLOW placed back off: its clips go, words it moved go back, and the saved plan gets its captions
     again. Captions the hook deleted come back on the timeline with Rebuild (inserting titles is the freeze-prone step).
     Works after a panel reload (the record lives in the saved plan)."""
-    p = project()
     key = args.get("key") or ""
     pf = os.path.join(CACHE, key, "plan.json")
     sp = json.load(open(pf)) if os.path.exists(pf) else {}
     hooks = sp.get("hooks", [])
+    if args.get("words") and not args.get("id"):   # a hook carried to a new order, not placed yet: only the plan changes
+        sp["hooks"] = [h for h in hooks if h.get("timeline") or h.get("words") != args["words"]]
+        if len(sp["hooks"]) < len(hooks):
+            save_plan(sp)
+        emit("hook_removed", timeline=None, id=None, clips=0, restored=0, captions=sp.get("captions"),
+             hooks=sp.get("hooks", []), lost=None, rebuild=[])
+        return
+    p = project()
     rec = next((h for h in hooks if h.get("id") == args.get("id")), None) if args.get("id") else (hooks[-1] if hooks else None)
     name = args.get("timeline") or (rec or {}).get("timeline")
     t = timeline_by_name(p, name) if name else p.GetCurrentTimeline()

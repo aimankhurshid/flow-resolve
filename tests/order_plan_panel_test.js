@@ -11,6 +11,7 @@ await p.addInitScript(()=>{window.__a={};window.__c=[];
    if(c==='plan'&&a.key==='k2'&&a.only_saved)return{type:'planned',saved:true,key:'k2',fps:30,start:0,look:'pack',
      captions:[{id:0,text:'George',start:1,end:5,words:[['George',3,4]],style:'Glow Pop Up'},{id:1,text:'yo',start:29,end:36,words:[['yo',30,35]],style:'FLOW Viral Red',color:'red'}],
      hooks:[{preset:10,words:[['George',3,4]],range:[3,6]}]};
+   if(c==='hook_remove')return{type:'hook_removed',hooks:[],captions:null};
    return{type:'error',msg:'x'}},
   readJSON:async()=>null,writeJSON:async()=>true,mkdir:async()=>true,exists:async()=>true,pick:async()=>[],pathOf:f=>f.name,prefs:async o=>o||{},tools:async()=>'/x',onEvent:()=>{}}});
 await p.goto('file://'+require('path').resolve(__dirname,'../plugin/index.html'));await p.waitForTimeout(600);
@@ -27,6 +28,8 @@ const strip=await p.evaluate(()=>{wsBuild();return{words:[...document.querySelec
 ok(JSON.stringify(strip.words)==='["George","yo"]','unplaced hook words not doubled on the word strip: '+JSON.stringify(strip.words));
 ok(/Hook #10: George \(on Build\)✕ Drop/.test(strip.tag),'tag says it goes on at Build: '+strip.tag);
 await p.evaluate(()=>document.querySelector('#wsHookList button').click());
-ok(await p.evaluate(()=>plan.hooks.length)===0,'✕ Drop leaves the carried hook off');
+await p.waitForTimeout(100);ok(await p.evaluate(()=>plan.hooks.length)===0,'✕ Drop leaves the carried hook off');
+const dr=await p.evaluate(()=>window.__a.hook_remove);
+ok(dr&&dr.key==='k2'&&dr.words&&dr.words[0][0]==='George'&&!dr.timeline,'✕ Drop saved by the engine (survives reload): '+JSON.stringify(dr));
 ok(!errs.length,errs.join('|'));
 console.log('order plan panel ok');await b.close()})();
