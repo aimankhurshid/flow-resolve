@@ -915,6 +915,53 @@ LOOKS = {   # one pick in the panel = a whole rulebook
     "clean": {"Normal": "FLOW Viral White", "Punch": "FLOW Viral White", "Number": "FLOW Viral White",
               "Question": "FLOW Viral White", "Hook": "FLOW Hook Big"},
 }
+# Look -> Glow (Aiman 2026-11-17): the WHOLE NeoEditFX glow set from the Caption Creator Pack (03 Glow), not FLOW Viral
+# Glow. Every preset is one Fusion group with a Text+ called "Template" (StyledText, Size, Center, Red1/Green1/Blue1 are
+# its inputs) and a "NeoGlow" group that glows the text image, so the glow takes the text colour. Text, size, height,
+# hide and the white/red colour therefore stay Live in place; another preset (other animation) is another title = Rebuild.
+NEO_GLOW = ["Glow Pop Up", "Glow Scale Up", "Glow Pop Slide", "Glow Fade", "Glow Flicker", "Glow Tracking",
+            "Glow Slide Up", "Glow Slide Down", "Glow Slide Left", "Glow Slide Right",
+            "Glow Word Slide Up", "Glow Word Slide Down", "Glow Word Slide Left", "Glow Word Fade", "Glow Word Typewriter",
+            "Glow Letter Slide Up", "Glow Letter Slide Down", "Glow Letter Slide Left", "Glow Letter Slide Right",
+            "Glow Letter Fade", "Glow Letter Typewriter", "Glow No Animation"]
+NEO_RGB = {"white": (1, 1, 1), "red": (1, 0.18, 0.18)}     # same red as FLOW Viral Glow Red
+NEO_PACK = "Caption Creator Pack.drfx"
+NEO_DIRS = [os.path.expanduser("~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Templates"),
+            "/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Templates"]
+
+
+def neo_glow_installed():
+    """The NeoEditFX glow presets Resolve has (read from the installed Caption Creator Pack .drfx). [] = not installed:
+    the Glow look falls back to FLOW Viral Glow."""
+    for d in NEO_DIRS:
+        f = os.path.join(d, NEO_PACK)
+        try:
+            names = zipfile.ZipFile(f).namelist()
+        except (OSError, zipfile.BadZipFile):
+            continue
+        have = {os.path.splitext(os.path.basename(n))[0] for n in names
+                if "/03 Glow/" in n and n.endswith(".setting") and "__MACOSX" not in n}
+        return [n for n in NEO_GLOW if n in have]
+    return []
+
+
+def pick_neo_glow(caps, fps, have):
+    """One glow preset per caption from the whole set: the best timing/length fit for its words (suggest_caption_styles),
+    spread over the set (a preset used often loses a little), never the same preset twice in a row."""
+    styles = [{"name": n} for n in have]
+    used, prev = {}, None
+    for c in caps:
+        ws = c.get("words") or [[c["text"], c["start"], c["end"]]]
+        ranked = rank_caption_styles(ws, fps, styles) if styles else []
+        full = {r["name"]: r["fit"] for r in ranked}
+        order = sorted(full, key=lambda n: (-(full[n] - 6 * used.get(n, 0)), have.index(n)))
+        pick = next((n for n in order if n != prev), order[0] if order else "Glow Pop Up")
+        c["style"] = pick
+        used[pick] = used.get(pick, 0) + 1
+        prev = pick
+    return caps
+
+
 PILL_STYLE = "FLOW Title Pill"
 # vertical position (0 = bottom, 1 = top) of FLOW's styles. Set on every build, because Resolve keeps an old copy of
 # an edited .setting until it restarts (seen live 2026-11-13). Keep in sync with scripts/make_titles.py.
@@ -1089,6 +1136,14 @@ def cmd_plan(params):
             hook["words"] = [w for c in caps[:end_i + 1] for w in c["words"]]
         a, b = hook["range"]
         caps = [c for c in caps if c["end"] <= a or c["start"] >= b]
+    if look == "glow":
+        have = neo_glow_installed()
+        if have:
+            pick_neo_glow(caps, data.get("fps", 30.0), have)
+            for c in caps:      # punch words and numbers glow red, like FLOW Viral Glow Red did
+                c["color"] = "red" if c["role"] in ("Punch", "Number") else "white"
+        else:
+            log("NeoEditFX glow captions aren't installed (Caption Creator Pack), so Glow uses FLOW Viral Glow.")
     # no automatic big-text hook on the first caption: hooks are the animated NeoEdit styles, put on with Hook ↑
     for c in caps:
         if caps_style(c["style"]):
@@ -1469,7 +1524,13 @@ def cmd_build(plan):
     try:
         if page:
             R().OpenPage(BUILD_PAGE)  # no viewers / bin thumbnails drawing the timeline while its titles load
-        _build(p, src, plan, temps, hooks)
+        try:
+            _build(p, src, plan, temps, hooks)
+        except NeoMissing as e:     # a NeoEditFX glow preset Resolve can't insert/read: those captions go FLOW Viral Glow
+            drop_temp(p, temps, src)
+            temps[:] = []
+            neo_fallback(plan, e.styles)
+            _build(p, src, plan, temps, hooks)
     except BaseException:
         drop_temp(p, temps, src)   # a failed build leaves no temp timelines behind and your timeline open
         raise
@@ -1607,7 +1668,31 @@ def built_in_hook(hook, hooks):
     return hook
 
 
+class NeoMissing(Exception):
+    def __init__(self, styles):
+        super().__init__(", ".join(styles))
+        self.styles = list(styles)
+
+
+def neo_fallback(plan, styles=None):
+    """Captions in a NeoEditFX glow preset Resolve doesn't have (or can't read) go back to FLOW Viral Glow (red ones
+    to Glow Red). styles None = check what is installed. Returns how many changed; the plan keeps the new styles."""
+    bad = set(styles) if styles is not None else set(NEO_GLOW) - set(neo_glow_installed())
+    n = 0
+    for c in plan.get("captions", []):
+        if c.get("style") in bad:
+            c["style"] = "FLOW Viral Glow Red" if c.get("color") == "red" else "FLOW Viral Glow"
+            c.pop("color", None)
+            n += 1
+    if n:
+        log("%d caption(s) used a NeoEditFX glow style Resolve couldn't use (%s), so they are FLOW Viral Glow now."
+            % (n, ", ".join(sorted(bad & set(NEO_GLOW)))))
+    return n
+
+
 def _build(p, src, plan, temps, hooks=()):
+    if any(c.get("style") in NEO_GLOW for c in plan.get("captions", [])):
+        neo_fallback(plan)
     caps, hook = fix_caption_times(plan["captions"]), built_in_hook(plan.get("hook"), hooks)
     if plan.get("hook") and not hook:
         log("Hook #%s is already placed on this clip, so it isn't built in a second time." % plan["hook"].get("preset"))
@@ -1679,6 +1764,8 @@ def _build(p, src, plan, temps, hooks=()):
         for s in missing:
             scr.SetCurrentTimecode(tc(scr.GetEndFrame(), fps))
             it = scr.InsertFusionTitleIntoTimeline(s)
+            if not it and s in NEO_GLOW:
+                continue          # handled below: falls back to FLOW Viral Glow
             if not it:
                 fail("Style not installed: %s" % s)
             starts[s] = it.GetStart()
@@ -1695,6 +1782,8 @@ def _build(p, src, plan, temps, hooks=()):
         for s, st in starts.items():
             style_el[s] = (st, el_at(sels, st, s))
     lost = [s for s in styles if not style_el.get(s) or not style_el[s][1]]
+    if lost and all(s in NEO_GLOW for s in lost):
+        raise NeoMissing(lost)
     if lost:
         fail("Couldn't read these caption styles back from Resolve: %s" % ", ".join(lost))
     tracks = [m.group(0) for m in re.finditer(r"<Sm2TiTrack DbId=.*?</Sm2TiTrack>", xml, re.S)]
@@ -1813,6 +1902,7 @@ def _build(p, src, plan, temps, hooks=()):
         it.AddMarker(0, "Blue", "FLOW caption", "", 1, "flow:caption")
         x.SetInput("StyledText", txt)
         x.SetInput("Size", size)
+        set_neo_color(x, c)
         cy = caption_center_y(st, plan.get("y"))
         if cy is not None:
             x.SetInput("Center", {1: 0.5, 2: cy})
@@ -2021,7 +2111,7 @@ def apply_changes(t, new, old):
         if c["style"] != ost and not (STYLE_FAMILY.get(c["style"]) and STYLE_FAMILY.get(c["style"]) == STYLE_FAMILY.get(ost)):
             rebuild.append({"start": c["start"], "why": "style"})
             continue
-        if o and all(o.get(k) == c.get(k) for k in ("text", "style", "mul")) and (old or {}).get("y") == new.get("y") \
+        if o and all(o.get(k) == c.get(k) for k in ("text", "style", "mul", "color")) and (old or {}).get("y") == new.get("y") \
                 and (old or {}).get("size") == new.get("size") and (old or {}).get("scale") == new.get("scale"):
             continue    # unchanged: don't touch it (every Fusion edit is a chance for Resolve's render threads to trip)
         writes.append((it, x, c, o, ost))
@@ -2050,6 +2140,19 @@ def apply_changes(t, new, old):
     return done, rebuild, len(gone)
 
 
+def set_neo_color(x, c, force=False):
+    """A NeoEditFX glow caption's colour: Red1/Green1/Blue1 on its Template Text+ (the glow follows the text). White is
+    the template's own colour, so a build writes only the red ones (fewer Fusion edits, rule 5); Apply writes a change."""
+    col = c.get("color")
+    if c.get("style") not in NEO_GLOW or col not in NEO_RGB or (col == "white" and not force):
+        return False
+    r, g, bl = NEO_RGB[col]
+    x.SetInput("Red1", r)
+    x.SetInput("Green1", g)
+    x.SetInput("Blue1", bl)
+    return True
+
+
 def write_one(it, x, c, o, ost, base, new):
     """One caption onto its own title clip: text, size, colour (FLOW styles), height, ownership marker."""
     st = c["style"]
@@ -2070,6 +2173,8 @@ def write_one(it, x, c, o, ost, base, new):
         x.SetInput("Red1", r)
         x.SetInput("Green1", g)
         x.SetInput("Blue1", bl)
+    elif (c.get("color") or "white") != (o.get("color") or "white"):
+        set_neo_color(x, c, force=True)
     cy = caption_center_y(st, new.get("y"))
     if cy is not None:
         x.SetInput("Center", {1: 0.5, 2: cy})
@@ -4067,6 +4172,15 @@ def autocap_params(key, timeline, prefs):
             "y": place.get("y"), "scale": place.get("scale") or 1, "pill": ""}
 
 
+def audio_all_off(t):
+    """True when the timeline has audio tracks and every one is switched off (unknown = False)."""
+    try:
+        n = int(t.GetTrackCount("audio") or 0)
+        return n > 0 and not any(t.GetIsTrackEnabled("audio", i) for i in range(1, n + 1))
+    except Exception:
+        return False
+
+
 def _ac_one(p, it):
     """Build one queued clip. Returns (state, message, built timeline)."""
     t = timeline_by_name(p, it["timeline"])
@@ -4078,6 +4192,9 @@ def _ac_one(p, it):
     key = tl_key(p, t)
     prefs = panel_prefs()
     if not os.path.exists(os.path.join(CACHE, key, "words.json")):
+        if audio_all_off(t):                                 # seen live 2026-11-17: A1 off = a silent render, then a fail
+            return "failed", ("every audio track on %s is switched off in Resolve, so there is nothing to transcribe. "
+                              "Turn A1 on, then press Keep again." % t.GetName()), None
         make_current(p, t)                                   # analyze works on the open timeline
         r = _inner(cmd_analyze, {})
         if r.get("type") != "analyzed":
@@ -4130,8 +4247,7 @@ def cmd_autocap_next(_args):
         state, msg, out = _ac_one(p, it)
     except Exception as e:                   # a FLOW bug in one clip must not stop the next one
         state, msg, out = "failed", "FLOW bug: %s: %s" % (type(e).__name__, e), None
-    if state == "failed":
-        bug("fail", "auto captions: %s: %s" % (it["timeline"], msg))
+        bug("crash", "auto captions: %s: %s" % (it["timeline"], msg))   # a fail() inside already wrote its own line
     if bname and bname != out:               # put back what he had open (the build doesn't yank him to another clip)
         try:
             b = timeline_by_name(p, bname)
@@ -4573,6 +4689,14 @@ def suggest_caption_styles(words, fps, styles, current="", limit=4):
     they're said, length on screen, and the word count each kind of animation suits. An estimate, not a quality score."""
     if not words:
         return []
+    out = rank_caption_styles(words, fps, styles, current)
+    n = len(words)
+    said = max(0.01, (max(int(w[2]) for w in words) - int(words[0][1])) / float(fps or 30))
+    return _pick_suggestions(out, n, said, limit)
+
+
+def rank_caption_styles(words, fps, styles, current=""):
+    """Every style scored for these words, best first (no family/motion de-duplication)."""
     text = " ".join(str(w[0]) for w in words)
     n, chars = len(words), len(text)
     said = max(0.01, (max(int(w[2]) for w in words) - int(words[0][1])) / float(fps or 30))
@@ -4607,6 +4731,10 @@ def suggest_caption_styles(words, fps, styles, current="", limit=4):
         out.append(dict(name=name, file=item.get("file"), text=text, fit=fit, score=score, rebuild=rebuild, motion=motion,
                         reason=" · ".join(why) if why else "fits: animates in and reads in time"))
     out.sort(key=lambda x: (-x["score"], x["name"]))
+    return out
+
+
+def _pick_suggestions(out, n, said, limit):
     chosen, families, motions = [], set(), set()
     for item in out:
         family = item["name"].split(" ")[0]

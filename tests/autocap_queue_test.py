@@ -103,7 +103,7 @@ st = [e for e in EV if e["type"] == "autocap_state"]
 res = [e for e in EV if e["type"] == "autocap"][-1]
 ok(st and st[0]["n"] == 1 and st[0]["of"] == 2, "progress says 1 of 2: %r" % st)
 ok(res["state"] == "failed" and "Resolve stopped responding" in res["msg"] and res["left"] == 1, "failed build reported: %r" % res)
-ok(any(e["type"] == "bug" for e in EV), "failed build logged in bugs.jsonl")
+ok(sum(e["type"] == "bug" for e in EV) == 1, "failed build logged once in bugs.jsonl (not twice)")
 ok(P.cur.GetName() == "Other", "his open timeline is put back: %s" % P.cur.GetName())
 ok(not any(e["type"] == "error" for e in EV), "an inner fail() doesn't end the job with an error event")
 
@@ -135,6 +135,14 @@ ok(not r["queued"] and "already has" in r["skipped"][0]["why"], "Keep on a built
 TLS.append(TL("Hand 10s")); r = E.autocap_add(p, TLS[-1]); TLS.append(TL("Hand 10s v1"))
 EV.clear(); E.cmd_autocap_next({})
 ok(EV[-1]["state"] == "skipped" and len([c for c in CALLS if c[0] == "build"]) == 2, "built meanwhile = skipped: %r" % EV[-1])
+
+# audio switched off on the clip: clear reason, no render
+class Mute(TL):
+    def GetTrackCount(self, kind): return 1
+    def GetIsTrackEnabled(self, kind, i): return False
+TLS.append(Mute("Mute 7s")); E.autocap_add(p, TLS[-1]); n0 = len(CALLS)
+EV.clear(); E.cmd_autocap_next({})
+ok(EV[-1]["state"] == "failed" and "switched off" in EV[-1]["msg"] and len(CALLS) == n0, "audio off = says so, nothing rendered: %r" % EV[-1])
 
 # Skip / un-Keep before its turn takes it out
 TLS.append(TL("Drop 5s")); E.autocap_add(p, TLS[-1]); E.autocap_drop("Drop 5s")

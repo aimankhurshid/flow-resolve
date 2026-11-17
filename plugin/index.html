@@ -378,7 +378,7 @@ const styleFile=n=>{const s=STY.find(x=>x.name===n);return s?s.file:null};
 const io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting){if(!v.src)v.src=v.dataset.src;v.play().catch(()=>{})}else v.pause()}),{rootMargin:'150px'});
 function vid(f){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.dataset.src=vsrc(f);v.onerror=()=>log('Preview failed to load: '+f);io.observe(v);return v}
 
-const LOOK_HINT={viral:'White words, yellow numbers, red punch words, black outline.',viral_red:'White words, red punch words, yellow numbers.',glow:'Soft glowing words, red glow on punch words.',clean:'All white, no colour changes.',pack:'Use the styles from your own pack (set under Advanced).'};
+const LOOK_HINT={viral:'White words, yellow numbers, red punch words, black outline.',viral_red:'White words, red punch words, yellow numbers.',glow:'NeoEditFX glow captions (all 22 Caption Creator Pack glow styles, FLOW picks the best-fitting one per line), red glow on punch words.',clean:'All white, no colour changes.',pack:'Use the styles from your own pack (set under Advanced).'};
 function savePrefs(){flow.prefs(prefs)}
 // the caption table folds away: the word strip is the main editor; both edit the same plan.captions, so they can't drift
 function setListView(on){prefs.listView=!!on;$('tblWrap').style.display=on?'block':'none';$('listView').textContent=on?'List view ▾':'List view ▸'}
@@ -501,7 +501,7 @@ async function loadSavedPlan(){if(!analysis||(plan&&plan.key===analysis.key))ret
   const r=await runJob('plan',{key:analysis.key,reuse:true,only_saved:true,timeline:analysis.timeline});
   if(r&&r.type==='planned'&&analysis&&r.key===analysis.key&&!(plan&&plan.key===r.key)){plan=r;restorePlace();
     plan.captions.forEach((c,i)=>{if(c.id==null)c.id=i});   // ids first: the baseline below is matched by id
-    origCaps=plan.captions.filter(c=>!c.edited).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));   // the baseline edits are counted against (was empty after a reload: edits never counted)
+    origCaps=plan.captions.filter(c=>!c.edited).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul,color:c.color}));   // the baseline edits are counted against (was empty after a reload: edits never counted)
     renderPlan(true);if(r.built)liveSig=liveSigNow();$('build').disabled=false;chgCount();lpLoad(true);   // saved plan = what the build shows: no Live re-apply on reload. keep=true: no new render; a saved preview video comes back by itself (cached_only)
     log('Loaded this clip\'s saved captions'+(r.built?' (on '+r.built+')':'')+'. Your edits are kept.');
     const d=await readDraft(r.key);
@@ -534,7 +534,7 @@ async function applyNow(live){const tl=(built&&built.key===plan.key&&built.timel
   if(!r||r.type!=='applied'){log('Apply failed'+(r&&r.msg?': '+r.msg:'.'));return}
   built=Object.assign(built||{},{timeline:r.timeline,key:r.key});plan.built=r.timeline;
   const later=new Set(r.rebuild.map(x=>x.start));
-  origCaps=plan.captions.filter(c=>!later.has(c.start)).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));
+  origCaps=plan.captions.filter(c=>!later.has(c.start)).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul,color:c.color}));
   plan.captions.forEach(c=>{c.edited=later.has(c.start)});liveSig=liveSigNow();chgCount();wsBuild();
   log((live?'Live: ':'')+'Applied '+r.done+' caption'+(r.done===1?'':'s')+' on '+r.timeline+(r.removed?', '+r.removed+' hidden':'')+'. No rebuild.'+
     (r.rebuild.length?' '+r.rebuild.length+' change'+(r.rebuild.length>1?'s':'')+' (new timing or another kind of style) need Rebuild (the blue button).':''))}
@@ -570,14 +570,18 @@ const WEIGHT={thin:100,extralight:200,light:300,regular:400,medium:500,semibold:
 function packFont(style){const f=plan&&plan.fonts&&plan.fonts[style];if(!f||!f[0])return null;
   return {family:'"'+f[0]+'",sans-serif',weight:WEIGHT[String(f[1]||'').toLowerCase().replace(/[\s-]/g,'')]||600}}
 function fitFont(text,style,stageW,m2){const caps=/^FLOW /.test(style),lines=splitLines(text).split('\n');
-  if(!caps){const base=(plan&&plan.base_size&&plan.base_size[style])||.1,sc=(plan&&plan.scale)||1;   // Fusion Text+ Size is a fraction of the frame width
+  if(!caps){const base=(plan&&plan.base_size&&plan.base_size[style])||(isNeoGlow(style)?.2:.1),sc=(plan&&plan.scale)||1;   // Fusion Text+ Size is a fraction of the frame width
     return {text:lines.join('\n'),px:stageW*base*sc*(m2||1)}}
   const L=Math.max(...lines.map(wUnits)),mul=SIZE_MUL[plan&&plan.size||'medium']||1,sc=(plan&&plan.scale)||1;
   const size=Math.min(BASE_SIZE(style)*mul*sc*(m2||1),3.3/Math.max(L,1));
   const widest=lines.reduce((a,b)=>wUnits(b)>wUnits(a)?b:a,'');
   cvs.font='900 100px Poppins,"Arial Black",sans-serif';const w100=Math.max(1,cvs.measureText(widest.toUpperCase()).width);
   return {text:lines.join('\n'),px:100*(wUnits(widest)*size*.23*stageW)/w100}}
-function applyLook(el,n,px){const L=styleLook(n),pf=!/^FLOW /.test(n||'')&&packFont(n);
+// NeoEditFX glow presets (Look -> Glow): Resolve's NeoGlow glows the text in its own colour (c.color white/red)
+const NEO_COL={white:'#fff',red:'#ff2e2e'};const isNeoGlow=n=>/^Glow /.test(n||'');
+function applyLook(el,n,px,color){const L=styleLook(n),pf=!/^FLOW /.test(n||'')&&packFont(n);
+  if(isNeoGlow(n)){const col=NEO_COL[color]||'#fff';if(pf){el.style.fontFamily=pf.family;el.style.fontWeight=pf.weight}else{el.style.fontFamily='';el.style.fontWeight=''}
+    el.style.color=col;el.style.textShadow='0 0 .1em '+col+',0 0 .28em '+col+',0 2px 4px rgba(0,0,0,.5)';el.style.fontSize=px+'px';return}
   if(pf){el.style.fontFamily=pf.family;el.style.fontWeight=pf.weight;el.style.color='#fff';el.style.textShadow='0 2px 6px rgba(0,0,0,.55)';el.style.fontSize=px+'px';return}   // the template's own look
   el.style.fontFamily='';el.style.fontWeight='';el.style.color=L.col;
   el.style.textShadow=L.glow?('0 0 .12em '+L.col+',0 0 .3em '+L.col+',0 2px 4px rgba(0,0,0,.5)'):'0 0 0 #000,-.04em -.04em 0 #000,.04em -.04em 0 #000,-.04em .04em 0 #000,.04em .04em 0 #000,0 .07em .1em rgba(0,0,0,.6)';
@@ -588,9 +592,9 @@ function lpFrame(){if(!plan)return;const v=$('lpVid'),fps=plan.fps,f=(pvInfo?pvI
     if(cw!==ws.cur){ws.cur=cw;document.querySelectorAll('#wsStrip .w.cur').forEach(e=>e.classList.remove('cur'));
       const sp=cw>=0&&document.querySelector('#wsStrip .w[data-i="'+cw+'"]');if(sp)sp.classList.add('cur')}}
   if(c>=0){const x=plan.captions[c],fit=fitFont(x.text,x.style,stage.clientWidth,x.mul);
-    const same=box.dataset.i===String(c)&&box.dataset.t===x.text&&box.dataset.s===x.style&&box.dataset.m===String(x.mul||1);
-    box.textContent=fit.text;applyLook(box,x.style,fit.px);box.style.top=(100*(1-placeY(x.style,plan.y)))+'%';
-    if(!same){box.dataset.i=c;box.dataset.t=x.text;box.dataset.s=x.style;box.dataset.m=String(x.mul||1);box.classList.remove('pop');void box.offsetWidth;box.classList.add('pop')}}
+    const same=box.dataset.i===String(c)&&box.dataset.t===x.text&&box.dataset.s===x.style+(x.color||'')&&box.dataset.m===String(x.mul||1);
+    box.textContent=fit.text;applyLook(box,x.style,fit.px,x.color);box.style.top=(100*(1-placeY(x.style,plan.y)))+'%';
+    if(!same){box.dataset.i=c;box.dataset.t=x.text;box.dataset.s=x.style+(x.color||'');box.dataset.m=String(x.mul||1);box.classList.remove('pop');void box.offsetWidth;box.classList.add('pop')}}
   else{box.textContent='';box.dataset.i='';box.dataset.t=''}
   // picked hook: show its words as they are spoken (a plain stand-in; the animated version appears after Build)
   // placed hooks (plan.hooks, saved, survive a reload) are drawn too: their captions are switched off in Resolve, so without this
@@ -615,7 +619,7 @@ function setScale(sc){if(!plan)return;plan.scale=sc;$('lpSizeV').textContent=Mat
 let liveSig='',liveT=0,liveBusy=false,liveTries=0,hookPlacing=false;   // hookPlacing: a hook is being put on the timeline, the counter and Live wait for it
 function liveOn(){return prefs.live!==false}
 function liveSigNow(){if(!plan)return '';const om=new Map(origCaps.map(o=>[o.id,o]));
-  const ch=plan.captions.filter(c=>{const o=om.get(c.id);return c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1)))}).map(c=>[c.id,c.text,c.style,c.mul||1]);
+  const ch=plan.captions.filter(c=>{const o=om.get(c.id);return c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1)||(o.color||'')!==(c.color||'')))}).map(c=>[c.id,c.text,c.style,c.mul||1,c.color||'']);
   const gone=origCaps.filter(o=>!plan.captions.some(c=>c.id===o.id)).map(o=>o.id);
   return JSON.stringify([ch,gone,plan.y==null?null:plan.y,plan.scale||1])}
 function liveSchedule(){if(!plan||!liveOn())return;if(!((built&&built.key===plan.key)||plan.built))return;
@@ -667,7 +671,7 @@ async function lpLoad(quiet){if(!plan){const m='Press Build captioned timeline f
 $('lpLoad').onclick=()=>lpLoad(false);   // NOT onclick=lpLoad: the click event became `quiet` (truthy) = cached_only, so the button never rendered anything (found live 2026-11-17)
 // pending (unapplied) edits, counted from the data, not the table on screen (the table can be folded)
 function pendingEdits(){if(!plan)return 0;const om=new Map(origCaps.map(o=>[o.id,o]));let n=0;
-  plan.captions.forEach(c=>{const o=om.get(c.id);if(c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1))))n++});
+  plan.captions.forEach(c=>{const o=om.get(c.id);if(c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1)||(o.color||'')!==(c.color||''))))n++});
   return n+origCaps.filter(o=>!plan.captions.some(c=>c.id===o.id)).length}
 // drafts: unapplied edits live on disk per clip (cache/<key>/draft.json), so a switch or a panel reload never loses them
 let draftT=null;
@@ -686,7 +690,7 @@ function mainBtn(){if(!plan)return;const has=isBuilt(),k=chg.n-chg.rb,rb=chg.rb,
   if(!planBusy)$('plan').disabled=upToDate()}
 let planBusy=false;   // n = changed lines, rb = the ones Apply/Live can't do in place (engine said rebuild)
 function chgCount(){if(hookPlacing){$('chgInfo').textContent='Putting the hook on the timeline…';return}let n=0;const om=new Map(origCaps.map(o=>[o.id,o]));
-  document.querySelectorAll('#tbl tr').forEach((tr,i)=>{const c=plan.captions[i],o=om.get(c.id);const ch=!!(c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1))));tr.classList.toggle('chg',ch);if(ch)n++});
+  document.querySelectorAll('#tbl tr').forEach((tr,i)=>{const c=plan.captions[i],o=om.get(c.id);const ch=!!(c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1)||(o.color||'')!==(c.color||''))));tr.classList.toggle('chg',ch);if(ch)n++});
   n+=origCaps.filter(o=>!plan.captions.some(c=>c.id===o.id)).length;   // captions that were hidden
   $('chgInfo').textContent=n?(n+' line'+(n>1?'s':'')+' changed (orange bar). '+(liveOn()&&((built&&built.key===plan.key)||plan.built)?'Updating Resolve by itself…':'Press Apply to put them on the timeline.')):'Edit text, tap a colour dot to change it, click a time to jump there.';
   const has=plan&&((built&&built.key===plan.key)||plan.built),rb=plan.captions.filter(c=>c.edited).length,k=n-rb;chg={n,rb};
@@ -699,19 +703,20 @@ function chgCount(){if(hookPlacing){$('chgInfo').textContent='Putting the hook o
   saveDraft();liveSchedule()}
 function renderPlan(keep){buildLabel();const T=$('tbl');T.innerHTML='';$('planInfo').textContent=plan.captions.length+' captions';
   plan.captions.forEach((c,i)=>{if(c.id==null)c.id=i});ws.nid=Math.max(ws.nid,...plan.captions.map(c=>c.id+1));
-  if(!keep){origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));ws.a=ws.b=-1;ws.hist=[];liveSig=liveSigNow()}
+  if(!keep){origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul,color:c.color}));ws.a=ws.b=-1;ws.hist=[];liveSig=liveSigNow()}
   $('hookSummary').textContent=plan.hook?('Hook #'+plan.hook.preset+' ('+plan.hook.mode+', '+plan.hook.timing+' timing) · '+fmt(plan.hook.range[0])+'–'+fmt(plan.hook.range[1])+' s'+(plan.hook.text?' · "'+plan.hook.text+'"':'')):'';
   const names=[...new Set([...plan.captions.map(c=>c.style),...STY.map(s=>s.name)])];
   const opts=names.map(n=>'<option>'+n.replace(/</g,'&lt;')+'</option>').join('');
   plan.captions.forEach((c,i)=>{const tr=document.createElement('tr');
     tr.innerHTML='<td class="tm">'+fmt(c.start)+'</td><td><span class="dot"></span></td><td><input value="'+c.text.replace(/"/g,'&quot;')+'"></td><td><span class="tag">'+c.role+'</span></td><td><select class="adv">'+opts+'</select></td>';
     const inp=tr.querySelector('input'),sel=tr.querySelector('select'),dot=tr.querySelector('.dot'),tm=tr.querySelector('.tm');sel.value=c.style;
-    const paint=()=>{dot.style.background=styleLook(c.style).col;dot.title='Tap to change colour: '+c.style};paint();
+    const paint=()=>{dot.style.background=isNeoGlow(c.style)?NEO_COL[c.color||'white']:styleLook(c.style).col;dot.title='Tap to change colour: '+c.style+(c.color?' ('+c.color+')':'')};paint();
     inp.oninput=()=>{c.text=inp.value;chgCount();lpFrame()};
     inp.onchange=()=>wsBuild();
     inp.onfocus=()=>lpSeekTo(c.start+1);
     sel.onchange=()=>{c.style=sel.value;paint();chgCount();lpFrame();wsBuild()};
-    dot.onclick=()=>{const i2=CYCLE.indexOf(c.style);c.style=CYCLE[(i2+1)%CYCLE.length];if(![...sel.options].some(o=>o.value===c.style)){const o=document.createElement('option');o.textContent=c.style;sel.appendChild(o)}sel.value=c.style;paint();chgCount();lpSeekTo(c.start+1);lpFrame();wsBuild()};
+    dot.onclick=()=>{if(isNeoGlow(c.style)){c.color=c.color==='red'?'white':'red';paint();chgCount();lpSeekTo(c.start+1);lpFrame();wsBuild();return}   // NeoEditFX glow: same preset, other colour = Live in place (no Rebuild)
+    const i2=CYCLE.indexOf(c.style);c.style=CYCLE[(i2+1)%CYCLE.length];if(![...sel.options].some(o=>o.value===c.style)){const o=document.createElement('option');o.textContent=c.style;sel.appendChild(o)}sel.value=c.style;paint();chgCount();lpSeekTo(c.start+1);lpFrame();wsBuild()};
     tm.onclick=()=>{lpSeekTo(c.start+1);$('lpVid').play().catch(()=>{})};
     T.appendChild(tr)});
   wsBuild();if(!keep)lpLoad()}
@@ -853,7 +858,7 @@ async function wsRemoveHook(h){if(!plan||!h)return;$('wsHint').textContent='Remo
   const r=await runJob('hook_remove',{key:plan.key,id:h.id,timeline:h.timeline});
   if(!r||r.type!=='hook_removed'){$('wsHint').textContent='The hook was not removed'+(r&&r.msg?': '+r.msg:'.');return}
   const later=new Set((r.rebuild||[]).map(x=>x.start));   // captions the hook deleted: back in the plan, on the timeline after Rebuild
-  if(r.captions){plan.captions=r.captions;origCaps=plan.captions.filter(c=>!later.has(c.start)).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));plan.captions.forEach(c=>{if(later.has(c.start))c.edited=true})}
+  if(r.captions){plan.captions=r.captions;origCaps=plan.captions.filter(c=>!later.has(c.start)).map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul,color:c.color}));plan.captions.forEach(c=>{if(later.has(c.start))c.edited=true})}
   plan.hooks=r.hooks||[];if(plan.hook&&plan.hook.preset===h.preset)plan.hook=null;
   ws.a=ws.b=-1;renderPlan(true);chgCount();lpFrame();
   $('wsHint').textContent='Hook #'+h.preset+' removed from '+r.timeline+(later.size?': '+later.size+' caption'+(later.size===1?'':'s')+' back in the list, press Rebuild to put them on the timeline.':': '+r.restored+' caption'+(r.restored===1?'':'s')+' back on.');log($('wsHint').textContent)}
@@ -909,7 +914,7 @@ async function build(){if(!plan)return;
   if(r&&r.type==='built'){built=r;if(r.plan_captions){plan.captions=r.plan_captions;renderPlan(true)}   // new list = redraw the table, else chgCount reads stale rows and throws (bug 2026-11-17: button stuck on "Rebuild 2 changes")
 if(r.hooks)plan.hooks=r.hooks;if(r.fonts)plan.fonts=r.fonts;if(r.base_size)plan.base_size=r.base_size;   // hooks went back on: the engine's saved plan is the truth
     if(!pvInfo||pvInfo.key!==plan.key)setTimeout(()=>lpLoad(),0);log('Built '+r.timeline+': '+r.verified+'/'+r.captions+' captions verified, '+r.hook_layers+' hook layers'+(r.problems.length?' · problems at '+r.problems.join(','):'')+(r.archived&&r.archived.length?' · '+r.archived.length+' older version(s) moved to Temp':''));
-    $('preview').disabled=false;$('pvHook').disabled=!plan.hook;origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul}));plan.captions.forEach(c=>{c.edited=false});liveSig=liveSigNow();chgCount();saveDraft(true);wsBuild();if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed'+(r&&r.msg?': '+r.msg:'.'))}
+    $('preview').disabled=false;$('pvHook').disabled=!plan.hook;origCaps=plan.captions.map(c=>({id:c.id,text:c.text,style:c.style,mul:c.mul,color:c.color}));plan.captions.forEach(c=>{c.edited=false});liveSig=liveSigNow();chgCount();saveDraft(true);wsBuild();if($('bWm').checked)await applyWatermark(r.timeline);status()}else log('Build failed'+(r&&r.msg?': '+r.msg:'.'))}
 $('build').onclick=build;
 
 async function preview(a,b){if(!built||!plan){log('Build the timeline first.');return}$('preview').disabled=true;log('Rendering preview…');
