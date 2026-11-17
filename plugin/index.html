@@ -1057,7 +1057,7 @@ async function buildOrder(){if(!story||!analysis)return false;if(!await ensureAn
   if(!m||!m.eligible){log('Pick an order that is available.');return false}
   if(m.id==='E'){log('Order E is as spoken: nothing to move.');return false}
   const ht=$('sHookText').value;$('sOrd').disabled=true;log('Building order '+m.id+' ('+m.name+')…');
-  const r=await runJob('reorder',{key:analysis.key,segments:m.segments.map(s=>[s.a,s.b]),label:'ORD'+m.id});$('sOrd').disabled=false;
+  const r=await runJob('reorder',{key:analysis.key,timeline:analysis.timeline,segments:m.segments.map(s=>[s.a,s.b]),label:'ORD'+m.id});$('sOrd').disabled=false;
   if(r&&r.type==='reordered'){log('Made '+r.timeline+' ('+r.got_s+' s, '+r.pieces+' pieces). Now analyzing it.');
     await analyze(false);story=null;$('storyCard').style.display='none';setPill('story_mode','E');selOpt=null;await runStory(0);
     if(story&&ht){const c=story.options.filter(o=>o.text===ht).sort((a,b)=>a.start-b.start)[0];if(c)selOpt=c.id;$('sHookText').value=ht;renderStory();updCnt()}log('Order is built in. Check the hook text, then make the caption plan.');return true}
@@ -1239,7 +1239,7 @@ $('exGo').onclick=async()=>{const c=cur();
 
 // ---------------------------------------------------------------- tighten
 function tiArgs(dry){const a=parseFloat($('tiFrom').value),b=parseFloat($('tiTo').value);
-  const o={key:analysis.key,thr:parseFloat(prefs.ti_thr||0.35),pad:parseFloat(prefs.ti_pad||0.1),words_only:!$('tiAudio').checked,keep_payoff:$('tiPay').checked,dry};
+  const o={key:analysis.key,timeline:analysis.timeline,thr:parseFloat(prefs.ti_thr||0.35),pad:parseFloat(prefs.ti_pad||0.1),words_only:!$('tiAudio').checked,keep_payoff:$('tiPay').checked,dry};
   if(!isNaN(a)&&!isNaN(b)&&b>a)o.range=[analysis.start+Math.round(a*analysis.fps),analysis.start+Math.round(b*analysis.fps)];return o}
 async function tiRun(dry){if(!await ensureAnalysis(true))return;
   $('tiDry').disabled=$('tiGo').disabled=true;log(dry?'Checking cuts…':'Making tightened copy…');
