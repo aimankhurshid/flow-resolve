@@ -4082,7 +4082,7 @@ def cmd_clips_shape(args):
                     bad.append(nm)
                     continue
                 (same if r == "same" else done).append(nm)
-                if FLOW_SUFFIX.search(nm) and nm != n:
+                if FLOW_SUFFIX.search(nm):
                     builds.append(nm)
     finally:
         try:

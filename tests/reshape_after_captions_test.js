@@ -14,6 +14,7 @@ await p.addInitScript(()=>{window.__calls=[];window.__shape=[];
    if(c==='pvsource')return{type:'pvsource',key:'k1',path:'/x/pv.mp4',cached:true,fps:25,start:90000,end:91000};
    if(c==='textscan')return{type:'textscan',key:'k1',text:[],y:null,moved:false,busy:false};
    if(c==='build')return{type:'built',timeline:'T1 FLOW v1',key:'k1',captions:2,verified:2,hook_layers:0,problems:[]};
+   if(c==='shape_now'&&window.__busyOnce){window.__busyOnce=false;return{type:'busy',holder:'quiet'}}
    if(c==='shape_now')return{type:'shape_now',timeline:a.timeline,shape:window.__now||'9x16',fit:'fit',w:1080,h:1920};
    if(c==='clips_shape'){window.__shape.push(a);return{type:'clips_shaped',done:['T1','T1 FLOW v1'],builds:['T1 FLOW v1'],same:[],failed:[],warn:[]}}
    return{type:'error',msg:'x '+c}},
@@ -34,7 +35,7 @@ await p.click('#plan');await p.waitForTimeout(700);
 ok((await p.$eval('#plan',e=>e.textContent))==='Up to date ✓','built');
 ok(await p.isVisible('#capShape')&&await p.isEnabled('#capShape')&&await p.isEnabled('#capFit'),'Captions tab has Shape + Picture after a build');
 let msg='';p.once('dialog',d=>{msg=d.message();d.accept()});
-await p.evaluate(()=>{window.__now='4x5'});await p.selectOption('#capShape','4x5');await p.waitForTimeout(500);
+await p.evaluate(()=>{window.__now='4x5';window.__busyOnce=true;window.__SN_RETRY=100});await p.selectOption('#capShape','4x5');await p.waitForTimeout(900);
 const a=await p.evaluate(()=>window.__shape.slice());
 ok(a.length===1&&a[0].shape==='4x5'&&a[0].fit==='keep'&&a[0].items.length===1&&/^T1( FLOW v1)?$/.test(a[0].items[0].timeline),'reshape asks for the open clip only (engine adds its build), shape 4:5, picture kept: '+JSON.stringify(a));
 ok(/in place/.test(msg)&&/captions/.test(msg),'confirm says in place + captions stay: '+msg);

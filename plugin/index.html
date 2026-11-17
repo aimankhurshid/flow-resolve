@@ -1431,8 +1431,10 @@ async function capReshape(e){const sh=$('capShape'),fi=$('capFit'),name=(plan&&p
 // "Now: 9:16 · Fit (bars)": read-only look at the open clip, so "Keep as is" means something. Not polled: when the tab opens,
 // when the clip changes, after a reshape (a few Resolve reads, never writes).
 const SHAPE_TXT={'9x16':'9:16','4x5':'4:5','1x1':'1:1','16x9':'16:9'},FIT_TXT={fit:'Fit (bars)',fill:'Fill (crop)',project:'project default',mixed:'mixed'};
-async function capShapeNow(){const name=(plan&&plan.built)||(analysis&&analysis.timeline),T=$('capShapeNow');if(!name){T.textContent='';return}
-  const r=await runJob('shape_now',{timeline:name});if(!r||r.type!=='shape_now'||(r.w==null&&!r.fit))return;
+async function capShapeNow(tries){const name=(plan&&plan.built)||(analysis&&analysis.timeline),T=$('capShapeNow');if(!name){T.textContent='';return}
+  const r=await runJob('shape_now',{timeline:name});
+  if(r&&r.type==='busy'&&(tries||0)<3){clearTimeout(window.__snT);window.__snT=setTimeout(()=>capShapeNow((tries||0)+1),window.__SN_RETRY||8000);return}   // right after a reshape Resolve is in its quiet window: ask again
+  if(!r||r.type!=='shape_now'||(r.w==null&&!r.fit))return;
   T.textContent='Now: '+(SHAPE_TXT[r.shape]||(r.w?r.w+'×'+r.h:'?'))+' · '+(FIT_TXT[r.fit]||'?')}
 $('capShape').onchange=capReshape;$('capFit').onchange=capReshape;
 // one rename for the selected clip + all its builds (engine rename_family)
