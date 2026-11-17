@@ -1,5 +1,11 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Fix a word on the word strip DONE (2026-11-18), mock-tested, live check by Aiman pending
+- Panel only: double-click a word bubble, or right-click > "Edit word", types in the bubble (Enter / click away saves,
+  Esc or empty cancels). `wsFixWord` changes caption text + that word, timing kept (two typed words split its time),
+  no `edited` flag, so Apply/Live puts it on in place (no Rebuild). Undo works. Hook words: not editable here.
+- Test: `tests/word_fix_test.js` (in check.sh).
+
 ## Check sync button DONE (2026-11-18, branch claude/friendly-bartik-d91432), mock-tested + read-only engine run on GW-02, panel live check pending
 - Engine `cmd_sync_check` / `sync_report` / `speech_onsets` (before `cmd_apply`): caption start (built timeline item via
   `caption_items`, else plan) vs first word heard (words.json time, or speech onset in audio.wav for words after a ≥5-frame pause).

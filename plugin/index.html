@@ -80,6 +80,8 @@ body.adv #tbl select.adv{display:inline-block}
 #wsStrip{display:flex;flex-wrap:wrap;gap:3px 4px;max-height:112px;overflow:auto;padding:6px;border:1px solid var(--b);border-radius:8px;background:var(--p2);user-select:none;-webkit-user-select:none;font-size:12px;line-height:1.55;margin-top:4px}
 #wsStrip .w{padding:0 3px;border-radius:4px;cursor:pointer;border-bottom:2px solid var(--wc,#fff)}
 #wsStrip .w.sel{background:#2a5cab;color:#fff}
+#wsStrip .w input{font:inherit;color:#fff;background:#111;border:1px solid #8cc4ff;border-radius:3px;padding:0 2px;min-width:3ch}
+#wsCtx{position:fixed;z-index:50;background:#222;border:1px solid #444;border-radius:6px;padding:3px;display:none}#wsCtx button{display:block;width:100%;text-align:left}
 #wsHookList{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
 #wsHookList:empty{display:none}
 #wsHookList .hkTag{display:flex;align-items:center;gap:6px;padding:3px 4px 3px 8px;border-radius:8px;background:#493c17;color:#ffe083;font-size:12px}
@@ -203,7 +205,7 @@ body{padding-bottom:26px}
       <button id="lpReset" title="Back to the style's own position and size">Reset</button></div>
     <div class="hint" id="lpHint">Drag on the preview to move the captions. It snaps to the middle.</div>
     <div class="row"><button id="lpPlay">▶</button><input type="range" id="lpSeek" min="0" max="1000" value="0" style="flex:1"><span id="lpTime" class="hint" style="width:62px;text-align:right">0.0 s</span></div>
-    <div id="wsWrap"><div class="row"><span class="hint" id="wsHint" style="flex:1">Style words: click, drag or shift-click to select them, then pick an effect.</span><button id="wsUndo" title="Undo the last word change" disabled>Undo</button></div><div id="wsHookList"></div><div id="wsGroupState" class="hint"></div><div id="wsStrip"></div>
+    <div id="wsCtx"><button id="wsCtxEdit">Edit word</button></div><div id="wsWrap"><div class="row"><span class="hint" id="wsHint" style="flex:1">Style words: click, drag or shift-click to select them, then pick an effect. Wrong word? Double-click or right-click it to type the fix.</span><button id="wsUndo" title="Undo the last word change" disabled>Undo</button></div><div id="wsHookList"></div><div id="wsGroupState" class="hint"></div><div id="wsStrip"></div>
       <div id="wsBar"><button class="cd" data-c="white" style="background:#fff" title="White"></button><button class="cd" data-c="yellow" style="background:#ffe600" title="Yellow"></button><button class="cd" data-c="red" style="background:#ff2d2d" title="Red"></button><button class="cd" data-c="green" style="background:#39ff14" title="Green"></button>
         <button id="wsGlow" title="NeoEditFX glow (Glow Pop Up) on the picked words, white or red. Press again to take it off. Needs Rebuild.">Glow</button><button id="wsSm" title="Smaller">A−</button><button id="wsBg" title="Bigger">A+</button><button id="wsHk" title="Suggest caption styles and hooks for exactly these words (H)">Suggest <kbd>H</kbd></button><button id="wsOwn" title="Make the selected words one caption (M)">+ One caption <kbd>M</kbd></button><button id="wsHide" title="Take these words out of the captions">Hide</button></div>
       <div id="wsHooks"></div></div>
@@ -795,6 +797,23 @@ function wsUnGroup(id,source){if(!plan||!source||!source.length)return;
   rest.splice(at,0,...source.map(c=>Object.assign({},c,{edited:true})));
   plan.captions=rest;ws.a=ws.b=-1;wsHooksClose();renderPlan(true);chgCount();lpFrame();
   $('wsHint').textContent='Original captions restored in the plan. Press Apply changes; FLOW may ask for Rebuild.'}
+// Fix a wrong word (Aiman 2026-11-18): right-click a bubble > Edit word, or double-click it, and type in the bubble.
+// Text only (timing kept; two words typed share the old word's time), so Apply / Live puts it on in place, no Rebuild.
+function wsFixWord(caps,ci,wi,txt){const c=caps[ci];if(!c)return null;const nw=String(txt||'').trim().split(/\s+/).filter(Boolean);
+  const W=wsWords(c);if(!nw.length||!W[wi]||nw.join(' ')===W[wi][0])return null;
+  const [_,a,b]=W[wi],d=Math.max(1,b-a),parts=nw.map((t,k)=>[t,Math.round(a+k*d/nw.length),k===nw.length-1?b:Math.round(a+(k+1)*d/nw.length)]);
+  const words=[...W.slice(0,wi),...parts,...W.slice(wi+1)];
+  return caps.map((x,i)=>i===ci?Object.assign({},x,{text:words.map(w=>w[0]).join(' '),words:words.map(w=>[w[0],w[1],w[2]])}):x)}
+function wsEditWord(i){const t=ws.tok[i],sp=document.querySelector('#wsStrip .w[data-i="'+i+'"]');if(!t||!sp||sp.querySelector('input'))return;
+  if(t.ci<0){$('wsHint').textContent='That word belongs to an animated hook: edit the hook\'s text instead.';return}
+  const old=sp.textContent,inp=document.createElement('input');inp.value=old;inp.size=Math.max(3,old.length+1);sp.textContent='';sp.appendChild(inp);
+  let done=false;const end=save=>{if(done)return;done=true;const nc=save?wsFixWord(plan.captions,t.ci,t.wi,inp.value):null;
+    if(!nc){sp.textContent=old;return}
+    ws.hist.push(JSON.stringify({c:plan.captions,h:plan.hook||null}));plan.captions=nc;ws.a=ws.b=-1;renderPlan(true);chgCount();lpFrame();
+    $('wsHint').textContent='Fixed: "'+old+'" → "'+inp.value.trim()+'". Undo takes it back.'};
+  inp.oninput=()=>{inp.size=Math.max(3,inp.value.length+1)};
+  inp.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();end(true)}else if(e.key==='Escape'){e.preventDefault();end(false)}};
+  inp.onblur=()=>end(true);inp.focus();inp.select()}
 function wsRange(){return ws.a<0?null:[Math.min(ws.a,ws.b),Math.max(ws.a,ws.b)]}
 function wsBuild(){const S=$('wsStrip');S.innerHTML='';ws.tok=[];ws.cur=-1;if(!plan)return;
   const tokens=[];
@@ -912,10 +931,14 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
     $('wsHint').textContent='Hook #'+opt.id+' is on '+r2.timeline+' ('+r2.lines.length+' lines, '+r2.removed+' caption'+(r2.removed===1?'':'s')+' under it hidden). ✕ Remove above the words takes it back off.';log($('wsHint').textContent)}
   else{chgCount();$('wsHint').textContent='The hook was not placed'+(r2&&r2.msg?': '+r2.msg:'.')}}
 (()=>{const S=$('wsStrip'),idx=e=>{const t=e.target.closest&&e.target.closest('.w');return t?+t.dataset.i:-1};
-  S.addEventListener('pointerdown',e=>{const i=idx(e);if(i<0)return;e.preventDefault();
+  S.addEventListener('pointerdown',e=>{$('wsCtx').style.display='none';if(e.target.tagName==='INPUT'||e.button===2)return;const i=idx(e);if(i<0)return;e.preventDefault();
     if(e.shiftKey&&ws.a>=0)ws.b=i;else ws.a=ws.b=i;ws.drag=true;wsPaint();if(ws.tok[i])lpSeekTo(ws.tok[i].s+1)});
   S.addEventListener('pointerover',e=>{if(!ws.drag)return;const i=idx(e);if(i>=0&&i!==ws.b){ws.b=i;wsPaint()}});
   document.addEventListener('pointerup',()=>{ws.drag=false});
+  S.addEventListener('dblclick',e=>{const i=idx(e);if(i>=0&&e.target.tagName!=='INPUT')wsEditWord(i)});
+  S.addEventListener('contextmenu',e=>{const i=idx(e);if(i<0||e.target.tagName==='INPUT')return;e.preventDefault();const m=$('wsCtx');
+    m.style.left=e.clientX+'px';m.style.top=e.clientY+'px';m.style.display='block';$('wsCtxEdit').onclick=()=>{m.style.display='none';wsEditWord(i)}});
+  document.addEventListener('pointerdown',e=>{if(!e.target.closest('#wsCtx')&&!e.target.closest('#wsStrip'))$('wsCtx').style.display='none'});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ws.a>=0){ws.a=ws.b=-1;wsPaint()}});
   // keys on the word strip (Captions tab, words picked, not typing): H suggest, M one caption, 1-4 apply that card
   document.addEventListener('keydown',e=>{if(!$('tabClip').classList.contains('on')||ws.a<0||e.metaKey||e.ctrlKey||e.altKey||
