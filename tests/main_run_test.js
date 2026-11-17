@@ -22,7 +22,7 @@ const ok = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exit(1); } }
 
   // 2. engine there, Python missing: used to hang forever and block every later job
   const tools = path.join(tmp, 'tools'); fs.mkdirSync(path.join(tools, 'app'), { recursive: true });
-  fs.writeFileSync(path.join(tools, 'app', 'flow_engine.py'), 'import sys,json\ncmd=sys.argv[1]\nif cmd=="boom": raise SystemExit(3)\nif cmd=="tb": raise ValueError("kaput")\nif cmd=="segv":\n import os,signal; os.kill(os.getpid(),signal.SIGTERM)\nsys.stdout.write(json.dumps({"type":"log","msg":"caf\\u00e9 \\u2026"})+"\\n"+json.dumps({"type":"done","cmd":cmd}))\n');
+  fs.writeFileSync(path.join(tools, 'app', 'flow_engine.py'), 'import sys,json\ncmd=sys.argv[1]\nif cmd=="boom": raise SystemExit(3)\nif cmd=="tb": raise ValueError("kaput")\nif cmd=="segv":\n import os,signal; os.kill(os.getpid(),signal.SIGTERM)\nif cmd=="froze" or (cmd=="status" and "hang" in open(sys.argv[2]).read()):\n import time,signal; signal.signal(signal.SIGTERM,signal.SIG_IGN)\n if cmd=="froze": print(json.dumps({"type":"busy","froze":True,"cmd":"status","msg":"Resolve did not answer"}),flush=True)\n time.sleep(60)\nsys.stdout.write(json.dumps({"type":"log","msg":"caf\\u00e9 \\u2026"})+"\\n"+json.dumps({"type":"done","cmd":cmd}))\n');
   load({ FLOW_TOOLS: tools, FLOW_PY: '/no/such/python' });
   r = await run('status', {});
   ok(r !== 'HUNG', 'missing Python left the job hanging');
@@ -50,6 +50,17 @@ const ok = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exit(1); } }
   ok(/engine_signal/.test(fs.readFileSync(path.join(tools, 'bugs.jsonl'), 'utf8')), 'segfault logged in bugs.jsonl');
   r = await run('hello', {});
   ok(r && r.type === 'done', 'next job after a crash');
+
+  // 4c. Aiman 2026-11-18 05:17: a status check hung in Resolve's connect; the freeze catcher said so but the engine never
+  // closed, so the panel sat on "Checking…" and every job after it was refused. A froze event or a status past its
+  // deadline now ends the job (SIGKILL) and the next one can start.
+  load({ FLOW_TOOLS: tools, FLOW_PY: py, FLOW_FROZE_GRACE_MS: '300', FLOW_STATUS_LIMIT_MS: '800' });
+  r = await run('froze', {});
+  ok(r !== 'HUNG' && r && r.froze, 'a froze event must end the job even if the engine never exits: ' + JSON.stringify(r));
+  r = await run('status', { hang: 1 });
+  ok(r !== 'HUNG' && r && r.type === 'busy', 'a status check past its deadline must end: ' + JSON.stringify(r));
+  r = await run('hello', {});
+  ok(r && r.type === 'done', 'next job after a hung one');
 
   // 5. settings writes can't throw into the panel
   ok(await handlers['flow:writeJSON']({}, 'campaigns/x.json', { a: 1 }) === true, 'writeJSON');

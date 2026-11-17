@@ -64,15 +64,23 @@ ipcMain.handle('flow:run', async (_e, cmd, arg) => {
   catch (e) { return problem('Could not write to the SSD (' + e.message + ').'); }
   return new Promise((resolve) => {
     let p, done = false;
-    const finish = (ev) => { if (done) return; done = true; running = null; resolve(ev); if (reloadWanted) reloadSoon(); };
+    let hardT = null;
+    const finish = (ev) => { if (done) return; done = true; clearTimeout(hardT); running = null; resolve(ev); if (reloadWanted) reloadSoon(); };
+    // Aiman 2026-11-18 05:17: a status check hung in Resolve's connect; the freeze catcher reported it but the engine
+    // never closed, so the panel sat on "Checking…" and every later job was refused. After a froze event, or a status
+    // check past its deadline, kill the engine and answer anyway.
+    const giveUp = (ev) => { try { p.kill('SIGKILL'); } catch (e) {} finish(ev); };
     try { p = spawn(PY, [ENGINE, cmd, argFile]); }
     catch (e) { finish(problem('Could not start the engine: ' + e.message)); return; }
     running = p;
     const began = Date.now();
+    if (cmd === 'status') hardT = setTimeout(() => giveUp({ type: 'busy', cmd, froze: true, holder: 'Resolve settling: it didn\'t answer the background check',
+      msg: 'Resolve didn\'t answer FLOW\'s background check. FLOW tries again shortly.' }), Number(process.env.FLOW_STATUS_LIMIT_MS || 60000));
     let buf = '', last = null, err = '';
     const take = (line) => {
       if (!line.trim()) return;
-      try { const ev = JSON.parse(line); last = ev; if (win) win.webContents.send('flow:event', ev); }
+      try { const ev = JSON.parse(line); last = ev; if (win) win.webContents.send('flow:event', ev);
+        if (ev.froze) { clearTimeout(hardT); hardT = setTimeout(() => giveUp(ev), Number(process.env.FLOW_FROZE_GRACE_MS || 5000)); } }
       catch (x) { if (win) win.webContents.send('flow:event', { type: 'log', msg: line }); }
     };
     p.stdout.setEncoding('utf8');   // a multi-byte character split across two chunks must not turn into junk

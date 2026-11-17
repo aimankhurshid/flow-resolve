@@ -1,5 +1,12 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Panel stuck on "Checking…" after reopen FIXED (2026-11-18 05:17), mock-tested (main_run_test 4c), needs panel reopen
+- Cause: a `status` check hung in `scriptapp` (Resolve connect, right after Resolve restarted). flow_freeze reported it
+  (bugs.jsonl 23:48:07Z) but the engine never closed, so main.js never answered: panel on "Checking…", analyze refused
+  ("Another FLOW job is using Resolve, status pid 78281"). Killed 78281 by hand; a fresh status read the build fine.
+- Fix (main.js): after a `froze` event, 5 s grace then SIGKILL + answer; status jobs have a 60 s hard deadline
+  (`FLOW_FROZE_GRACE_MS`, `FLOW_STATUS_LIMIT_MS`). main.js changes need the panel closed and reopened.
+
 ## Word strip: Out of caption, deselect, fix hook words DONE (2026-11-18), mock-tested, live check by Aiman pending
 - Pick words inside a One caption: the M button turns into "− Out of caption" (`wsOp` kind `out`): they become their own
   captions again with their old style (from `groupUndo`), marked `fromGroup` so "Restore original captions" takes them back too.
