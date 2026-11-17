@@ -1,8 +1,9 @@
+// Also: tl_video answers busy twice right after tl_from_source (Resolve quiet window): the chain waits and goes on, it does not stop.
 // ONE button "Make clips": no video on the timeline -> tl_from_source -> episode + smart_pass -> tag from file name -> picks ticked -> clips_make.
 const { chromium } = require('playwright');
 (async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1280,height:1000}});
 const errs=[];p.on('pageerror',e=>errs.push('PAGEERR '+e.message));
-await p.addInitScript(()=>{window.__calls=[];window.__args={};window.__s={tl:false,an:false,sm:false,made:false};
+await p.addInitScript(()=>{window.FD_RETRY_MS=30;window.__busy=0;window.__calls=[];window.__args={};window.__s={tl:false,an:false,sm:false,made:false};
  const ep=()=>({type:'episode',key:'m_1',keys:['m_1'],file:'/x/George washington.mp4',duration:72,info:{},pack:'/x/e.txt',stats:{laughs:0,pauses:0,unsure_words:0,scene_cuts:0,speaker_turns:0},tag:'',
    made:window.__s.made?[{timeline:'GW-01 Spoken',id:'S01',dur:30,status:'review',key:'m_1'}]:[],smart:window.__s.sm?2:0,
    clips:(window.__s.sm?[{id:'S01',start:2,end:30,dur:28,score:9,adj:9,smart:true,hook:'a',title:'Meeting George',why:['x'],tags:['story'],context:null},{id:'S02',start:40,end:60,dur:20,score:8,adj:8,smart:true,hook:'b',title:'Thank you',why:['x'],tags:['story'],context:null}]:[])
@@ -10,8 +11,9 @@ await p.addInitScript(()=>{window.__calls=[];window.__args={};window.__s={tl:fal
  const step=()=>!window.__s.an||!window.__s.sm?'video':(!window.__s.made?'make':'review');
  window.flow={run:async(c,a)=>{window.__calls.push(c);window.__args[c]=a;const s=window.__s;
   if(c==='status')return{type:'status',resolve:true,project:'P',timeline:'T',key:'k1',cached:false,env:true};
+  if(c==='tl_video'&&window.__busy>0){window.__busy--;return{type:'busy'}}
   if(c==='tl_video')return s.tl?{type:'tl_video',timeline:'George washington',file:'/x/George washington.mp4',key:'m_1',analysed:s.an,smart:s.sm,flow_step:step()}:{type:'tl_video',timeline:'FLOW hook #18',file:null};
-  if(c==='tl_from_source'){s.tl=true;return{type:'tl_from_source',timeline:'George washington',file:'/x/George washington.mp4',reused:false,note:null}}
+  if(c==='tl_from_source'){s.tl=true;window.__busy=2;return{type:'tl_from_source',timeline:'George washington',file:'/x/George washington.mp4',reused:false,note:null}}
   if(c==='episode'){s.an=true;return ep()}
   if(c==='episode_load')return ep();
   if(c==='smart_pass'){s.sm=true;return{type:'smart_done',key:'m_1',n:2}}

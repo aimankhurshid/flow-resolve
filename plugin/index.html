@@ -1220,6 +1220,8 @@ const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%
 const fbn=f=>String(f).split('/').pop();
 function fdProg(ev){if(ev.stage==='signals'||(ev.stage==='transcribe'&&fd.busy==='an')){const n=fd.nFiles||1,i=fd.iFile||0;$('fdBar').style.width=Math.min(100,100*(i+(ev.pct||0)/100)/n)+'%';return true}
   if(ev.stage==='timelines'){$('fdMkBar').style.width=(ev.pct||0)+'%';return true}return false}
+// after a heavy step Resolve answers busy for ~15 s (quiet window): wait it out instead of stopping the Make clips chain
+async function fdNowWait(force,tries){tries=tries||10;for(let i=0;i<tries;i++){const r=await fdNow(force);if(r&&r.file)return r;await new Promise(z=>setTimeout(z,window.FD_RETRY_MS||3000))}return null}
 async function fdNow(force){const r=await runJob('tl_video',{});if(r&&r.type==='busy')return null;const T=$('fdNowT');if(!r||r.type!=='tl_video'){T.textContent='Could not read the open timeline.';return null}
   if(r.timeline!==curTl)await status();  // keep the header + curTl/curKey in step with the timeline Resolve has open
   if(!r.file){T.textContent=(r.timeline?('"'+r.timeline+'" has no video on V1. '):'No timeline is open. ')+'Put the video on a timeline first.';$('fdFind').disabled=true;$('fdSrcRow').style.display='flex';if(fd.ep&&!fd.files.length)fdClear();fdStepApply('video');fd.now=r;return r}   // no video open: Make clips (select the source in the Media Pool) is the step, not the previous clip's step
@@ -1242,8 +1244,8 @@ $('fdAuto').onclick=async()=>{if(fd.auto)return;fd.auto=true;const B=$('fdAuto')
   try{let r=await fdNow();if(!r){say('Resolve is busy. Try again in a few seconds.');return}
     if(!r.file){say('Step 1 of 3: making a timeline from the selected video…');const s=await runJob('tl_from_source',{});
       if(!s||s.type!=='tl_from_source'){say((s&&s.msg)||'Select the source video in the Media Pool first.');return}
-      r=await fdNow(true);if(!r||!r.file){say('Could not read the new timeline. Press Refresh.');return}}
-    if(!r.analysed||!r.smart){say('Step 2 of 3: analysing the video and picking clips (a few minutes the first time)…');await fdFindRun();r=await fdNow(true);
+      r=await fdNowWait(true);if(!r||!r.file){say('Could not read the new timeline. Press Refresh.');return}}
+    if(!r.analysed||!r.smart){say('Step 2 of 3: analysing the video and picking clips (a few minutes the first time)…');await fdFindRun();r=await fdNowWait(true);
       if(!r||!r.smart){say('Finding clips failed. See the log.');return}}
     if(!fd.ep||!(fd.ep.keys||[]).includes(r.key)){const e=await runJob('episode_load',{key:r.key});if(e&&e.type==='episode')fdSetAll([e])}
     if(!fd.ep){say('No clips were loaded.');return}
