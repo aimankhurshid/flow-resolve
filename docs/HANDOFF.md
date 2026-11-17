@@ -1,5 +1,15 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Word strip: Out of caption, deselect, fix hook words DONE (2026-11-18), mock-tested, live check by Aiman pending
+- Pick words inside a One caption: the M button turns into "− Out of caption" (`wsOp` kind `out`): they become their own
+  captions again with their old style (from `groupUndo`), marked `fromGroup` so "Restore original captions" takes them back too.
+- Click empty space on the word strip = deselect (Esc still works).
+- Double-click a word of a placed hook: engine `hook_edit` {key,id,wi,text} rewrites only the changed line of the hook
+  copy (`hook_fix_chunks` keeps each line's word count = its timing; $$$ untouched), reads it back, saves the record,
+  emits `hook_edited` {texts, hooks}. NOT live-tested: assumes editing the copy timeline updates the placed clips (same
+  assumption as `move_placed_hooks`). Glow words already edited fine in the mock.
+- Tests: `tests/word_group_edit_test.js` (in check.sh), `tests/hook_edit_test.py`.
+
 ## Smart hook split for 2/3/4-layer hooks DONE (2026-11-18), mock-tested, live check by Aiman pending
 - Engine only (`split_hook_words`, `hook_layer_texts`, `write_hook_lines`, `hook_layer_el` in flow_engine.py). Brute force
   over split points; score per line: big layer (size >= 0.3) = one strong word (number / STRONG_WORDS / long word),

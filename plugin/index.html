@@ -749,7 +749,7 @@ function wsParse(n){const L=styleLook(n);return{col:L.col==='#ffe600'?'yellow':L
 function wsCompose(p){if(p.hook)return p.glow?'FLOW Hook Glow':'FLOW Hook Big';
   if(p.glow)return p.col==='white'?'FLOW Viral Glow':p.col==='red'?'FLOW Viral Glow Red':null;
   return 'FLOW Viral '+p.col[0].toUpperCase()+p.col.slice(1)}
-// pure: kind = color | glow | size | hook | own | hide. Returns {caps,nid} or {err}.
+// pure: kind = color | glow | size | hook | own | out (take words out of a One caption) | hide. Returns {caps,nid} or {err}.
 function wsOp(caps,tok,r,kind,val,fps,nid){
   const lead=Math.max(1,Math.round(2*(fps||30)/30)),keep=Math.max(2,Math.round(.2*(fps||30)));
   const sel={};for(let i=r[0];i<=r[1];i++){const t=tok[i];if(t)(sel[t.ci]=sel[t.ci]||[]).push(t.wi)}
@@ -780,6 +780,10 @@ function wsOp(caps,tok,r,kind,val,fps,nid){
       const piece=Object.assign({},c,{text:w.map(x=>x[0]).join(' '),start:s,end:e,w0:w[0][1],words:w.map(x=>[x[0],x[1],x[2]]),edited:true,id:k===0?c.id:nid++});   // w0: this piece's own first word, not the parent's
       if(kind==='own')piece.groupId=groupId;
       if(isSel){piece.style=st;piece.mul=mul;piece.role=role;if(color)piece.color=color;else delete piece.color}
+      if(isSel&&kind==='out'&&c.groupId){   // out of a One caption: its own caption again, with the style it had before
+        const src=(c.groupUndo||[]).find(o=>o.start<=w[0][1]&&w[0][1]<o.end)||{};
+        ['style','mul','role','color'].forEach(f=>{if(src[f]!=null)piece[f]=src[f];else if(f!=='style'&&f!=='role')delete piece[f]});
+        piece.fromGroup=c.groupId;delete piece.groupId;delete piece.grouped;delete piece.groupUndo}
       out.push(piece);if(isSel)picked.push(piece);pe=e});
   });
   if(err)return{err};
@@ -793,7 +797,8 @@ function wsOp(caps,tok,r,kind,val,fps,nid){
   return{caps:out,nid};}
 function wsUnGroup(id,source){if(!plan||!source||!source.length)return;
   ws.hist.push(JSON.stringify({c:plan.captions,h:plan.hook||null}));
-  const at=plan.captions.findIndex(c=>c.groupId===id),rest=plan.captions.filter(c=>c.groupId!==id);
+  const mine=c=>c.groupId===id||c.fromGroup===id;   // pieces taken out with Out of caption go back too
+  const at=plan.captions.findIndex(mine),rest=plan.captions.filter(c=>!mine(c));
   rest.splice(at,0,...source.map(c=>Object.assign({},c,{edited:true})));
   plan.captions=rest;ws.a=ws.b=-1;wsHooksClose();renderPlan(true);chgCount();lpFrame();
   $('wsHint').textContent='Original captions restored in the plan. Press Apply changes; FLOW may ask for Rebuild.'}
@@ -805,21 +810,30 @@ function wsFixWord(caps,ci,wi,txt){const c=caps[ci];if(!c)return null;const nw=S
   const words=[...W.slice(0,wi),...parts,...W.slice(wi+1)];
   return caps.map((x,i)=>i===ci?Object.assign({},x,{text:words.map(w=>w[0]).join(' '),words:words.map(w=>[w[0],w[1],w[2]])}):x)}
 function wsEditWord(i){const t=ws.tok[i],sp=document.querySelector('#wsStrip .w[data-i="'+i+'"]');if(!t||!sp||sp.querySelector('input'))return;
-  if(t.ci<0){$('wsHint').textContent='That word belongs to an animated hook: edit the hook\'s text instead.';return}
+  if(t.ci<0&&!t.rid){$('wsHint').textContent='That word belongs to an animated hook: edit the hook\'s text instead.';return}
   const old=sp.textContent,inp=document.createElement('input');inp.value=old;inp.size=Math.max(3,old.length+1);sp.textContent='';sp.appendChild(inp);
-  let done=false;const end=save=>{if(done)return;done=true;const nc=save?wsFixWord(plan.captions,t.ci,t.wi,inp.value):null;
+  let done=false;const end=save=>{if(done)return;done=true;
+    if(t.ci<0){const nw=inp.value.trim();sp.textContent=save&&nw&&nw!==old?nw:old;if(save&&nw&&nw!==old)wsFixHookWord(t,old,nw);return}
+    const nc=save?wsFixWord(plan.captions,t.ci,t.wi,inp.value):null;
     if(!nc){sp.textContent=old;return}
     ws.hist.push(JSON.stringify({c:plan.captions,h:plan.hook||null}));plan.captions=nc;ws.a=ws.b=-1;renderPlan(true);chgCount();lpFrame();
     $('wsHint').textContent='Fixed: "'+old+'" → "'+inp.value.trim()+'". Undo takes it back.'};
   inp.oninput=()=>{inp.size=Math.max(3,inp.value.length+1)};
   inp.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();end(true)}else if(e.key==='Escape'){e.preventDefault();end(false)}};
   inp.onblur=()=>end(true);inp.focus();inp.select()}
+// a word inside a placed hook: the engine rewrites the hook's lines in place (hook_edit) and saves the record
+async function wsFixHookWord(t,old,nw){$('wsHint').textContent='Fixing the hook: "'+old+'" → "'+nw+'"…';
+  const r=await runJob('hook_edit',{key:plan.key,id:t.rid,wi:t.hw,text:nw});
+  if(r&&r.type==='hook_edited'){if(r.hooks)plan.hooks=r.hooks;wsBuild();
+    $('wsHint').textContent='Hook fixed: "'+old+'" → "'+nw+'" ('+(r.texts||[]).join(' / ')+'). It\'s on the timeline already.';log($('wsHint').textContent)}
+  else{wsBuild();$('wsHint').textContent='The hook word was not changed'+(r&&r.msg?': '+r.msg:'.')}}
+function wsInGroup(r){return !!r&&plan&&ws.tok.slice(r[0],r[1]+1).every(t=>t&&t.ci>=0&&plan.captions[t.ci]&&plan.captions[t.ci].groupId)}
 function wsRange(){return ws.a<0?null:[Math.min(ws.a,ws.b),Math.max(ws.a,ws.b)]}
 function wsBuild(){const S=$('wsStrip');S.innerHTML='';ws.tok=[];ws.cur=-1;if(!plan)return;
   const tokens=[];
   plan.captions.forEach((c,ci)=>wsWords(c).forEach((w,wi)=>tokens.push({w,ci,wi,hook:false,grouped:!!c.grouped,col:isNeoGlow(c.style)?(c.color==='red'?'#ff2d2d':'#fff'):styleLook(c.style).col})));
   const hook=plan.hook,recs=plan.hooks||[];
-  if(recs.length)recs.filter(h=>h.timeline).forEach(h=>h.words.forEach(w=>tokens.push({w,ci:-1,wi:-1,hook:true,hid:h.preset,col:'#ffe083'})));   // hooks on the timeline (saved, survive a reload)
+  if(recs.length)recs.filter(h=>h.timeline).forEach(h=>h.words.forEach((w,hw)=>tokens.push({w,ci:-1,wi:-1,hook:true,hid:h.preset,rid:h.id,hw,col:'#ffe083'})));   // hooks on the timeline (saved, survive a reload)
   else if(hook) (hook.editorWords||hook.words||[]).forEach(w=>tokens.push({w,ci:-1,wi:-1,hook:w[1]>=hook.range[0]&&w[1]<hook.range[1],hid:hook.preset,col:'#ffe083'}));
   tokens.sort((a,b)=>a.w[1]-b.w[1]);
   // a hook carried over from a new Story order has no timeline yet: Build puts it on; ✕ Drop just leaves it off
@@ -830,12 +844,14 @@ function wsBuild(){const S=$('wsStrip');S.innerHTML='';ws.tok=[];ws.cur=-1;if(!p
   gs.innerHTML=grouped?'One caption · '+(grouped.edited?'Pending Apply':'Applied')+' <button id="wsUngroup">✕ Restore original captions</button>':'';
   if(grouped)$('wsUngroup').onclick=()=>wsUnGroup(grouped.groupId,grouped.groupUndo);
   tokens.forEach(t=>{const sp=document.createElement('span');sp.className='w'+(t.hook?' hk':'')+(t.grouped?' grouped':'');sp.textContent=t.w[0];sp.dataset.i=ws.tok.length;
-    sp.title=t.hook?'Animated hook #'+t.hid+' (✕ Remove above the words)':'Caption word';sp.style.setProperty('--wc',t.col);
-    ws.tok.push({ci:t.ci,wi:t.wi,s:t.w[1],e:t.w[2],word:t.w});S.appendChild(sp)});
+    sp.title=t.hook?'Animated hook #'+t.hid+(t.rid?' (double-click to fix a word, ✕ Remove above the words)':' (✕ Remove above the words)'):'Caption word';sp.style.setProperty('--wc',t.col);
+    ws.tok.push({ci:t.ci,wi:t.wi,s:t.w[1],e:t.w[2],word:t.w,rid:t.rid,hw:t.hw});S.appendChild(sp)});
   if(ws.a>=ws.tok.length||ws.b>=ws.tok.length)ws.a=ws.b=-1;wsPaint()}
 function wsPaint(){const r=wsRange();if(ws.auto&&(!r||!ws.hk||ws.hk!==r.join(',')))ws.auto=null;
   document.querySelectorAll('#wsStrip .w').forEach(sp=>{const i=+sp.dataset.i;sp.classList.toggle('sel',!!r&&i>=r[0]&&i<=r[1]);sp.classList.toggle('auto',!!(r&&ws.auto&&ws.auto.idx.includes(i)))});
   $('wsUndo').disabled=!ws.hist.length;
+  const og=wsInGroup(r),ob=$('wsOwn');if(ob.dataset.out!==String(og)){ob.dataset.out=String(og);
+    ob.innerHTML=og?'− Out of caption <kbd>M</kbd>':'+ One caption <kbd>M</kbd>';ob.title=og?'Take the selected words out of the One caption (M)':'Make the selected words one caption (M)'}
   const bar=$('wsBar'),wrap=$('wsWrap'),st=$('wsStrip'),H=$('wsHooks');bar.classList.toggle('on',!!r);
   if(ws.hk&&(!r||ws.hk!==r.join(',')))wsHooksClose();
   wrap.style.paddingBottom=r?(ws.hk?(46+H.offsetHeight+8)+'px':'46px'):'';
@@ -850,9 +866,11 @@ function wsApply(kind,val){const r=wsRange();if(!r||!plan)return;
   ws.hist.push(JSON.stringify({c:plan.captions,h:plan.hook||null}));if(ws.hist.length>40)ws.hist.shift();
   plan.captions=o.caps;ws.nid=o.nid;if(kind==='hide')ws.a=ws.b=-1;
   if(kind==='style'){ws.a=ws.b=-1;wsHooksClose()}
+  if(kind==='out'){ws.a=ws.b=-1;wsHooksClose()}
   if(kind==='own')wsHooksClose();   // old cards were for the separate captions; the pick stays so Suggest works on the new one
   renderPlan(true);chgCount();lpFrame();
   if(kind==='own'&&wsRange())wsHookOpen();   // Aiman 2026-11-18: the new caption's styles and hooks come up by themselves
+  if(kind==='out')$('wsHint').textContent='Taken out of the One caption: they are their own captions again. Press Apply changes.';
   if(kind==='style')$('wsHint').textContent='Style pending: '+val+'. Press Apply changes; a different template may need Rebuild (the blue button tells you).'}
 // Hook ↑: the library's animated hooks, ranked for the selected words (engine: hook_suggest); the plan keeps ONE hook
 function wsHooksClose(){ws.hk=null;const H=$('wsHooks');H.style.display='none';H.innerHTML=''}
@@ -932,7 +950,7 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
     $('wsHint').textContent='Hook #'+opt.id+' is on '+r2.timeline+' ('+r2.lines.length+' lines, '+r2.removed+' caption'+(r2.removed===1?'':'s')+' under it hidden). ✕ Remove above the words takes it back off.';log($('wsHint').textContent)}
   else{chgCount();$('wsHint').textContent='The hook was not placed'+(r2&&r2.msg?': '+r2.msg:'.')}}
 (()=>{const S=$('wsStrip'),idx=e=>{const t=e.target.closest&&e.target.closest('.w');return t?+t.dataset.i:-1};
-  S.addEventListener('pointerdown',e=>{$('wsCtx').style.display='none';if(e.target.tagName==='INPUT'||e.button===2)return;const i=idx(e);if(i<0)return;e.preventDefault();
+  S.addEventListener('pointerdown',e=>{$('wsCtx').style.display='none';if(e.target.tagName==='INPUT'||e.button===2)return;const i=idx(e);if(i<0){if(ws.a>=0){ws.a=ws.b=-1;wsPaint()}return}e.preventDefault();
     if(e.shiftKey&&ws.a>=0)ws.b=i;else ws.a=ws.b=i;ws.drag=true;wsPaint();if(ws.tok[i])lpSeekTo(ws.tok[i].s+1)});
   S.addEventListener('pointerover',e=>{if(!ws.drag)return;const i=idx(e);if(i>=0&&i!==ws.b){ws.b=i;wsPaint()}});
   document.addEventListener('pointerup',()=>{ws.drag=false});
@@ -949,7 +967,7 @@ async function wsApplyHook(opt,W){const r=wsRange();if(!r||!plan)return;
     else if(/^[1-4]$/.test(k)){const c=document.querySelectorAll('#wsHooks .effect')[+k-1];if(!c)return;e.preventDefault();c.click();const ap=$('wsEffectApply');if(ap)ap.click()}});
   document.querySelectorAll('#wsBar .cd').forEach(b=>b.onclick=()=>wsApply('color',b.dataset.c));
   $('wsGlow').onclick=()=>wsApply('glow');$('wsSm').onclick=()=>wsApply('size',.8);$('wsBg').onclick=()=>wsApply('size',1.25);
-  $('wsHk').onclick=()=>wsHookOpen();$('wsOwn').onclick=()=>wsApply('own');$('wsHide').onclick=()=>wsApply('hide');
+  $('wsHk').onclick=()=>wsHookOpen();$('wsOwn').onclick=()=>wsApply(wsInGroup(wsRange())?'out':'own');$('wsHide').onclick=()=>wsApply('hide');
   $('wsUndo').onclick=()=>{if(!ws.hist.length||!plan)return;const s=JSON.parse(ws.hist.pop());plan.captions=s.c||s;plan.hook=s.c?s.h:plan.hook;ws.a=ws.b=-1;wsHooksClose();renderPlan(true);chgCount();lpFrame();
     $('wsHint').textContent='Undone. Style words: click, drag or shift-click to select them, then pick an effect.'}})();   // a stale "Style pending" read as if it was still waiting
 

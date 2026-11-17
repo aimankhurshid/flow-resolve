@@ -5363,6 +5363,85 @@ def hook_y(args):
     return clamp_y((sp or {}).get("y"))
 
 
+def hook_fix_words(words, wi, text):
+    """Words of a hook with word wi replaced by text (two words typed share the old word's time)."""
+    nw = str(text or "").split()
+    if not nw or not (0 <= wi < len(words)):
+        return None
+    w, a, b = words[wi][0], int(words[wi][1]), int(words[wi][2])
+    d = max(1, b - a)
+    parts = [[t, int(round(a + k * d / len(nw))), b if k == len(nw) - 1 else int(round(a + (k + 1) * d / len(nw)))]
+             for k, t in enumerate(nw)]
+    return [list(x) for x in words[:wi]] + parts + [list(x) for x in words[wi + 1:]]
+
+
+def hook_fix_chunks(new_words, layers, counts, wi, added):
+    """Chunks for a hook after a word fix. counts = words now on each word line (read off the placed hook), so every
+    line keeps its words and its timing; the line holding word wi takes the extra words typed. Falls back to a fresh
+    split when the counts don't match the words."""
+    slots = [k for k, l in enumerate(layers) if not hook_decor(l[4])]
+    if len(counts) != len(slots) or sum(counts) + added != len(new_words) or min(counts or [0]) < 1:
+        return hook_layer_texts(new_words, layers)
+    counts = list(counts)
+    acc = 0
+    for j, c in enumerate(counts):
+        if wi < acc + c:
+            counts[j] += added
+            break
+        acc += c
+    chunks, i = [[] for _ in layers], 0
+    for j, k in enumerate(slots):
+        chunks[k] = new_words[i:i + counts[j]]
+        i += counts[j]
+    texts = [(l[4] or "") if hook_decor(l[4]) else " ".join(w[0] for w in ch) for ch, l in zip(chunks, layers)]
+    return chunks, texts
+
+
+def cmd_hook_edit(args):
+    """Fix a word in a hook FLOW placed (double-click it on the word strip). Text only: the hook copy's lines are
+    rewritten in place (the placed clips show the copy), each line keeps its words and timing, the record is saved."""
+    key = args.get("key") or ""
+    pf = os.path.join(CACHE, key, "plan.json")
+    sp = _jload(pf, {}) or {}
+    sp.setdefault("key", key)
+    rec = next((h for h in sp.get("hooks", []) if h.get("id") == args.get("id")), None)
+    if not rec:
+        fail("That hook isn't in the saved plan any more. Reload the captions.")
+    wi = int(args.get("wi", -1))
+    new_words = hook_fix_words(rec.get("words") or [], wi, args.get("text"))
+    if not new_words:
+        fail("Type a word.")
+    meta = hook_meta_of(rec["preset"])
+    layers = sorted(meta["layers"], key=lambda l: l[0])
+    p = project()
+    cp = timeline_by_name(p, rec["id"])
+    if not cp:
+        fail("Can't find the hook copy %s in the project." % rec["id"])
+    items = sorted(cp.GetItemListInTrack("video", 1) or [], key=lambda i: i.GetStart())
+    tools = [text_tool(it) for it in items[:len(layers)]]
+    if len(tools) < len(layers) or not all(tools):
+        fail("Hook %s: couldn't read its lines. Nothing was changed." % rec["id"])
+    word_tools = [x for x in tools if not hook_decor(x.GetInput("StyledText") or "")]
+    counts = [len((x.GetInput("StyledText") or "").split()) for x in word_tools]
+    chunks, texts = hook_fix_chunks(new_words, layers, counts, wi, len(new_words) - len(rec["words"]))
+    want = [" ".join(w[0] for w in ch) for ch, l in zip(chunks, layers) if not hook_decor(l[4])]
+    guard = freeze_guard(BUILD_TIMEOUT)
+    try:
+        for x, text in zip(word_tools, want):
+            if (x.GetInput("StyledText") or "") == text:     # unchanged line: no Fusion edit
+                continue
+            x.SetInput("StyledText", text)
+            if (x.GetInput("StyledText") or "") != text:      # setters return None even when they work: read back
+                fail("Resolve didn't take the new hook text.")
+    finally:
+        stop_guard(guard)
+    rec["words"] = [[str(w[0]), int(w[1]), int(w[2])] for w in new_words]
+    save_plan(sp)
+    sync_twin_plans(sp)
+    save()
+    emit("hook_edited", id=rec["id"], texts=texts, hooks=sp.get("hooks", []))
+
+
 def move_placed_hooks(p, t, plan):
     """Apply / Live changed the caption height: move every hook on t with it. Built-in hooks are direct clips
     (plan.hook_lines); hooks placed by hook_apply are copies of a library timeline (rec id), edited there."""
@@ -5803,7 +5882,7 @@ def cmd_tl_from_source(args):
     emit("tl_from_source", timeline=name, file=path, reused=False, note=note)
 
 
-COMMANDS = {"sync_check": cmd_sync_check, "tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "autocap_next": cmd_autocap_next, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "shape_now": cmd_shape_now, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"sync_check": cmd_sync_check, "tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "hook_edit": cmd_hook_edit, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "autocap_next": cmd_autocap_next, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "shape_now": cmd_shape_now, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 OFFLINE = {"selftest", "mtranscribe", "moments", "story"}   # never touch Resolve: no call watcher
 
