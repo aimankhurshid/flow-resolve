@@ -137,9 +137,15 @@ EV.clear(); E.cmd_autocap_next({})
 ok(EV[-1]["state"] == "skipped" and len([c for c in CALLS if c[0] == "build"]) == 2, "built meanwhile = skipped: %r" % EV[-1])
 
 # audio switched off on the clip: clear reason, no render
-class Mute(TL):
+class Mute(TL):      # like Resolve: a timeline that isn't open always reads "off" (seen live 2026-11-18)
     def GetTrackCount(self, kind): return 1
-    def GetIsTrackEnabled(self, kind, i): return False
+    def GetIsTrackEnabled(self, kind, i): return self.name != "Mute 7s" and P.cur is self
+class Open(Mute):
+    pass
+TLS.append(Open("Open 6s")); E.autocap_add(p, TLS[-1]); P.cur = TLS[4]
+EV.clear(); E.cmd_autocap_next({})
+ok(EV[-1]["state"] == "done", "A1 on but the clip isn't open yet: still built (read after opening it): %r" % EV[-1])
+E.cmd_build = bd
 TLS.append(Mute("Mute 7s")); E.autocap_add(p, TLS[-1]); n0 = len(CALLS)
 EV.clear(); E.cmd_autocap_next({})
 ok(EV[-1]["state"] == "failed" and "switched off" in EV[-1]["msg"] and len(CALLS) == n0, "audio off = says so, nothing rendered: %r" % EV[-1])

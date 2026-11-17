@@ -4192,10 +4192,10 @@ def _ac_one(p, it):
     key = tl_key(p, t)
     prefs = panel_prefs()
     if not os.path.exists(os.path.join(CACHE, key, "words.json")):
-        if audio_all_off(t):                                 # seen live 2026-11-17: A1 off = a silent render, then a fail
-            return "failed", ("every audio track on %s is switched off in Resolve, so there is nothing to transcribe. "
-                              "Turn A1 on, then press Keep again." % t.GetName()), None
         make_current(p, t)                                   # analyze works on the open timeline
+        if audio_all_off(t):    # seen live 2026-11-17: A1 off = a silent render, then a fail. Read only once t is open:
+            return "failed", ("every audio track on %s is switched off in Resolve, so there is nothing to transcribe. "   # Resolve
+                              "Turn A1 on, then press Keep again." % t.GetName()), None     # reads False on a closed one
         r = _inner(cmd_analyze, {})
         if r.get("type") != "analyzed":
             return "failed", "transcript: %s" % (r.get("msg") or "failed"), None
