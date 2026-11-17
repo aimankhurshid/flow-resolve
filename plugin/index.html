@@ -643,7 +643,7 @@ async function lpLoad(quiet){if(!plan){const m='Press Build captioned timeline f
   if(r&&r.type==='pvsource'&&r.none)return;   // quiet reload: no saved preview yet, Load preview makes it
   if(r&&r.type==='pvsource'){pvInfo=r;$('lpVid').src='file://'+r.path;$('lpEmpty').style.display='none';$('lpInfo').textContent='live: every edit shows here at once'}
   else if(!quiet)$('lpEmpty').textContent='Could not make the live preview. You can still use Real render below.'}
-$('lpLoad').onclick=lpLoad;
+$('lpLoad').onclick=()=>lpLoad(false);   // NOT onclick=lpLoad: the click event became `quiet` (truthy) = cached_only, so the button never rendered anything (found live 2026-11-17)
 // pending (unapplied) edits, counted from the data, not the table on screen (the table can be folded)
 function pendingEdits(){if(!plan)return 0;const om=new Map(origCaps.map(o=>[o.id,o]));let n=0;
   plan.captions.forEach(c=>{const o=om.get(c.id);if(c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1))))n++});

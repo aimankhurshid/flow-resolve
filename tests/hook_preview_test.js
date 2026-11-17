@@ -10,6 +10,7 @@ await p.addInitScript(()=>{
    if(c==='analyze')return{type:'analyzed',key:'k1',timeline:'T1',cached:true,fps:25,start:90000,end:91000,cuts:[],words:[['hi',90000,90010]],proxy:null};
    if(c==='plan'&&a&&a.only_saved)return{type:'no_plan',key:a.key};
    if(c==='plan')return{type:'planned',key:a.key,fps:25,start:90000,look:a.look,pill:null,hook:null,size:'medium',captions:[cap('ONE',90000),cap('TWO',90300)]};
+   if(c==='pvsource'){window.__pv=(window.__pv||[]).concat([a])}
    if(c==='pvsource')return{type:'pvsource',key:'k1',path:'/x/pv.mp4',cached:true,fps:25,start:90000,end:91000};
    if(c==='textscan')return{type:'textscan',key:'k1',text:[],y:null,moved:false,busy:false};
    return{type:'error',msg:'x '+c}},
@@ -19,6 +20,10 @@ const ok=(c,m)=>{if(!c){console.log('FAIL: '+m);process.exit(1)}};
 if(await p.$eval('#liveOn',e=>e.checked))await p.click('#liveOn');
 await p.click('#plan');await p.waitForTimeout(700);
 const at=s=>p.evaluate(s=>{Object.defineProperty(document.getElementById('lpVid'),'currentTime',{value:s,configurable:true});lpFrame();const h=document.getElementById('lpHook');return[h.textContent.replace(/\s+/g,' '),h.dataset.placed||'',getComputedStyle(h,'::before').content]},s);
+// the Load preview BUTTON must ask the engine to make the video (the click event used to become `quiet` = cached_only: nothing ever rendered)
+await p.evaluate(()=>{window.__pv=[];pvInfo=null;document.getElementById('lpVid').removeAttribute('src')});
+await p.click('#lpLoad');await p.waitForTimeout(300);
+ok((await p.evaluate(()=>window.__pv)).length===1&&!(await p.evaluate(()=>window.__pv[0].cached_only)),'Load preview button asks for a real preview, not cached_only: '+JSON.stringify(await p.evaluate(()=>window.__pv)));
 // a placed hook: words 90310.. 90320, range 90305-90350 (frame = 90000 + t*25)
 await p.evaluate(()=>{plan.hooks=[{preset:10,timeline:'T1 v1',words:[['George',90310,90318],['Washington.',90320,90335]],range:[90305,90350]}];plan.hook=null});
 let r=await at((90315-90000)/25);ok(r[0]==='George'&&r[1]==='1','placed hook draws its first word at its start, got '+JSON.stringify(r));
