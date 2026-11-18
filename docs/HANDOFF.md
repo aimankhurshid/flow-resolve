@@ -1,5 +1,13 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Most Replayed peaks -> clips DONE (2026-11-19), offline-tested, not run on a real episode with a graph yet
+- `flow_episode.replay_peaks`: heatmap bars >= 0.55 merged into peaks, widened 8 s before (setup) / 6 s after,
+  snapped to whole sentences, 15-45 s, best first. `cmd_episode`: a peak a found clip already covers tags that clip
+  ("most replayed (N%)", tag `replayed`) and moves it to the top; otherwise it's added as a new clip at the top.
+- Needs: the Find clips "YouTube link" box filled with THE SAME video as the local file (same timing). YouTube
+  only shows Most Replayed on videos with enough views (a recent Impaulsive episode had none; popular videos have 100 bars).
+- Test: `tests/replay_peaks_test.py`.
+
 ## Signals B1: reference library + sound finder BUILT (2026-11-18), offline-tested, first real pull running
 - Plan: `docs/PLAN_SIGNALS.md`. Commands: `refs_pull`, `refs_report`, `sounds_find` (all offline, no Resolve).
 - Real test: 4 of Aiman's own Shorts pulled OK (GW-02 hook text read off the screen: "people being mad at you pays").

@@ -3683,6 +3683,25 @@ def cmd_episode(args):
         c["replay"] = FE.heat_for(info.get("heatmap"), m["start"], m["end"])
         c["adj"] = FE.adjust(c, bias, c["replay"])
         clips.append(c)
+    # Most Replayed peaks become clips of their own (real viewer data beats any rule): a peak that a found clip
+    # already covers marks that clip; otherwise it's added and ranked at the top.
+    top_adj = max([c["adj"] for c in clips] or [5.0])
+    for k, pk in enumerate(FE.replay_peaks(info.get("heatmap"), segs)):
+        hit = next((c for c in clips if min(c["end"], pk["end"]) - max(c["start"], pk["start"]) > .5 * pk["dur"]), None)
+        if hit:
+            hit["why"] = ["most replayed (%d%%)" % round(pk["peak"] * 100)] + [w for w in hit.get("why", []) if not w.startswith("most replayed")]
+            hit["tags"] = sorted(set(hit.get("tags", []) + ["replayed"]))
+            hit["adj"] = round(max(hit["adj"], top_adj + pk["peak"] - .01 * k), 2)
+            continue
+        inside = [x for x in segs if x[1] >= pk["start"] - 0.05 and x[2] <= pk["end"] + 0.05]
+        c = dict(pk, score=round(top_adj, 2), why=["most replayed (%d%%)" % round(pk["peak"] * 100)], parts={})
+        c["tags"] = sorted(set(FS.tags(c, inside, laughs) + ["replayed"]))
+        c["context"] = FS.context_flag(segs, pk["start"], pk["end"])
+        c["replay"] = FE.heat_for(info.get("heatmap"), pk["start"], pk["end"])
+        c["adj"] = round(top_adj + pk["peak"] - .01 * k, 2)
+        clips.append(c)
+    if info.get("heatmap"):
+        log("Most Replayed: %d peak(s) used." % sum(1 for c in clips if "replayed" in c.get("tags", [])))
     clips.sort(key=lambda c: -c["adj"])
     for n, c in enumerate(clips, 1):
         c["id"] = "C%02d" % n

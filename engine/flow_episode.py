@@ -18,6 +18,51 @@ def heat_for(heatmap, a, b):
     return round(sum(v) / len(v), 2) if v else None
 
 
+def replay_peaks(heatmap, segs, min_value=.55, top=6, lead=8.0, tail=6.0, min_len=15.0, max_len=45.0):
+    """YouTube "Most Replayed" peaks as clips: runs of heatmap bars at or above min_value (local peaks), widened to
+    start `lead` s before the peak (the setup) and end `tail` s after it, snapped to whole sentences (segs =
+    [[text, a_s, b_s]]), 15-45 s. Best first. The heatmap must belong to this exact video (same timing)."""
+    hm = sorted([h for h in (heatmap or []) if h.get("end_time", 0) > h.get("start_time", 0)], key=lambda h: h["start_time"])
+    segs = [s for s in segs if str(s[0]).strip()]
+    if not hm or not segs:
+        return []
+    runs, cur = [], None
+    for h in hm:
+        if h["value"] >= min_value:
+            if cur and h["start_time"] <= cur["b"] + .5:
+                cur["b"], cur["peak"] = h["end_time"], max(cur["peak"], h["value"])
+            else:
+                cur = {"a": h["start_time"], "b": h["end_time"], "peak": h["value"]}
+                runs.append(cur)
+        else:
+            cur = None
+    out = []
+    for r in sorted(runs, key=lambda r: -r["peak"]):
+        a, b = max(0.0, r["a"] - lead), r["b"] + tail
+        if b - a > max_len:                       # long plateau: centre on it
+            mid = (r["a"] + r["b"]) / 2.0
+            a, b = mid - max_len / 2.0, mid + max_len / 2.0
+        i = max([k for k, x in enumerate(segs) if x[1] <= a + .3] or [0])
+        j = min([k for k, x in enumerate(segs) if x[2] >= b - .3] or [len(segs) - 1])
+        while segs[j][2] - segs[i][1] < min_len and (i > 0 or j < len(segs) - 1):
+            if j < len(segs) - 1:
+                j += 1
+            if segs[j][2] - segs[i][1] < min_len and i > 0:
+                i -= 1
+        while segs[j][2] - segs[i][1] > max_len + 5 and j > i + 1:
+            j -= 1
+        sa, sb = round(segs[i][1], 2), round(segs[j][2], 2)
+        if any(min(sb, o["end"]) - max(sa, o["start"]) > .5 * (sb - sa) for o in out):
+            continue
+        out.append({"start": sa, "end": sb, "dur": round(sb - sa, 1), "peak": round(r["peak"], 2),
+                    "peak_at": [round(r["a"], 1), round(r["b"], 1)],
+                    "hook": " ".join(x[0] for x in segs[i:j + 1] if x[1] < sa + 4.0)[:140], "last": segs[j][0][:100],
+                    "text": " ".join(x[0] for x in segs[i:j + 1])})
+        if len(out) >= top:
+            break
+    return out
+
+
 def review_bias(records, min_n=3):
     """records: dicts from clip_reviews.jsonl (status, tags, why). Returns {chip: delta in [-1, 1]}. A chip needs a few
     reviews before it moves anything, so one odd choice can't swing the ranking."""
