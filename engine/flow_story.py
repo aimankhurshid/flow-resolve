@@ -817,6 +817,12 @@ def run(data, p):
         t0 = data.get("start", 0)
         for s_ in S:
             s_["vis"] = flow_vision.line_bonus(vsig, (s_["a"] - t0) / fps, (s_["b"] - t0) / fps)
+    tsig = data.get("text_sig")
+    if tsig:  # text meaning (signals plan B4): setup <-> payoff links, topic jumps; same time origin
+        import flow_text
+        t0 = data.get("start", 0)
+        for s_ in S:
+            s_["txt"] = flow_text.line_bonus(tsig, (s_["a"] - t0) / fps, (s_["b"] - t0) / fps)
     lead = max(0.0, (S[windows[0]["i0"]]["a"] - rng[0]) / fps) if rng else 0.0
     for w in windows:   # whole-clip hold curve per window (docs/PLAN_RETENTION.md steps 1-2)
         w["hold"] = flow_hold.hold(S, w["i0"], w["i1"], fps, med_wps, lead if rng else 0.0)

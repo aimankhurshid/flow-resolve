@@ -21,6 +21,7 @@ LATE = .3           # a first word later than this (s) is a late start
 START_GAIN = 5      # "start at X s" only when it keeps this many more points at 10 s
 AUD_W = .15         # audio bonus weight (flow_audio.line_bonus -> s["aud"], -1..1); 0 when no audio_sig.json
 VIS_W = .1          # vision bonus weight (flow_vision.line_bonus -> s["vis"], -1..1); 0 when no vision_sig.json
+TXT_W = .1          # text-meaning bonus weight (flow_text.line_bonus -> s["txt"], -1..1); 0 when no text_sig.json
 STRONG = {"never", "always", "nobody", "everyone", "worst", "best", "only", "secret", "truth", "lied", "crazy",
           "insane", "wild", "million", "billion", "thousand", "hundred", "dollars", "percent", "hate", "love",
           "mad", "pays", "money", "broke", "rich", "fired", "quit", "died", "wrong", "stop", "why", "how"}
@@ -42,6 +43,7 @@ def line_value(s, med_wps):
     v += .2 if f.get("laugh") else 0
     v += AUD_W * s.get("aud", 0)
     v += VIS_W * s.get("vis", 0)
+    v += TXT_W * s.get("txt", 0)
     if med_wps and s.get("wps", med_wps) < .6 * med_wps:
         v -= .15
     return _clamp(v)
@@ -368,10 +370,11 @@ def end_trim(words, clip, F=100):
 
 
 # ---------------------------------------------------------------- which cut to post (plan step 12)
-def hold_for_segments(words, segs, fps, F=100, sig=None, vsig=None):
+def hold_for_segments(words, segs, fps, F=100, sig=None, vsig=None, tsig=None):
     """Hold curve of a made cut: the words inside each piece, laid end to end in play order (pieces are source
     frames at fps). sig = the source's audio_sig.json (flow_audio): each line gets its audio bonus from the source
-    seconds it was cut from; vsig = vision_sig.json (flow_vision), mapped the same way. Returns hold() dict or None."""
+    seconds it was cut from; vsig = vision_sig.json (flow_vision) and tsig = text_sig.json (flow_text), mapped the same
+    way. Returns hold() dict or None."""
     out, t, pieces = [], 0.0, []
     for a, b in segs:
         a_s, b_s = a / float(fps), b / float(fps)
@@ -388,6 +391,9 @@ def hold_for_segments(words, segs, fps, F=100, sig=None, vsig=None):
     if vsig:
         import flow_vision
         terms.append(("vis", vsig, flow_vision.line_bonus))
+    if tsig:
+        import flow_text
+        terms.append(("txt", tsig, flow_text.line_bonus))
     for key, sg, bonus in (terms if S else []):
         for s in S:   # play time -> source time, piece by piece, weighted by how long the line sits in each
             pa, pb = s["a"] / float(F), s["b"] / float(F)

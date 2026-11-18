@@ -13,7 +13,7 @@ Decisions (Aiman): downloading others' Shorts for local research is OK, 10 GB of
 | B1b | Sound finder: `sounds_find` uses Demucs to take the voice out, then finds hits (short bursts) and beds (chromaprint). Sounds reused in 3+ Shorts go to `FlowTools/sounds/{sfx,beds}/` + index.json | built |
 | B2 | Audio: pitch / energy / speech rate (parselmouth), speech emotion (emotion2vec), laughter / applause (PANNs) → `engine/flow_audio.py` → `cache/<key>/audio_sig.json`, small `aud` term in `flow_hold.line_value`; speakers via open wespeaker embeddings + clustering | done |
 | B3 | Vision on the source: faces / framing (OpenCV YuNet), motion, shot cuts, on-screen text (Apple Vision) → `engine/flow_vision.py` → `cache/<key>/vision_sig.json`, small `vis` term in `flow_hold.line_value`. CLIP skipped (size) | done (CLIP left) |
-| B4 | Text meaning: sentence embeddings (setup ↔ payoff, topic changes), GoEmotions | |
+| B4 | Text meaning: sentence embeddings (all-MiniLM-L6-v2: setup ↔ payoff links, topic jumps) → `engine/flow_text.py` → `cache/<key>/text_sig.json`, small `txt` term in `flow_hold.line_value`. GoEmotions skipped (text emotion already in `emo`; ~500 MB) | done (GoEmotions left) |
 | B5 | Fuse everything per second into the hold curve. Weights come from own retention (exact) + the refs' outliers (rough) | |
 
 Channels (Aiman): @CodyHasClips @ThePinkLighter @Jibreelchannel @SparkRays @navyseal6 @rs_clips65.

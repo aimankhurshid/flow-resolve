@@ -852,6 +852,7 @@ def cmd_analyze(args):
     emit("analyzed", key=key, timeline=t.GetName(), cached=False, **data)
     audio_sig(d, start=True)
     vision_sig(d, start=True)
+    text_sig(d, start=True)
 
 
 # ---------------------------------------------------------------- plan
@@ -3317,6 +3318,28 @@ def vision_sig(d, start=False):
     return sig
 
 
+def text_sig(d, start=False):
+    """text_sig.json of a cache dir (signals plan B4), or None (also when the transcript is newer than it).
+    start=True launches flow_text.py in the FlowEnv venv in the background (detached) when there is a transcript
+    and no fresh json; never waits."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import flow_text
+    sig = flow_text.load(d)
+    src = [f for f in (os.path.join(d, "words.json"), os.path.join(d, "transcript.json")) if os.path.exists(f)]
+    if sig is not None and src and os.path.getmtime(src[0]) > os.path.getmtime(os.path.join(d, "text_sig.json")):
+        sig = None   # transcript redone after the json: stale
+    lg = os.path.join(d, "text_sig.log")
+    busy = os.path.exists(lg) and time.time() - os.path.getmtime(lg) < 600   # one run at a time
+    if start and sig is None and not busy and src and os.path.exists(ENV + "/venv/bin/python"):
+        try:
+            subprocess.Popen([ENV + "/venv/bin/python", os.path.abspath(flow_text.__file__), d],
+                             stdout=subprocess.DEVNULL, stderr=open(lg, "w"), start_new_session=True,
+                             env=dict(os.environ, HF_HOME=TOOLS + "/models/hf", TOKENIZERS_PARALLELISM="false"))
+        except OSError:
+            pass
+    return sig
+
+
 def cmd_story(params):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import importlib, flow_story
@@ -3328,6 +3351,7 @@ def cmd_story(params):
     data = json.load(open(wf))
     data["audio_sig"] = audio_sig(os.path.join(CACHE, key), start=True)   # first story run starts it, later runs use it
     data["vision_sig"] = vision_sig(os.path.join(CACHE, key), start=True)
+    data["text_sig"] = text_sig(os.path.join(CACHE, key), start=True)
     out = flow_story.run(data, params)
     if out.get("error"):
         fail(out["error"])
@@ -3443,6 +3467,7 @@ def cmd_mtranscribe(args):
     emit("transcribed", key=key, cached=False, file=path, duration=dur, words=len(words), segments=len(segs))
     audio_sig(d, start=True)
     vision_sig(d, start=True)
+    text_sig(d, start=True)
 
 
 def loudness(wav, step=0.5, sr=16000):
@@ -4168,6 +4193,7 @@ def cmd_clips_make(args):
     import flow_hold as FH
     asig = audio_sig(os.path.join(CACHE, key), start=True)   # audio signals feed the watch estimate (signals B2)
     vsig = vision_sig(os.path.join(CACHE, key), start=True)   # and vision signals (B3)
+    tsig = text_sig(os.path.join(CACHE, key), start=True)     # and text meaning (B4)
     for c in wanted:
         try:   # end on the high point, outro dropped (retention plan step 11)
             ne = FH.end_trim(words, c)
@@ -4274,7 +4300,7 @@ def cmd_clips_make(args):
                          "cuts": c.get("cuts") or [], "auto": c["id"] in auto_ids, "mode": mode,
                          "applied": mode == "cut" and bool(c.get("cuts")), "markers": nmark, "sig": sig})
             try:   # predicted watch for this cut (retention plan step 12): the panel marks the version to post
-                hh = FH.hold_for_segments(words, segs, cfps, sig=asig, vsig=vsig)
+                hh = FH.hold_for_segments(words, segs, cfps, sig=asig, vsig=vsig, tsig=tsig)
                 if hh:
                     made[-1].update(watch=hh["avg_pct"], kept10=hh["kept10"])
             except Exception as e:

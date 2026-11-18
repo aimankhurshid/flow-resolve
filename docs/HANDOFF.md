@@ -1,5 +1,26 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Signals B4: text meaning DONE (2026-11-19), tested + real run on GW-02, not seen in the panel yet
+- New `engine/flow_text.py`. Extract (FlowEnv venv): `venv/bin/python engine/flow_text.py <cache_dir>` -> `text_sig.json`:
+  one unit per sentence (same split as `flow_story.segment`, seconds from source start) with `pay` (best cosine to an
+  earlier line 6-180 s back, `src` = which), `setup` (best cosine to a later one), `coh` (cosine to the 3 lines before).
+  Lines under 4 words get no links / no topic score ("Yes, sir" <-> "No, sir" matched on surface words). Reads
+  words.json (timeline) or transcript.json (episode). GW-02: 31 lines, ~8 s (model load), 26 s first time.
+- Model: sentence-transformers/all-MiniLM-L6-v2 in `FlowTools/models/hf` (~90 MB). Venv: + sentence-transformers
+  5.1.2 (pinned < 5.2; the latest pulled transformers 5.x, pinned back to 4.57.6 so whisperx / funasr still import).
+- `flow_engine.text_sig(d, start=True)` launches it detached at the same spots as audio_sig (Analyze, mtranscribe,
+  Story run, clips_make). A json older than words.json / transcript.json counts as stale and is redone.
+- Hold curve: `s["txt"] = flow_text.line_bonus(...)` (-1..1: payoff up to +.25, setup up to +.15, full at cosine .7,
+  nothing under .4; topic-coherence z < -1.3 = jump, -.4). `line_value` adds `TXT_W (.1) * txt`;
+  `hold_for_segments(..., tsig=)` maps made cuts. No json = no change.
+- GW-02 (story window, kept3 / kept10 / avg): none 53.5 / 28.2 / 19.8 -> text 53.9 / 28.4 / 20.0; aud+vis
+  52.4 / 27.7 / 19.6 -> all three 52.7 / 27.9 / 19.8, same weak spots. Biggest: "Would you ever consider starting a
+  podcast…" +.17 (calls back the opening question, which gets +.10), "We might get canceled…" and "Like, there's a lot
+  of people on the other side of the fence" -.40 (topic jumps).
+- Test: `tests/text_sig_test.py` (pure parts + real extract on the GW-02 fixture when FlowEnv + model are there).
+- Part 1 check (same day): offline `story` on GW-02 with audio + vision = 52.4 / 27.7 / 19.6, aud/vis on all 31 lines;
+  `audio_sig(d, start=True)` on a temp copy wrote audio_sig.json + .log. Live panel check still waiting on Aiman.
+
 ## Signals B3: vision signals DONE (2026-11-19), tested + real run on GW-02, not seen in the panel yet
 - New `engine/flow_vision.py`. Extract (FlowEnv venv): `venv/bin/python engine/flow_vision.py <video> <out.json>` ->
   `vision_sig.json`, per second: `motion` (frame change, 0..1), `cut` (new shot), `face` / `faces` / `fsize` (OpenCV
