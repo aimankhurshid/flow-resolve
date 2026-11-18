@@ -5953,9 +5953,87 @@ def cmd_journal_results(args):
         emit("journal_results", id=yt, clip=J.save_results(TOOLS, yt, st))
 
 
-COMMANDS = {"journal_match": cmd_journal_match, "journal_results": cmd_journal_results, "sync_check": cmd_sync_check, "tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "hook_edit": cmd_hook_edit, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "autocap_next": cmd_autocap_next, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "shape_now": cmd_shape_now, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+def _refs_tools():
+    import flow_refs as R
+    ocr = os.path.join(TOOLS, "bin", "flow_ocr")
+    return R, R.Tools(YTDLP if os.path.exists(YTDLP) else (shutil.which("yt-dlp") or YTDLP), FFMPEG, WHISPER, WMODEL,
+                      ocr if os.path.exists(ocr) else None)
 
-OFFLINE = {"selftest", "mtranscribe", "moments", "story", "journal_match", "journal_results"}   # never touch Resolve: no call watcher
+
+def cmd_refs_pull(args):
+    """Reference library: {channels: ["@x", url, ...], per: 30, queries: ["podcast clips"], search_n: 20}.
+    Each channel's Shorts are measured against that channel's median views (outlier). Already pulled Shorts are kept;
+    their view counts are refreshed from the channel list."""
+    R, T = _refs_tools()
+    per = int(args.get("per") or 30)
+    todo = []
+    for ch in args.get("channels") or []:
+        try:
+            lst = R.list_channel(T, ch, per)
+        except (RuntimeError, ValueError, subprocess.SubprocessError) as e:
+            emit("refs_skip", channel=ch, msg=str(e)[:200])
+            continue
+        vs = sorted(x["views"] for x in lst if x.get("views"))
+        med = vs[len(vs) // 2] if vs else None
+        emit("refs_channel", channel=ch, shorts=len(lst), median=med)
+        todo += [(x["id"], med) for x in lst]
+    for q in args.get("queries") or []:
+        for x in R.search(T, q, int(args.get("search_n") or 20)):
+            todo.append((x["id"], None))
+    seen, n = set(), 0
+    for k, (yid, med) in enumerate(todo):
+        if yid in seen:
+            continue
+        seen.add(yid)
+        emit("progress", stage="refs", pct=round(100 * k / max(1, len(todo))))
+        try:
+            f = R.analyze_short(T, TOOLS, yid, med)
+            n += 1
+            emit("refs_short", id=yid, views=f["views"], outlier=f["outlier"], hook=f["hook_text"], first=f["first_line"])
+        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+            emit("refs_skip", id=yid, msg=str(e)[:200])
+    emit("refs_pulled", n=n)
+
+
+def cmd_refs_report(args):
+    R, _ = _refs_tools()
+    rep = R.report(R.load_rows(TOOLS), float(args.get("top") or .25))
+    md = os.path.join(R.rdir(TOOLS), "report.md")
+    os.makedirs(R.rdir(TOOLS), exist_ok=True)
+    open(md, "w").write(R.report_md(rep))
+    emit("refs_report", file=md, **rep)
+
+
+def cmd_sounds_find(args):
+    """Find sound effects and background beds reused across the reference Shorts -> FlowTools/sounds/."""
+    import flow_refs as R
+    import flow_sounds as SND
+    fpcalc = shutil.which("fpcalc") or "/opt/homebrew/bin/fpcalc"
+    d = R.rdir(TOOLS)
+    ids = [k for k in sorted(os.listdir(d)) if os.path.exists(os.path.join(d, k, "low.mp4"))] if os.path.isdir(d) else []
+    hits, beds = [], []
+    for n, k in enumerate(ids):
+        emit("progress", stage="sounds", pct=round(100 * n / max(1, len(ids))))
+        try:
+            meta = json.load(open(os.path.join(d, k, "meta.json")))
+            bg = SND.separate(sys.executable, os.path.join(d, k, "low.mp4"), os.path.join(d, k))
+            got = SND.short_sounds(bg, k, meta.get("channel") or "", fpcalc)
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as e:
+            emit("sounds_skip", id=k, msg=str(e)[:200])
+            continue
+        hits += got["hits"]
+        if got["bed"] and got["bed"]["fp"]:
+            beds.append(got["bed"])
+    sg = SND.cluster(hits, SND.same_sfx)
+    bg_ = SND.cluster(beds, lambda x, y: SND.fp_match(x["fp"], y["fp"]) >= SND.BED_SIM)
+    idx = SND.export(TOOLS, sg, bg_)
+    emit("sounds_found", shorts=len(ids), hits=len(hits), sfx=len(idx["sfx"]), beds=len(idx["beds"]),
+         folder=SND.sdir(TOOLS), top=[dict(file=x["file"], uses=x["uses"]) for x in idx["sfx"][:8] + idx["beds"][:4]])
+
+
+COMMANDS = {"sounds_find": cmd_sounds_find, "refs_pull": cmd_refs_pull, "refs_report": cmd_refs_report, "journal_match": cmd_journal_match, "journal_results": cmd_journal_results, "sync_check": cmd_sync_check, "tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "hook_edit": cmd_hook_edit, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "autocap_next": cmd_autocap_next, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "shape_now": cmd_shape_now, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+
+OFFLINE = {"selftest", "mtranscribe", "moments", "story", "journal_match", "journal_results", "refs_pull", "refs_report", "sounds_find"}   # never touch Resolve: no call watcher
 
 def hard_exit(code):
     """Leave without Python's teardown. Resolve's fusionscript keeps a network thread that can still dispatch a packet

@@ -15,7 +15,7 @@ import re
 import time
 
 SKIP = {"status", "export_info", "preview", "clip_preview", "pvsource", "episode_info", "preflight", "selftest",
-        "effect_suggest", "hook_suggest", "sync_check", "textscan", "journal_match", "journal_results"}
+        "effect_suggest", "hook_suggest", "sync_check", "textscan", "journal_match", "journal_results", "refs_pull", "refs_report", "sounds_find"}
 QUIET = {"log", "progress", "heartbeat", "beat"}
 MATCH_MIN = .45      # share of the Short's word triples found in one transcript to call it a match
 MATCH_GAP = .15      # and this far ahead of the next best, or it is "unsure" and the panel asks

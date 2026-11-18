@@ -1,5 +1,11 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Signals B1: reference library + sound finder BUILT (2026-11-18), offline-tested, first real pull running
+- Plan: `docs/PLAN_SIGNALS.md`. Commands: `refs_pull`, `refs_report`, `sounds_find` (all offline, no Resolve).
+- Real test: 4 of Aiman's own Shorts pulled OK (GW-02 hook text read off the screen: "people being mad at you pays").
+- First pull: 6 channels × 25, log in `FlowTools/data/refs/pull.log`. When it's done: run `refs_report` then `sounds_find`.
+- Test: `tests/refs_sounds_test.py`.
+
 ## Clip journal DONE (2026-11-18), offline-tested + match run on real Shorts, no panel UI yet
 - Why: FLOW must know which posted Short came from which clip and what Aiman edited, so results can train it.
   Aiman finishes most clips in CapCut, so matching uses what is SAID, not file names or length.
