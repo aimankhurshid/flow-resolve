@@ -1,5 +1,5 @@
-"""FLOW audio signals (signals plan step B2): per-second energy, pitch range, speech rate, laughter / applause and
-speech arousal for a source's audio.wav, cached as audio_sig.json next to it. Feeds the hold curve a SMALL bonus per
+"""FLOW audio signals (signals plan step B2): per-second energy, pitch range, speech rate, laughter / applause, speech
+arousal and who is speaking for a source's audio.wav, cached as audio_sig.json next to it. Feeds the hold curve a SMALL bonus per
 line (flow_hold.line_value reads s["aud"]): an excited voice, a laugh or a pitch spike raises a line, monotone low
 energy lowers it.
 
@@ -26,6 +26,8 @@ FLAT = -.6          # energy AND pitch-range z both below this = monotone low en
 # emotion2vec_plus classes -> arousal (0 calm .. 1 excited)
 AROUSAL = {"angry": 1.0, "surprised": .9, "happy": .75, "fearful": .7, "disgusted": .55, "other": .4,
            "unknown": .35, "neutral": .2, "sad": .1}
+TURN = .15          # a line that starts on a new speaker (fresh voice) gets this much
+SPK_TH = .85        # cosine distance for one speaker (average linkage over 1.5 s wespeaker embeddings)
 EX_W = {"db": .3, "pr": .3, "arousal": .25, "rate": .15}   # weights of the excite score (z-scores)
 
 
@@ -69,6 +71,12 @@ def line_bonus(sig, a, b):
             v += .25
         if zpr and zdb and sum(zpr[k] for k in ks) / len(ks) < FLAT and sum(zdb[k] for k in ks) / len(ks) < FLAT:
             v -= .4
+    spk = sig.get("spk")
+    if spk and ks:   # speaker change at the line's start: a new voice re-grabs attention
+        k0 = ks[0]
+        prev = [spk[j] for j in range(max(0, k0 - 2), k0) if spk[j] is not None]
+        if prev and spk[k0] is not None and spk[k0] != prev[-1]:
+            v += TURN
     # laughter / applause land on the line or right after it (the reaction to the punchline)
     r = range(max(0, int(a)), min(n, int(math.ceil(b + 1.5))))
     hit = max([max((sig.get(c) or [0] * n)[k] for c in ("laugh", "clap")) for k in r] or [0])
@@ -215,6 +223,35 @@ def arousal(x, n, voiced, win=3, hop=2):
     return out
 
 
+def speakers(x, n, voiced):
+    """Who speaks each second: pyannote wespeaker-voxceleb-resnet34-LM embeddings (open, no HF token) on 1.5 s
+    windows, average-linkage clustering, clusters under 3 s folded into the nearest big one, 3 s median smoothing.
+    Returns speaker ids (0 = most talk) or None where not speech."""
+    import numpy as np
+    import torch
+    from pyannote.audio import Inference, Model
+    from scipy.cluster.hierarchy import fcluster, linkage
+    os.environ.setdefault("HF_HOME", MODELS + "/hf")
+    inf = Inference(Model.from_pretrained("pyannote/wespeaker-voxceleb-resnet34-LM"), window="whole")
+    ks = [k for k in range(n) if voiced[k] >= VOICED and len(x) >= int((k + 1) * SR)]
+    if len(ks) < 4:
+        return [0 if v >= VOICED else None for v in voiced]
+    E = np.stack([inf({"waveform": torch.from_numpy(x[int(k * SR):int((k + 1.5) * SR)])[None], "sample_rate": SR})
+                  for k in ks])
+    E /= np.linalg.norm(E, axis=1, keepdims=True) + 1e-9
+    lab = fcluster(linkage(E, "average", metric="cosine"), SPK_TH, "distance")
+    cnt = {l: int((lab == l).sum()) for l in set(lab)}
+    big = [l for l in cnt if cnt[l] >= 3] or [max(cnt, key=cnt.get)]
+    cent = {l: E[lab == l].mean(axis=0) for l in big}
+    lab = [l if l in cent else max(cent, key=lambda c: float(E[i] @ cent[c])) for i, l in enumerate(lab)]
+    sm = [max(set(lab[max(0, i - 1):i + 2]), key=lab[max(0, i - 1):i + 2].count) for i in range(len(lab))]
+    order = sorted(set(sm), key=lambda l: -sm.count(l))
+    out = [None] * n
+    for k, l in zip(ks, sm):
+        out[k] = order.index(l)
+    return out
+
+
 def extract(wav, log=print):
     import soundfile as sf
     x, sr = sf.read(wav, dtype="float32", always_2d=False)
@@ -247,6 +284,14 @@ def extract(wav, log=print):
     except Exception as e:  # noqa: BLE001
         log("emotion2vec failed: %s" % e)
     log("emotion2vec %.1fs" % (time.time() - t))
+    t = time.time()
+    try:
+        sig["spk"] = speakers(x, n, sig.get("voiced") or [1.0] * n)
+        sig["turns"] = sum(1 for a, b in zip(sig["spk"], sig["spk"][1:]) if a is not None and b is not None and a != b)
+        sig["models"].append("wespeaker")
+    except Exception as e:  # noqa: BLE001
+        log("speakers failed: %s" % e)
+    log("speakers %.1fs" % (time.time() - t))
     return sig
 
 

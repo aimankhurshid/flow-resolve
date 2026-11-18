@@ -41,6 +41,14 @@ t("bounded", all(-1 <= v <= 1 for v in (base, hot, flat, punch)))
 t("silence -> 0", A.line_bonus(dict(sig, laugh=[0.0] * n), 19, 20) == 0.0)
 t("missing models ok", A.line_bonus(dict(secs=n, db=sig["db"]), 10, 13) > 0)
 
+# ---- speaker change at a line's start adds a little; same speaker adds nothing
+spk = [0] * n
+for k in range(5, 8):
+    spk[k] = 1
+turn = A.line_bonus(dict(sig, spk=spk), 5, 6)
+same = A.line_bonus(dict(sig, spk=[0] * n), 5, 6)
+t("new speaker up", abs(turn - same - A.TURN) < 1e-6, (turn, same))
+
 # ---- flow_hold: aud moves line value a little; absent = unchanged
 s0 = dict(hook=.4, wps=3.0, f={})
 v0 = H.line_value(s0, 3.0)
