@@ -36,6 +36,13 @@ o=S.run(d,{'key':'k1','type':'auto','scope':'whole','weights':{}});o['type']='st
   ok('start-at shown', txt.includes('Start at 17.3 s'), txt);
   ok('old bars in details', await p.$eval('#sDet #sBars', e => e.children.length >= 6));
   ok('summary has watch %', (await p.textContent('#sSum')).includes('watch ~'));
+  // plan step 4: one chip per slow-spot fix + interrupt chips; a click jumps the preview
+  const fx = story.win.hold.fixes;
+  ok('fix chips', (await p.$$eval('#sHold .hx.cut, #sHold .hx.emph, #sHold .hx.zoom', s => s.length)) === fx.fixes.length && fx.fixes.length >= 2);
+  ok('cut chip shown', txt.includes('✂ cut 39.1'), txt);
+  ok('interrupt chips', (await p.$$eval('#sHold .hx.int', s => s.length)) === fx.interrupts.length && fx.interrupts.length >= 10);
+  ok('pace shown', txt.includes('changes per 10 s, winners ~3'), txt);
+  ok('fix chip clickable', await p.$eval('#sHold .hx.cut', e => typeof e.onclick === 'function'));
   ok('no page errors', !errs.length, errs);
   await b.close();
   console.log(fails.length ? 'FAIL\n' + fails.join('\n') : 'hold panel ok'); process.exit(fails.length ? 1 : 0);

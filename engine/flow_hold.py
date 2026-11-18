@@ -389,3 +389,128 @@ def mark_best(items):
             for m in g:
                 m["best"] = m is top
     return items
+
+
+# ---------------------------------------------------------------- slow-spot fixes + pattern interrupts (plan step 4)
+EVERY = 3.0         # winners on the 6 reference channels change the picture ~3 times per 10 s (rest: 2.2)
+GAP_MAX = 3.5       # a stretch longer than this with nothing changing gets an interrupt
+
+
+def _word_power(w, first):
+    """How much a single word can carry an emphasis caption (0..1)."""
+    import flow_story as FS
+    t = FS.norm(w[0])
+    if not t or t in FS.STOP:
+        return 0.0
+    if t in STRONG or t in PUNCH or t in FS.ABSOL or t in FS.MONEY:
+        return 1.0
+    if any(c.isdigit() for c in t) or t in FS.NUMWORDS:
+        return .9
+    if t in FS.EMO or t in FS.INTENSE:
+        return .85
+    if not first and w[0][:1].isupper() and t not in ("i", "i'm", "i'll", "i've", "i'd"):
+        return .7
+    return .4 if len(t) >= 6 else .2
+
+
+def strongest_word(seg, a=None, b=None):
+    """(word, frame, power) of the strongest word in these sentences, inside frames [a, b) when given."""
+    best = None
+    for s in seg:
+        for j, w in enumerate(s.get("words", [])):
+            if (a is not None and w[1] < a) or (b is not None and w[1] >= b):
+                continue
+            p = _word_power(w, j == 0)
+            if best is None or p > best[2]:
+                best = (w[0].strip(".,?!\"'"), w[1], p)
+    return best
+
+
+def slow_fixes(S, i0, i1, fps, h=None, med_wps=None):
+    """One fix per weak spot, picked by the engine, plus pattern interrupts where nothing changes for > 3.5 s.
+    Fix = cut (filler / dead air / greeting / tangent and it's not the first or best line), emph (an emphasis caption on
+    the strongest word there, when one is strong enough) or zoom (a punch-in when there is nothing to cut or punch).
+    All times are seconds from the window start; frame = source frame for markers.
+    Returns {fixes: [...], interrupts: [...], pace: {now, after, target}}."""
+    import flow_story as FS
+    seg = S[i0:i1 + 1]
+    if not seg:
+        return dict(fixes=[], interrupts=[], pace=dict(now=0, after=0, target=round(10 / EVERY, 1)))
+    fps = float(fps or 30)
+    h = h or hold(S, i0, i1, fps, med_wps)
+    t0 = seg[0]["a"]
+    sec = lambda fr: round((fr - t0) / fps, 1)
+    drv = driver_line(S, i0, i1, fps)
+    keep = {i0} | ({drv["i"]} if drv else set())
+    fixes = []
+    for w in h["weak"]:
+        lo, hi = t0 + w["a"] * fps, t0 + w["b"] * fps
+        ks = [k for k in range(i0, i1 + 1) if lo <= (S[k]["a"] + S[k]["b"]) / 2.0 < hi]
+        low = " ".join(FS.norm(x[0]) for k in ks for x in S[k].get("words", []))
+        tang = any(p in low for p in TANGENT)
+        base = dict(a=w["a"], b=w["b"], why=w["why"])
+        if ks and not (set(ks) & keep) and (w["why"] in ("filler", "dead air", "greeting") or tang):
+            ca, cb = S[ks[0]]["a"], S[ks[-1]]["b"]
+            fixes.append(dict(base, fix="cut", at=sec(ca), to=sec(cb), frame=ca, dur=max(1, cb - ca),
+                              label="cut %s-%s s (%s)" % (sec(ca), sec(cb), "tangent" if tang else w["why"])))
+            continue
+        if w["why"] == "dead air" and not ks:
+            fixes.append(dict(base, fix="cut", at=w["a"], to=w["b"], frame=int(lo), dur=max(1, int(hi - lo)),
+                              label="cut %d-%d s (dead air)" % (w["a"], w["b"])))
+            continue
+        sw = strongest_word(seg, lo, hi)
+        if sw and sw[2] >= .7:
+            fixes.append(dict(base, fix="emph", at=sec(sw[1]), word=sw[0].upper(), frame=sw[1], dur=1,
+                              label="punch \"%s\" at %s s" % (sw[0].upper(), sec(sw[1]))))
+            continue
+        fr = S[ks[0]]["a"] if ks else int(lo)
+        fixes.append(dict(base, fix="zoom", at=sec(fr), frame=fr, dur=1, label="zoom in at %s s" % sec(fr)))
+    # pattern interrupts: a jump cut, an emphasis caption or a zoom all count as a change on screen
+    dur = h["dur"]
+    cuts = [(f["at"], f["to"]) for f in fixes if f["fix"] == "cut"]
+    changes = sorted({0.0} | {f["to"] if f["fix"] == "cut" else f["at"] for f in fixes})
+    gaps = sorted({0.0} | {c for f in fixes for c in ((f["at"], f["to"]) if f["fix"] == "cut" else (f["at"],))})
+    starts = [(s["a"], k) for k, s in enumerate(seg)]
+    inter, last, n_kind = [], 0.0, 0
+    for nxt in gaps[1:] + [dur]:
+        if any(ca <= last < cb - .05 for ca, cb in cuts):   # inside a cut: the jump at its end is the change
+            last = max(last, nxt)
+            continue
+        while nxt - last > GAP_MAX and dur - last > GAP_MAX:
+            want = last + EVERY
+            # snap to a line start within 1 s (a new thought is a natural cut), else to the strongest word there
+            near = [(abs(sec(a) - want), a) for a, _ in starts if abs(sec(a) - want) <= 1.0 and last + 1.5 < sec(a) < nxt - .5]
+            if near:
+                fr = min(near)[1]
+            else:
+                sw = strongest_word(seg, t0 + (want - 1) * fps, t0 + (want + 1) * fps)
+                fr = sw[1] if sw and last + 1.5 < sec(sw[1]) < nxt - .5 else int(t0 + want * fps)
+            at = sec(fr)
+            kind = ("punch in", "punch out")[n_kind % 2]
+            n_kind += 1
+            inter.append(dict(at=at, frame=fr, kind=kind, label="%s at %s s" % (kind, at)))
+            last = at
+        last = max(last, nxt)
+    per10 = lambda n: round(n / max(1.0, dur) * 10, 1)
+    return dict(fixes=fixes, interrupts=inter,
+                pace=dict(now=per10(len(changes) - 1), after=per10(len(changes) - 1 + len(inter)),
+                          target=round(10 / EVERY, 1)))
+
+
+def fix_markers(fx):
+    """Timeline markers for slow_fixes() (source frames; story_apply turns them into timeline frames)."""
+    out = []
+    for f in fx.get("fixes", []):
+        if f["fix"] == "cut":
+            out.append(dict(frame=f["frame"], color="Red", name="Cut?", dur=f["dur"],
+                            note="Slow spot (%s): cut it" % f["why"]))
+        elif f["fix"] == "emph":
+            out.append(dict(frame=f["frame"], color="Orange", name="Punch: " + f["word"], dur=1,
+                            note="Slow spot (%s): emphasis caption, glow + bigger on %s" % (f["why"], f["word"])))
+        else:
+            out.append(dict(frame=f["frame"], color="Pink", name="Zoom", dur=1,
+                            note="Slow spot (%s): punch-in zoom 110-115%% here" % f["why"]))
+    for x in fx.get("interrupts", []):
+        out.append(dict(frame=x["frame"], color="Pink", name="Interrupt",
+                        note="Nothing changes for 3+ s: %s (zoom 110%% / back), B-roll or a sound hit" % x["kind"], dur=1))
+    return out

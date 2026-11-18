@@ -70,7 +70,17 @@
   Reordered 36%. Tests: `tests/tangent_cuts_test.py`, `tests/variant_pick_test.js`.
 - LIVE CHECK for Aiman (Find clips): Analyze GW source → tick Spoken + Reordered → Make timelines → the review rows
   show "watch ~N%" and "post this"; open the Reordered one: it should open on the best line and end on the punchline.
-- Next: step 4 (slow-spot fixes), step 5 (captions use the curve), then prove it on 5-6 posted clips (journal).
+- Step 4 DONE (2026-11-19, offline + mock tested): `flow_hold.slow_fixes` gives every weak spot ONE fix the engine picks:
+  cut (filler / dead air / greeting / tangent, never the first or best line), emph (emphasis caption on the strongest
+  word there, ALL CAPS) or zoom (punch-in when there's nothing to cut or punch). Plus pattern interrupts (punch in / out)
+  wherever nothing changes for > 3.5 s (refs: winners ~3 changes per 10 s, rest 2.2). Story `win.hold.fixes`
+  {fixes, interrupts, pace{now, after, target}}. Story card hold section: "Fix slow spots" chips (✂ / ★ / ⤢) and
+  "Pattern interrupts" time chips, click = jump. "Add markers to timeline" now writes them (red Cut?, orange Punch: WORD,
+  pink Zoom / Interrupt; the old single "Pattern interrupt" marker is replaced). GW-02: zoom at 5.1 s, cut 39.1-47.6 s
+  (filler), 15 interrupts, pace 0.3 -> 2.9 per 10 s. Tests: `tests/slow_fixes_test.py`, `tests/hold_panel_test.js`.
+- LIVE CHECK (step 4): open a clip -> Story tab -> Run -> chips under the curve; click one (preview jumps); press
+  "Add markers to timeline" -> red/orange/pink markers on the timeline.
+- Next: step 5 (captions use the curve), then prove it on 5-6 posted clips (journal).
 
 ## Panel stuck on "Checking…" after reopen FIXED (2026-11-18 05:17), mock-tested (main_run_test 4c), needs panel reopen
 - Cause: a `status` check hung in `scriptapp` (Resolve connect, right after Resolve restarted). flow_freeze reported it

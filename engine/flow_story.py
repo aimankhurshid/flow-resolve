@@ -813,6 +813,7 @@ def run(data, p):
     win["hold"]["start_at"] = flow_hold.best_start(S, win["i0"], win["i1"], fps, min(band[0], 15), med_wps)
     for w in windows:
         w["hold"]["driver"] = flow_hold.driver_line(S, w["i0"], w["i1"], fps)
+        w["hold"]["fixes"] = flow_hold.slow_fixes(S, w["i0"], w["i1"], fps, w["hold"], med_wps)   # plan step 4
     drv = win["hold"]["driver"]
     i0, i1 = win["i0"], win["i1"]
     roles, hook_k, bridge_k, pay_k = build_roles(S, i0, i1)
@@ -878,7 +879,9 @@ def run(data, p):
         music["note"] = "%s. YouTube Audio Library mood filters: %s. Duck 15-25 dB under speech, master near -14 LUFS. Idea: %s (commercial tracks risk Content ID)." % (ml[0], ml[1], ml[2])
     gaps = [(S[k]["a"] - S[k - 1]["b"]) / fps for k in range(i0 + 1, i1 + 1)]
     dead = [g for g in gaps if g > .6]
-    mks = markers_for(S, i0, i1, fps, roles, mode, hook_text, inter)
+    fx = win["hold"]["fixes"]
+    mks = markers_for(S, i0, i1, fps, roles, mode, hook_text, None if fx["interrupts"] else inter)
+    mks += flow_hold.fix_markers(fx)
     lines = [dict(i=s["i"], text=s["text"], a=s["a"], b=s["b"], role=roles.get(s["i"], "out"),
                   hook=round(s["hook"] * 100), pay=round(s["pay"] * 100), tags=s["tags"], why=s["why"][:3],
                   standalone=round(s["standalone"] * 100)) for s in S if i0 <= s["i"] <= i1]

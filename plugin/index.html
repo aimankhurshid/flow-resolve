@@ -39,7 +39,7 @@ h4{margin:12px 0 6px;font-size:12px;color:var(--m);font-weight:600;text-transfor
 .strip{display:flex;height:14px;border-radius:4px;overflow:hidden;margin:6px 0;background:#111}.strip i{display:block;height:100%;border-right:1px solid #151515}
 .r-hook{background:#e5534b}.r-bridge{background:#e0b341}.r-build{background:#4a90e2}.r-payoff{background:#5cb85c}.r-out{background:#444}
 .hcv{width:100%;height:46px;background:#1b1d22;border-radius:4px;cursor:pointer;display:block;margin:4px 0}.hcv polyline{fill:none;stroke:var(--a);stroke-width:1.5;vector-effect:non-scaling-stroke}.hcv rect{fill:rgba(255,70,70,.28)}
-.pb.low div i{background:var(--bad)}.hchip{font-size:12px;margin:3px 0;padding:4px 6px;border-radius:5px;background:#1f2228}.hchip.go{border-left:3px solid var(--a);cursor:pointer}.hchip.bad{border-left:3px solid var(--bad)}
+.pb.low div i{background:var(--bad)}.hchip{font-size:12px;margin:3px 0;padding:4px 6px;border-radius:5px;background:#1f2228}.hchip.go{border-left:3px solid var(--a);cursor:pointer}.hchip.bad{border-left:3px solid var(--bad)}.hfix{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 4px}.hx{font-size:11px;padding:2px 6px;border-radius:9px;background:#1f2228;cursor:pointer}.hx.cut{border:1px solid var(--bad)}.hx.emph{border:1px solid #e0a030}.hx.zoom,.hx.int{border:1px solid #c070c0}
 .pb{display:grid;grid-template-columns:70px 1fr 34px;gap:8px;align-items:center;margin:3px 0;font-size:12px}.pb div{height:6px;background:#2b2b2b;border-radius:3px;overflow:hidden}.pb div i{display:block;height:100%;background:var(--a)}
 .opt,.mode,.win{border:1px solid var(--b);border-radius:8px;padding:7px 9px;margin:5px 0;cursor:pointer;background:var(--p2)}
 .opt.sel,.mode.sel,.win.sel{border-color:var(--a);background:#1e2a3a}.mode.off{opacity:.45;cursor:default}
@@ -1081,6 +1081,9 @@ function holdHtml(H){if(!H)return'';
   const n=H.curve.length-1,pts=H.curve.map((v,k)=>k+','+(100-v)).join(' ');
   h+='<svg class="hcv" viewBox="0 0 '+Math.max(1,n)+' 100" preserveAspectRatio="none">'+H.weak.map(w=>'<rect x="'+w.a+'" y="0" width="'+(w.b-w.a)+'" height="100"><title>'+w.a+'-'+w.b+' s: '+esc(w.why)+'</title></rect>').join('')+'<polyline points="'+pts+'"/></svg>';
   if(H.weak.length)h+='<div class="sub">Slow: '+H.weak.map(w=>'<span data-t="'+w.a+'" style="cursor:pointer;text-decoration:underline">'+w.a+'-'+w.b+' s ('+esc(w.why)+')</span>').join(', ')+'</div>';
+  const F=H.fixes;if(F){const ic={cut:'✂',emph:'★',zoom:'⤢'};   // plan step 4: one fix per slow spot (engine picks) + pattern interrupts
+    if(F.fixes.length)h+='<div class="sub">Fix slow spots:</div><div class="hfix">'+F.fixes.map(f=>'<span class="hx '+f.fix+'" data-t="'+f.at+'" title="'+esc(f.a+'-'+f.b+' s: '+f.why)+'">'+ic[f.fix]+' '+esc(f.label)+'</span>').join('')+'</div>';
+    if(F.interrupts.length)h+='<div class="sub">Pattern interrupts ('+F.pace.now+' → '+F.pace.after+' changes per 10 s, winners ~3):</div><div class="hfix">'+F.interrupts.map(x=>'<span class="hx int" data-t="'+x.at+'" title="'+esc(x.label)+'">'+x.at+' s</span>').join('')+'</div>'}
   ((H.open||{}).issues||[]).forEach(x=>h+='<div class="hchip bad">Opening: '+esc(x)+'</div>');
   const d=H.driver;if(d)h+='<div class="hchip'+(d.late?' bad':' go')+'" data-t="'+d.at+'">Best line at '+Math.round(d.pos*100)+'% ('+d.at+' s): "'+esc(d.text)+'"'+(d.late?' · most viewers leave before it: use Reordered':'')+'</div>';
   const st=H.start_at;if(st)h+='<div class="hchip go" data-t="'+st.at+'">Start at '+st.at+' s: "'+esc(st.text)+'" (+'+Math.round(st.gain)+' viewers at 10 s)</div>';
