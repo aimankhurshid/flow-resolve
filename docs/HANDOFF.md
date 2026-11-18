@@ -5,6 +5,7 @@
 - Real test: 4 of Aiman's own Shorts pulled OK (GW-02 hook text read off the screen: "people being mad at you pays").
 - First pull: 6 channels × 25, log in `FlowTools/data/refs/pull.log`. When it's done: run `refs_report` then `sounds_find`.
 - Test: `tests/refs_sounds_test.py`.
+- WARNING: `scripts/check.sh` unmounts FlowEnv (scratch test): never run it while a refs pull / sounds_find is running.
 
 ## Clip journal DONE (2026-11-18), offline-tested + match run on real Shorts, no panel UI yet
 - Why: FLOW must know which posted Short came from which clip and what Aiman edited, so results can train it.
@@ -22,7 +23,7 @@
   so they come out unsure; new ones won't.
 - Not done: panel "Is this GW-02? Yes/No" card (for now Claude asks in chat). Test: `tests/journal_test.py`.
 
-## Retention plan steps 1, 2, 8, 9: hold curve + opening check + driver line + auto Reordered DONE (2026-11-18), offline-tested, engine only (no panel yet)
+## Retention plan steps 1, 2, 3, 8, 9: hold curve, opening check, panel bars, driver line, auto Reordered DONE (2026-11-18), offline-tested, engine only (no panel yet)
 - Plan: `docs/PLAN_RETENTION.md` (14 steps, set order). Real data: 14 Shorts pulled from YouTube Studio, CSV in `FlowTools/data/reference/shorts/`.
 - New `engine/flow_hold.py`: per-second interest from the story line signals, then a predicted curve with 3 zones
   (swipe 0-3 s, post-hook 3-10 s, body). Returns kept3, kept10, end, avg_pct, score, parts (first/middle/body/ending),
@@ -45,7 +46,12 @@
   replaying the moved line. A smart-pass `order` still wins. No C when the best line is already in the first 25%.
   GW-02 C = "People being mad at you pays…" → 24.4-50.4 s → 53.4-58.6 s, about 35 s. Panel checkbox now reads
   "Reordered (opens on the best line)". Test: `tests/auto_order_test.py`. Not run on real Resolve yet (clips_make).
-- Next: step 3 (new bars in the panel). New chat: "read HANDOFF and PLAN_RETENTION, do step 3".
+- Step 3 DONE (panel, mock-tested): the Story card has 4 hold bars (First 3 s = kept3, Holds 10 s = kept10, Ending,
+  Watch % = avg_pct, red when low), the predicted curve with red slow spots (click = jump the preview), "Opening: …"
+  chips, "Best line at N%" (late = use Reordered), "Start at X s". The old 6 bars sit under "Details". The summary
+  shows "watch ~N%". Test: `tests/hold_panel_test.js` (real engine output for GW-02). Not on Find clips rows yet.
+- LIVE CHECK for Aiman: open a clip → Story tab → Run. Look at the 4 bars + curve, click a red spot.
+- Next: step 10 (cut tangents). New chat: "read HANDOFF and PLAN_RETENTION, do step 10".
 
 ## Panel stuck on "Checking…" after reopen FIXED (2026-11-18 05:17), mock-tested (main_run_test 4c), needs panel reopen
 - Cause: a `status` check hung in `scriptapp` (Resolve connect, right after Resolve restarted). flow_freeze reported it
