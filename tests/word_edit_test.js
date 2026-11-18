@@ -15,7 +15,7 @@ await p.addInitScript(()=>{window.__calls=[];
    if(c==='hook_remove'){window.__hr=a;return{type:'hook_removed',timeline:a.timeline,id:a.id,clips:3,restored:1,hooks:[],
      captions:[{text:'HEY MIKE HOW ARE YOU',start:90000,end:90060,role:'Normal',style:'FLOW Viral White',words:[['HEY',90002,90010],['MIKE',90012,90022],['HOW',90024,90032],['ARE',90034,90042],['YOU',90044,90058]]},
                {text:'100K DOLLARS',start:90070,end:90100,role:'Number',style:'FLOW Viral Red',words:[['100K',90072,90084],['DOLLARS',90086,90098]]}]}}
-   if(c==='effect_suggest')return{type:'effect_suggest',n:a.words.length,range:[a.words[0][1],90034],captions:[],hooks:[{id:13,family:'Inverted',layers:3,texts:['HEY','MIKE','HOW'],plen:53,secs:1.8,hidden:0.7,fit:90,score:.8},{id:15,family:'Inverted',layers:2,texts:['HEY MIKE','HOW'],plen:71,secs:2.4,hidden:1.6,fit:70,score:.5}]};
+   if(c==='effect_suggest')return{type:'effect_suggest',n:a.words.length,range:[a.words[0][1],90034],captions:[],where:{at0:true,why:['first second','best line']},hooks:[{id:13,family:'Inverted',layers:3,texts:['HEY','MIKE','HOW'],plen:53,secs:1.8,hidden:0.7,fit:90,score:.8,gain:4.2,note:'+4 viewers at 3 s'},{id:15,family:'Inverted',layers:2,texts:['HEY MIKE','HOW'],plen:71,secs:2.4,hidden:1.6,fit:70,score:.5}]};
    if(c==='pvsource')return{type:'pvsource',key:'k1',path:'/x/pv.mp4',cached:true,fps:25,start:90000,end:91000};
    if(c==='textscan')return{type:'textscan',key:'k1',text:[],y:null,moved:false,busy:false};
    if(c==='build'){window.__built=a;return{type:'built',timeline:'T1 FLOW v1',captions:a.captions.length,verified:a.captions.length,hook_layers:0,problems:[]}}
@@ -87,6 +87,8 @@ ok((await p.$$eval('#wsHooks .hkc[data-kind="hook"]',b=>b.map(x=>x.dataset.i))).
 ok((await p.textContent('#wsHooks .hkc[data-kind="hook"][data-i="0"]')).includes('#13')&&(await p.textContent('#wsHooks .hkc[data-kind="hook"][data-i="0"]')).includes('HEY / MIKE / HOW'),'a suggestion shows the style and how the words split across its lines');
 // after a panel reload `built` is empty but the saved plan knows its build: the hook must still go on the BUILD (not the clean clip that is open)
 await p.evaluate(()=>{window.__b=built;plan.built=built.timeline;built=null});
+ok((await p.textContent('#wsHooks .hkc[data-kind="hook"][data-i="0"]')).includes('+4 viewers at 3 s'),'hook shows the predicted stayed gain (plan step 5)');
+ok((await p.textContent('#wsHooks')).includes('Here: first second, best line'),'where the words sit on the curve');
 await p.click('#wsHooks .hkc[data-kind="hook"][data-i="0"]');await p.evaluate(()=>{window.__haDelay=true});await p.click('#wsEffectApply');await p.waitForTimeout(150);
 // bug #9: while the hook is being put on the timeline the counter must not say "N lines changed, press Apply"
 ok(!/changed|Press Apply/.test(await p.textContent('#chgInfo')),'no stale "lines changed" while a hook is being placed: '+await p.textContent('#chgInfo'));

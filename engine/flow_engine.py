@@ -854,7 +854,7 @@ def cmd_analyze(args):
 
 
 # ---------------------------------------------------------------- plan
-def group_words(W, cuts, MIN=16, LEAD=2, MAXW=3, MAXC=18, fps=30.0, lo=None, hi=None, strict=False):
+def group_words(W, cuts, MIN=16, LEAD=2, MAXW=3, MAXC=18, fps=30.0, lo=None, hi=None, strict=False, slack=2):
     """Words -> captions. MIN/LEAD and the gaps below are in frames at 30 fps and are scaled to `fps`.
     lo/hi = timeline start/end: captions never start before the timeline or run past it."""
     k = (fps or 30.0) / 30.0
@@ -870,7 +870,7 @@ def group_words(W, cuts, MIN=16, LEAD=2, MAXW=3, MAXC=18, fps=30.0, lo=None, hi=
             joinable = a - lw[-1][2] <= JOIN and lw[-1][0][-1] not in ".?!" and not cb(lw[-1][1], a)
             dur = lw[-1][2] - lw[0][1]
             short_tail = len(t.strip(".,?!")) <= 4 and t[-1] in ".?!"
-            more = 0 if strict else 2      # strict = the user picked 1/2/3 words: never go over it
+            more = 0 if strict else slack  # strict = the user picked 1/2/3 words: never go over it
             if joinable and ((len(lw) < MAXW and len(txt) <= MAXC) or
                              (dur < MIN and len(lw) < MAXW + more and len(txt) <= MAXC + 8) or
                              (short_tail and len(lw) < MAXW + more and len(txt) <= MAXC + 6)):
@@ -951,15 +951,17 @@ def neo_glow_installed():
     return []
 
 
-def pick_neo_glow(caps, fps, have):
+def pick_neo_glow(caps, fps, have, marks=None):
     """One glow preset per caption from the whole set: the best timing/length fit for its words (suggest_caption_styles),
     spread over the set (a preset used often loses a little), never the same preset twice in a row."""
+    import flow_hold
     styles = [{"name": n} for n in have]
     used, prev = {}, None
     for c in caps:
         ws = c.get("words") or [[c["text"], c["start"], c["end"]]]
-        ranked = rank_caption_styles(ws, fps, styles) if styles else []
-        full = {r["name"]: r["fit"] for r in ranked}
+        ctx = flow_hold.context_at(marks, ws) if marks else None    # punch styles on the best line / slow spots
+        ranked = rank_caption_styles(ws, fps, styles, "", ctx) if styles else []
+        full = {r["name"]: r["fit"] + r.get("bonus", 0) for r in ranked}
         order = sorted(full, key=lambda n: (-(full[n] - 6 * used.get(n, 0)), have.index(n)))
         pick = next((n for n in order if n != prev), order[0] if order else "Glow Pop Up")
         c["style"] = pick
@@ -1087,6 +1089,7 @@ def cmd_plan(params):
     if params.get("only_saved"):        # panel (re)opening: show the saved plan if there is one, never make a new one
         emit("no_plan", key=key)
         return
+    import flow_hold
     data = json.load(open(wf))
     W = data["words"]
     fixes = params.get("fixes", {})  # {"old": "new"} text fixes
@@ -1097,8 +1100,12 @@ def cmd_plan(params):
         MAXW, MAXC = 2, 14
     if params.get("words") == "3":
         MAXW, MAXC = 3, 18
+    auto = params.get("words") in (None, "", "auto")
+    if auto:     # refs baseline: winners show 2 words per caption (plan step 5); like them, never more (median was 3)
+        MAXW = min(MAXW, flow_hold.REFS["cap_words"])
     caps = group_words(W, data["cuts"], MIN=MIN, MAXW=MAXW, MAXC=MAXC, fps=data.get("fps", 30.0),
-                       lo=data.get("start"), hi=data.get("end"), strict=params.get("words") in ("1", "2", "3"))
+                       lo=data.get("start"), hi=data.get("end"), strict=params.get("words") in ("1", "2", "3"),
+                       slack=0 if auto else 2)
     for c in caps:
         for a, b in fixes.items():
             c["text"] = c["text"].replace(a, b)
@@ -1145,7 +1152,8 @@ def cmd_plan(params):
     if look == "glow":
         have = neo_glow_installed()
         if have:
-            pick_neo_glow(caps, data.get("fps", 30.0), have)
+            import flow_hold
+            pick_neo_glow(caps, data.get("fps", 30.0), have, flow_hold.curve_marks(data["words"], data.get("fps", 30.0), data.get("start")))
             for c in caps:      # punch words and numbers glow red, like FLOW Viral Glow Red did
                 c["color"] = "red" if c["role"] in ("Punch", "Number") else "white"
         else:
@@ -1158,7 +1166,8 @@ def cmd_plan(params):
     if (params.get("pill") or "").strip():
         pill = {"text": params["pill"].strip(), "style": PILL_STYLE, "start": data["start"], "end": data.get("end") or caps[-1]["end"]}
     plan = {"key": key, "fps": data["fps"], "start": data["start"], "captions": caps, "hook": hook, "pill": pill, "look": look,
-            "y": clamp_y(params.get("y")), "scale": clamp_scale(params.get("scale")),
+            "y": clamp_y(params.get("y")) if params.get("y") not in (None, "") or look == "pack" else flow_hold.REFS["cap_y"],
+            "scale": clamp_scale(params.get("scale")),
             "size": params.get("size", "medium"), "disable_old_titles": params.get("disable_old_titles", True)}
     json.dump(plan, open(os.path.join(CACHE, key, "plan.json"), "w"))
     emit("planned", **plan)
@@ -5067,11 +5076,14 @@ def cmd_textscan(args):
 HOOK_PICK_MAX = HOOK_MAX_WORDS + 3     # most words an animated hook can carry and still be read
 
 
-def suggest_hooks(words, fps, cat, limit=4):
+def suggest_hooks(words, fps, cat, limit=4, ctx=None):
     """Rank the hook styles for the words someone selected. words = [[text, startFrame, endFrame], ...].
     The fit is the score of the best split of the words across the style's layers (split_hook_words: punch layers get
     one strong word, lines break at punctuation, never end on 'the/to/your', each line about as long as the sample).
-    Decor layers ($$$) keep their own text. Calls to action (Comment "text") are left out: they can't say the clip's words."""
+    Decor layers ($$$) keep their own text. Calls to action (Comment "text") are left out: they can't say the clip's words.
+    ctx = flow_hold.context_at (plan step 5): rank by fit + predicted stayed gain (extra viewers at 3 s when the hook
+    text is on screen from 0 s, flow_hold.hook_gain). A hook that isn't in the first second gains nothing and says so."""
+    import flow_hold
     n = len(words)
     if not n:
         return []
@@ -5090,7 +5102,12 @@ def suggest_hooks(words, fps, cat, limit=4):
         plen = hook_end(words, fps) - words[0][1]                # the hook ends with the picked words now
         hidden = 0.0    # it never runs over the next spoken word any more (hook_end stops there), so it hides nothing
         score = fit - 0.18 * hidden + 0.02 * (need - 2)          # same fit: the richer 3/4-line look wins
-        out.append({"id": h["id"], "family": h.get("family", ""), "layers": len(layers), "texts": ct, "plen": plen,
+        secs = round(max(plen, span) / fps, 1)
+        gain = flow_hold.hook_gain(ctx, ct, secs) if ctx else 0.0
+        score += .01 * gain
+        note = ("+%.0f viewers at 3 s" % gain if gain >= .5 else "") if not ctx or ctx.get("at0") else \
+            "not at 0 s (it starts at %.1f s): viewers decide in the first second" % ctx["at"]
+        out.append({"gain": gain, "note": note,"id": h["id"], "family": h.get("family", ""), "layers": len(layers), "texts": ct, "plen": plen,
                     "secs": round(max(plen, span) / fps, 1), "hidden": round(hidden, 1), "fit": int(round(100 * fit)),
                     "score": round(score, 3)})
     out.sort(key=lambda o: (-o["score"], o["id"]))
@@ -5104,6 +5121,22 @@ def suggest_hooks(words, fps, cat, limit=4):
     return pick
 
 
+def clip_marks(key, fps=None):
+    """flow_hold.curve_marks for an analysed clip (its words.json), or None."""
+    import flow_hold
+    try:
+        d = json.load(open(os.path.join(CACHE, key or "", "words.json")))
+        return flow_hold.curve_marks(d["words"], fps or d.get("fps"), d.get("start"))
+    except Exception:
+        return None
+
+
+def clip_context(key, fps, words):
+    """Where these words sit on the clip's hold curve (plan step 5), or None when the clip isn't analysed."""
+    import flow_hold
+    return flow_hold.context_at(clip_marks(key, fps), words) if key else None
+
+
 def cmd_hook_suggest(args):
     words = [[str(w[0]), int(w[1]), int(w[2])] for w in (args.get("words") or []) if len(w) >= 3]
     if not words:
@@ -5115,7 +5148,8 @@ def cmd_hook_suggest(args):
     cat = json.load(open(HOOKS_CAT))
     # the engine owns the hook's time span (hook_apply uses the same function): the panel shows it, never recomputes it
     nxt = next_word_start(args["key"], words[-1][1]) if args.get("key") else None
-    emit("hook_suggest", options=suggest_hooks(words, args.get("fps"), cat), n=len(words),
+    ctx = clip_context(args.get("key"), args.get("fps"), words)
+    emit("hook_suggest", options=suggest_hooks(words, args.get("fps"), cat, ctx=ctx), n=len(words), where=ctx,
          range=[words[0][1], hook_end(words, args.get("fps"), nxt)])
 
 
@@ -5145,19 +5179,32 @@ def _word_suit(motion, n, chars):
     return .95
 
 
-def suggest_caption_styles(words, fps, styles, current="", limit=4):
+def suggest_caption_styles(words, fps, styles, current="", limit=4, ctx=None):
     """Rank the installed caption styles for exactly these words: time needed (animate in + read) against the time
     they're said, length on screen, and the word count each kind of animation suits. An estimate, not a quality score."""
     if not words:
         return []
-    out = rank_caption_styles(words, fps, styles, current)
+    out = rank_caption_styles(words, fps, styles, current, ctx)
     n = len(words)
     said = max(0.01, (max(int(w[2]) for w in words) - int(words[0][1])) / float(fps or 30))
-    return _pick_suggestions(out, n, said, limit)
+    chosen = _pick_suggestions(out, n, said, limit)
+    if chosen and ctx and ctx.get("why"):
+        chosen[0]["why_best"] += " · here: " + ", ".join(ctx["why"])
+    return chosen
 
 
-def rank_caption_styles(words, fps, styles, current=""):
-    """Every style scored for these words, best first (no family/motion de-duplication)."""
+FAST_MOTION = ("word", "letter", "typewriter")      # word-by-word reveals keep a slow stretch moving
+
+
+def _punchy(low):
+    """A style that hits: pops / scales in, or glows."""
+    return any(k in low for k in ("pop", "scale up", "punch")) or low.split(" ")[0] in ("glow", "shine")
+
+
+def rank_caption_styles(words, fps, styles, current="", ctx=None):
+    """Every style scored for these words, best first (no family/motion de-duplication).
+    ctx = flow_hold.context_at (where the caption sits on the hold curve, plan step 5): in a slow spot or slow talk a
+    word-by-word style ranks up; on the best line / punchline or a slow spot a punch style (pop / scale / glow) does."""
     text = " ".join(str(w[0]) for w in words)
     n, chars = len(words), len(text)
     said = max(0.01, (max(int(w[2]) for w in words) - int(words[0][1])) / float(fps or 30))
@@ -5181,7 +5228,15 @@ def rank_caption_styles(words, fps, styles, current=""):
             STYLE_FAMILY.get(current) and STYLE_FAMILY.get(current) == STYLE_FAMILY.get(name)))
         # near-equal fits: prefer what applies straight away (no Rebuild) and stays in the captions' own family
         score = fit + (0 if rebuild else 8) + (4 if name.startswith(family_now + " ") else 0)
-        why = []
+        why, s0 = [], score
+        if ctx:
+            if (ctx.get("slow") or ctx.get("pace_low")) and motion in FAST_MOTION:
+                score += 10
+                why.append("word by word keeps the %s moving" % ("slow spot" if ctx.get("slow") else "slow talk"))
+            if (ctx.get("punch") or ctx.get("slow")) and _punchy(low):
+                score += 12
+                why.append("punch style on the %s" % ("best line" if "best line" in ctx.get("why", []) else
+                                                      "punchline" if ctx.get("punch") else "slow spot"))
         if timing < .9:
             why.append("needs %.1f s, said in %.1f s" % (need, said))
         if layout < .9:
@@ -5190,7 +5245,7 @@ def rank_caption_styles(words, fps, styles, current=""):
             why.append({"pop": "best for 1-3 words", "word": "best for 3-6 words", "letter": "best for short lines",
                         "typewriter": "best for short lines"}.get(motion, "better for fewer words"))
         out.append(dict(name=name, file=item.get("file"), text=text, fit=fit, score=score, rebuild=rebuild, motion=motion,
-                        reason=" · ".join(why) if why else "fits: animates in and reads in time"))
+                        reason=" · ".join(why) if why else "fits: animates in and reads in time", bonus=score - s0))
     out.sort(key=lambda x: (-x["score"], x["name"]))
     return out
 
@@ -5229,12 +5284,16 @@ def cmd_effect_suggest(args):
     styles = json.load(open(styles_file)) if os.path.exists(styles_file) else []
     hooks = json.load(open(HOOKS_CAT)) if os.path.exists(HOOKS_CAT) else []
     nxt = next_word_start(args["key"], words[-1][1]) if args.get("key") else None
-    hk = suggest_hooks(words, args.get("fps"), hooks)
+    ctx = clip_context(args.get("key"), args.get("fps"), words)
+    hk = suggest_hooks(words, args.get("fps"), hooks, ctx=ctx)
     if hk:
         hk[0]["best"] = True
         hk[0]["why_best"] = "Best hook: its %d line%s fit these words %d%%" % (hk[0]["layers"], "" if hk[0]["layers"] == 1 else "s", hk[0]["fit"])
-    emit("effect_suggest", captions=suggest_caption_styles(words, args.get("fps"), styles, args.get("current_style", "")),
-         hooks=hk, n=len(words),
+        if hk[0].get("note"):
+            hk[0]["why_best"] += " · " + hk[0]["note"]
+    emit("effect_suggest", captions=suggest_caption_styles(words, args.get("fps"), styles, args.get("current_style", ""),
+                                                           ctx=ctx),
+         hooks=hk, n=len(words), where=ctx,
          range=[words[0][1], hook_end(words, args.get("fps"), nxt)])
 
 

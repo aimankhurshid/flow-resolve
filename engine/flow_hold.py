@@ -517,3 +517,88 @@ def fix_markers(fx):
         out.append(dict(frame=x["frame"], color="Pink", name="Interrupt",
                         note="Nothing changes for 3+ s: %s (zoom 110%% / back), B-roll or a sound hit" % x["kind"], dur=1))
     return out
+
+
+# ---------------------------------------------------------------- captions + hooks use the curve (plan step 5)
+# Baseline from the reference library (FlowTools/data/refs/report.md, 125 Shorts on 6 channels, winners = top 25%):
+# 2 words per caption, ALL CAPS, caption centre at 0.54 of the height from the top (rest: 0.59), hook text on screen at
+# 0 s (71% of winners). FLOW's y runs 0 (bottom) .. 1 (top), so 0.54 from the top = 0.46.
+REFS = dict(cap_words=2, upper=True, cap_y=0.46, hook_at=0.0)
+PACE_LOW = .85      # words per second below this share of the clip's normal pace = a slow stretch
+
+
+def curve_marks(words, fps, start=None):
+    """The clip's hold curve turned into frame spans, worked out once per clip so every caption can be looked up:
+    weak spots, the best line (driver), the punchline (loop end), the normal pace. words = the whole clip's words
+    [[text, startFrame, endFrame]]; start = the clip's first frame (default: its first word). None with too little speech."""
+    import flow_story as FS
+    fps = float(fps or 30)
+    W = [[str(w[0]), int(w[1]), int(w[2])] for w in words if str(w[0]).strip()]
+    if len(W) < 8:
+        return None
+    S = FS.feats(FS.segment(W, fps, []), W, fps)
+    if not S:
+        return None
+    i1 = len(S) - 1
+    med = sorted(s.get("wps", 3.0) for s in S)[len(S) // 2]
+    for k, s_ in enumerate(S):
+        s_["quote"] = round(.9 * quote_value(S, k), 3)
+    s0 = W[0][1] if start is None else int(start)
+    h = hold(S, 0, i1, fps, med, max(0.0, (S[0]["a"] - s0) / fps))
+    t0 = S[0]["a"]
+    drv = driver_line(S, 0, i1, fps)
+    ek = loop_end(S, 0, i1)
+    end = (S[ek]["a"], S[ek]["b"]) if ek is not None and line_value(S[ek], med) >= .5 else None
+    return dict(fps=fps, start=s0, med=med, kept3=h["kept3"], issues=h["open"]["issues"],
+                weak=[(int(t0 + w["a"] * fps), int(t0 + w["b"] * fps), w["why"]) for w in h["weak"]],
+                driver=(S[drv["i"]]["a"], S[drv["i"]]["b"], drv["text"]) if drv else None, end=end)
+
+
+def context_at(marks, words):
+    """Where the caption / hook for these words sits on the curve: {at0, slow, punch, pace_low, why[], kept3, issues}.
+    at0 = it is on screen in the first second; slow = it overlaps a weak spot; punch = it is on the best line or the
+    punchline; pace_low = said slower than the clip's normal pace."""
+    if not marks or not words:
+        return None
+    fps = marks["fps"]
+    a, b = int(words[0][1]), max(int(w[2]) for w in words)
+    ov = lambda x, y: x < b and y > a
+    slow = any(ov(x, y) for x, y, _ in marks["weak"])
+    best = bool(marks["driver"] and ov(*marks["driver"][:2]))
+    punch = best or bool(marks["end"] and ov(*marks["end"]))
+    span = max(1.0 / fps, (b - a) / fps)
+    pace_low = len(words) >= 2 and len(words) / span < PACE_LOW * marks["med"]
+    at0 = a - marks["start"] <= fps
+    why = [x for x, on in (("first second", at0), ("slow spot", slow), ("best line" if best else "punchline", punch),
+                           ("slow talk", pace_low)) if on]
+    return dict(at0=at0, slow=slow, punch=punch, pace_low=pace_low, why=why, at=round((a - marks["start"]) / fps, 1),
+                kept3=marks["kept3"], issues=marks["issues"])
+
+
+def caption_context(words_all, fps, words, start=None):
+    """curve_marks + context_at in one call (one caption)."""
+    return context_at(curve_marks(words_all, fps, start), words)
+
+
+def hook_gain(ctx, texts, secs):
+    """Predicted extra viewers at 3 s (points) when this hook text is on screen from 0 s.
+    Only a hook that covers the first second helps the swipe decision. Each opening problem it covers adds back the
+    swipe it caused (OPEN_HIT a second over 0-3 s): a strong word / number in the text fixes 'no strong word in the
+    first second'; any readable text helps a late first word or a weak opener. A hook that takes > 3 s to read gives
+    back less."""
+    import flow_story as FS
+    if not ctx or not ctx.get("at0"):
+        return 0.0
+    toks = [FS.norm(x) for t in texts for x in str(t).split()]
+    strong = any(t in STRONG or t in PUNCH or t in FS.ABSOL or t in FS.MONEY or t in FS.EMO or
+                 any(c.isdigit() for c in t) for t in toks)
+    fixed = 0
+    for iss in ctx.get("issues", []):
+        if iss.startswith("no strong word"):
+            fixed += 1 if strong else 0
+        elif iss.startswith("first word at") or iss.startswith("opens on"):
+            fixed += .5
+    fixed += .5 if strong else .25          # text on screen at 0 s beats a bare frame even with a clean opener
+    read = 1.0 if secs <= 3 else max(.4, 3.0 / secs)
+    k3 = float(ctx.get("kept3") or 70)
+    return round(k3 * ((1 + OPEN_HIT * fixed * read) ** 3 - 1), 1)

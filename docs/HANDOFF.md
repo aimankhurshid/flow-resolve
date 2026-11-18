@@ -101,7 +101,22 @@
   (filler), 15 interrupts, pace 0.3 -> 2.9 per 10 s. Tests: `tests/slow_fixes_test.py`, `tests/hold_panel_test.js`.
 - LIVE CHECK (step 4): open a clip -> Story tab -> Run -> chips under the curve; click one (preview jumps); press
   "Add markers to timeline" -> red/orange/pink markers on the timeline.
-- Next: step 5 (captions use the curve), then prove it on 5-6 posted clips (journal).
+- Step 5 DONE (2026-11-19, offline + mock tested): captions + hooks use the curve. `flow_hold.curve_marks` (weak spots,
+  best line, punchline, pace, once per clip) + `context_at(words)` = {at0, slow, punch, pace_low, why}.
+  `rank_caption_styles(..., ctx)`: word-by-word styles +10 in a slow spot / slow talk, punch styles (pop / scale up /
+  glow / shine) +12 on the best line, punchline or a slow spot; the reason says so ("punch style on the best line").
+  Glow look (`pick_neo_glow`) uses it per caption. `suggest_hooks(..., ctx)`: score = fit + predicted stayed gain
+  (`hook_gain`: extra viewers at 3 s when the text is on screen from 0 s; strong word > weak; slow to read < fast).
+  A hook not in the first second gets 0 and the note "not at 0 s (it starts at N s)". Word editor shows
+  "Here: first second, best line" + "+N viewers at 3 s" on each hook. Refs baseline `flow_hold.REFS`: 2 words
+  (Words = Auto now groups 2, strict; was median 3), ALL CAPS (already), y 0.46 from the bottom = 0.54 from the top
+  (default when the clip has no saved height and the look isn't Pack), hook at 0 s.
+  Known gap: Hook ↑ still places the hook at its words' time; frame 1 is only enforced by ranking + the note.
+  Tests: `tests/curve_captions_test.py`, `tests/word_edit_test.js`.
+- LIVE CHECK (step 5): Captions tab -> Make caption plan (Words = Auto): captions are 2 words, a bit above the
+  lower third. Word editor: select the first 3-4 words -> Hook ↑: "+N viewers at 3 s"; select the best line -> caption
+  "★ Best fit" says "here: best line" and a pop/glow style is on top.
+- Next: prove steps 1-5 on 5-6 posted clips (journal), step 13 (shorter bands), step 6/14 (Results box).
 
 ## Panel stuck on "Checking…" after reopen FIXED (2026-11-18 05:17), mock-tested (main_run_test 4c), needs panel reopen
 - Cause: a `status` check hung in `scriptapp` (Resolve connect, right after Resolve restarted). flow_freeze reported it
