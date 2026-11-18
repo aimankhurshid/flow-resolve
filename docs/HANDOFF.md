@@ -1,5 +1,20 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Retention plan steps 1-2: whole-clip hold curve + opening check DONE (2026-11-18), offline-tested, engine only (no panel yet)
+- Plan: `docs/PLAN_RETENTION.md` (14 steps, set order). Real data: 14 Shorts pulled from YouTube Studio, CSV in `FlowTools/data/reference/shorts/`.
+- New `engine/flow_hold.py`: per-second interest from the story line signals, then a predicted curve with 3 zones
+  (swipe 0-3 s, post-hook 3-10 s, body). Returns kept3, kept10, end, avg_pct, score, parts (first/middle/body/ending),
+  weak spots (from-to s + why: dead air / filler / slow / needs context / no new info) and the biggest 3 s drop.
+- `flow_story.run` adds `hold` to every window (`win.hold` too). Nothing shows in the panel yet (that's step 3).
+- Test: `tests/hold_curve_test.py` (GW-02 fixture `tests/fixtures/gw02_words.json`: avg 24%, weak 5-10 s + 39-47 s).
+- Known gap: "People being mad at you pays" gets only 0.35 line value ("pays" isn't in any word list). Step 8 (driver line) fixes it.
+- Step 2 DONE too: `flow_hold.open_check` flags the opening (first word late > 0.3 s, opens on um/so/and/a greeting,
+  opens on he/that, no strong word in second 0-1) and "seconds 3-10 drag". Each problem adds swipe in 0-3 s.
+  `best_start` tries a stronger later line (real opener: 4+ words, hook >= .3 or value >= .5) and keeps it if it
+  holds 5+ more points at 10 s. Story `win.hold.start_at` = {at, text, kept10, gain}. GW-02 → start at 17.3 s
+  ("Would you ever consider…"), +18 points at 10 s.
+- Next: step 8 (driver line). New chat: "read HANDOFF and PLAN_RETENTION, do step 8".
+
 ## Panel stuck on "Checking…" after reopen FIXED (2026-11-18 05:17), mock-tested (main_run_test 4c), needs panel reopen
 - Cause: a `status` check hung in `scriptapp` (Resolve connect, right after Resolve restarted). flow_freeze reported it
   (bugs.jsonl 23:48:07Z) but the engine never closed, so main.js never answered: panel on "Checking…", analyze refused

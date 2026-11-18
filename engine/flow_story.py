@@ -9,6 +9,8 @@ Nothing here writes or invents dialogue: every suggested hook text is a run of c
 """
 import re
 
+import flow_hold
+
 # ------------------------------------------------------------------ config
 # band = (min s, max s) target length for the type; why = shown in the panel
 TYPES = {
@@ -800,8 +802,13 @@ def run(data, p):
             windows = [score_window(S, 0, len(S) - 1, fps, typ, W8, band, goal)]
     else:
         windows = [score_window(S, 0, len(S) - 1, fps, typ, W8, band, goal)]
+    med_wps = sorted(s["wps"] for s in S)[len(S) // 2]
+    lead = max(0.0, (S[windows[0]["i0"]]["a"] - rng[0]) / fps) if rng else 0.0
+    for w in windows:   # whole-clip hold curve per window (docs/PLAN_RETENTION.md steps 1-2)
+        w["hold"] = flow_hold.hold(S, w["i0"], w["i1"], fps, med_wps, lead if rng else 0.0)
     wi = min(int(p.get("window", 0)), len(windows) - 1)
     win = windows[wi]
+    win["hold"]["start_at"] = flow_hold.best_start(S, win["i0"], win["i1"], fps, min(band[0], 15), med_wps)
     i0, i1 = win["i0"], win["i1"]
     roles, hook_k, bridge_k, pay_k = build_roles(S, i0, i1)
     opts = hook_options(S, i0, i1, goal, typ, fps, None)

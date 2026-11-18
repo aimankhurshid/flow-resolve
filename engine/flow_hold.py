@@ -1,0 +1,176 @@
+"""FLOW hold curve: how many viewers a clip keeps at each second, scored over the WHOLE clip, not its best lines.
+
+Pure python, no dependencies. Input = sentences from flow_story.feats (each has a/b frames, n, wps, hook, pay, emo,
+spec, tens, standalone, f{filler, greet, laugh, ...}). Output = predicted curve (percent left per second), kept at 3 s
+and 10 s, average percent viewed, the weak spots (from-to seconds + why) and the biggest drop.
+
+Why (Aiman's channel, 14 Shorts pulled 2026-11-18): the first 0-3 s mostly hold, then weak clips fall off a cliff at
+4-10 s and slide to 11-16% by the end; the best clip drops to about 80% by 10 s and then stays flat near 60%. So the
+hazard is split into three zones (swipe 0-3 s, post-hook 3-10 s, body 10 s+) and every second counts.
+The rates below are starting guesses shaped on those curves; step 6 of docs/PLAN_RETENTION.md refits them on real
+results.
+"""
+import math
+
+ZONES = ((3, .04, .16), (10, .02, .10), (10 ** 9, .008, .045))   # (until second, base hazard, extra when dull)
+CARRY = .8          # a strong line keeps people for a few seconds: interest decays 20% a second after it
+WEAK = .35          # a second below this interest is "dull"
+WEAK_RUN = 3        # dull seconds in a row before it counts as a weak spot
+OPEN_HIT = .03      # extra swipe per second in 0-3 s for each opening problem
+LATE = .3           # a first word later than this (s) is a late start
+START_GAIN = 5      # "start at X s" only when it keeps this many more points at 10 s
+STRONG = {"never", "always", "nobody", "everyone", "worst", "best", "only", "secret", "truth", "lied", "crazy",
+          "insane", "wild", "million", "billion", "thousand", "hundred", "dollars", "percent", "hate", "love",
+          "mad", "pays", "money", "broke", "rich", "fired", "quit", "died", "wrong", "stop", "why", "how"}
+
+
+def _clamp(x, lo=0.0, hi=1.0):
+    return max(lo, min(hi, x))
+
+
+def line_value(s, med_wps):
+    """How much a sentence gives the viewer (0..1): best of its signals, minus filler / greetings / 'he/that' starts,
+    plus a laugh; a line said much slower than this speaker's normal pace drags."""
+    f = s.get("f") or {}
+    v = max(s.get("hook", 0), s.get("pay", 0), s.get("emo", 0), s.get("spec", 0), s.get("tens", 0))
+    v -= .15 if f.get("filler") else 0
+    v -= .25 if f.get("greet") else 0
+    v -= .3 * s.get("standalone", 0)
+    v += .2 if f.get("laugh") else 0
+    if med_wps and s.get("wps", med_wps) < .6 * med_wps:
+        v -= .15
+    return _clamp(v)
+
+
+def _why(s, med_wps):
+    if s is None:
+        return "dead air"
+    f = s.get("f") or {}
+    if f.get("greet"):
+        return "greeting"
+    if f.get("filler"):
+        return "filler"
+    if med_wps and s.get("wps", med_wps) < .6 * med_wps:
+        return "slow"
+    if s.get("standalone", 0) >= .45:
+        return "needs context"
+    return "no new info"
+
+
+def hold(S, i0, i1, fps, med_wps=None, lead=0.0):
+    """lead = seconds of picture before the first word (a clip cut with head room)."""
+    seg = S[i0:i1 + 1]
+    if not seg:
+        return None
+    fps = float(fps or 30)
+    if med_wps is None:
+        w = sorted(s.get("wps", 3.0) for s in S) or [3.0]
+        med_wps = w[len(w) // 2]
+    t0 = seg[0]["a"]
+    dur = max(.1, (seg[-1]["b"] - t0) / fps)
+    secs = max(1, int(math.ceil(dur - 1e-6)))
+    vals = {id(s): line_value(s, med_wps) for s in seg}
+    inter, whys, carry = [], [], 0.0
+    for k in range(secs):
+        lo, hi = t0 + k * fps, t0 + (k + 1) * fps
+        act = [s for s in seg if s["a"] < hi and s["b"] > lo]
+        if act:
+            best = max(act, key=lambda s: vals[id(s)])
+            v = vals[id(best)]
+        else:
+            best, v = None, .05
+        carry = max(v, carry * CARRY)
+        inter.append(round(_clamp(.6 * v + .4 * carry), 3))
+        whys.append(_why(best, med_wps))
+    op = open_check(seg, fps, inter, lead)
+    swipe_more = min(.09, OPEN_HIT * len(op["issues"]))   # each opening problem makes more people swipe in 0-3 s
+    curve, cur = [100.0], 1.0
+    for k, v in enumerate(inter):
+        base, extra = next((b, e) for until, b, e in ZONES if k < until)
+        cur *= 1 - (base + extra * (1 - v) + (swipe_more if k < 3 else 0))
+        curve.append(round(cur * 100, 1))
+    at = lambda t: curve[min(len(curve) - 1, t)]
+    avg = sum(curve[1:]) / len(curve[1:])
+    # weak spots: runs of dull seconds, named by the most common reason
+    weak, k = [], 0
+    while k < secs:
+        if inter[k] < WEAK:
+            j = k
+            while j + 1 < secs and inter[j + 1] < WEAK:
+                j += 1
+            if j - k + 1 >= WEAK_RUN:
+                rs = whys[k:j + 1]
+                weak.append(dict(a=k, b=j + 1, why=max(set(rs), key=rs.count)))
+            k = j + 1
+        else:
+            k += 1
+    drops = [(curve[k] - curve[min(len(curve) - 1, k + 3)], k) for k in range(len(curve) - 1)]
+    d, dk = max(drops) if drops else (0, 0)
+    first = sum(inter[:3]) / len(inter[:3])
+    mid = inter[3:10] or inter[-1:]
+    body = inter[10:] or inter[-1:]
+    end_v = vals[id(seg[-1])]
+    return dict(
+        dur=round(dur, 1), interest=inter, curve=curve,
+        kept3=at(3), kept10=at(10), end=curve[-1], avg_pct=round(avg, 1), score=round(avg),
+        parts=dict(first=round(first * 100), middle=round(sum(mid) / len(mid) * 100),
+                   body=round(sum(body) / len(body) * 100), ending=round(end_v * 100)),
+        weak=weak, drop=dict(at=dk, pts=round(d, 1)), open=op,
+    )
+
+
+def _first_word(s):
+    w = (s.get("words") or [[""]])[0][0]
+    return w.lower().strip(".,?!\"'")
+
+
+def open_check(seg, fps, inter, lead=0.0):
+    """What the viewer gets in second 0-1 and seconds 3-10. Returns {issues: [...], first: text heard in 0-1 s}.
+    Aiman's Shorts hold 0-3 s and then fall off at 4-10 s, so the line after the hook is checked too."""
+    import flow_story as FS          # lazy: flow_story imports this module
+    first = seg[0]
+    f = first.get("f") or {}
+    issues = []
+    if lead > LATE:
+        issues.append("first word at %.1f s" % lead)
+    w0 = _first_word(first)
+    if f.get("greet"):
+        issues.append("opens on a greeting")
+    elif f.get("filler") or w0 in FS.NOSTART:
+        issues.append("opens on '%s'" % w0)
+    elif first.get("standalone", 0) >= .45:
+        issues.append("opens on '%s' (needs context)" % w0)
+    t1 = first["a"] + fps * max(0.0, 1.0 - lead)
+    heard = [w for s in seg for w in s.get("words", []) if w[1] < t1]
+    toks = [FS.norm(w[0]) for w in heard]
+    strong = any(t in STRONG or t in FS.ABSOL or t in FS.EMO or t in FS.INTENSE or t in FS.MONEY or
+                 any(c.isdigit() for c in t) for t in toks) or "?" in " ".join(w[0] for w in heard)
+    if not strong:
+        issues.append("no strong word in the first second")
+    mid = inter[3:10]
+    if len(mid) >= 3 and sum(mid) / len(mid) < WEAK:
+        issues.append("seconds 3-10 drag")
+    return dict(issues=issues, first=" ".join(w[0] for w in heard))
+
+
+def best_start(S, i0, i1, fps, min_dur=15.0, med_wps=None):
+    """Try starting later, on a stronger line in the first half (even mid-thought). Compared on viewers kept at 10 s,
+    which doesn't depend on clip length. Returns {at (s from window start), text, kept10, gain} or None."""
+    base = hold(S, i0, i1, fps, med_wps)
+    if not base:
+        return None
+    best = None
+    for k in range(i0 + 1, min(i1, i0 + max(1, (i1 - i0) // 2)) + 1):
+        s = S[k]
+        f = s.get("f") or {}
+        if f.get("greet") or f.get("filler") or s.get("standalone", 0) >= .45 or s.get("n", 0) < 4 \
+                or (s.get("hook", 0) < .3 and line_value(s, med_wps) < .5):   # a real opener, not "Thank you, sir."
+            continue
+        if (S[i1]["b"] - s["a"]) / float(fps) < min_dur:
+            break
+        h = hold(S, k, i1, fps, med_wps)
+        g = h["kept10"] - base["kept10"]
+        if g >= START_GAIN and (best is None or g > best["gain"]):
+            best = dict(i=k, at=round((s["a"] - S[i0]["a"]) / float(fps), 1), text=s["text"],
+                        kept10=h["kept10"], gain=round(g, 1))
+    return best
