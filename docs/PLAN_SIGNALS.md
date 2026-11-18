@@ -12,7 +12,7 @@ Decisions (Aiman): downloading others' Shorts for local research is OK, 10 GB of
 | B1 | Reference library: `refs_pull {channels, per}` → `FlowTools/data/refs/<id>/` (meta, low.mp4, transcript, frames + Apple Vision OCR, scene cuts, feats.json). `refs_report` → winners (top 25% by outlier = views / channel median, Shorts under 3 days left out) vs the rest → `refs/report.md` | built, first pull running |
 | B1b | Sound finder: `sounds_find` uses Demucs to take the voice out, then finds hits (short bursts) and beds (chromaprint). Sounds reused in 3+ Shorts go to `FlowTools/sounds/{sfx,beds}/` + index.json | built |
 | B2 | Audio: pitch / energy / speech rate (parselmouth), speech emotion (emotion2vec), laughter / applause (PANNs) → `engine/flow_audio.py` → `cache/<key>/audio_sig.json`, small `aud` term in `flow_hold.line_value`. Speakers (pyannote) not done | done (speakers left) |
-| B3 | Vision on the source: faces / framing (MediaPipe), motion, on-screen text, unusual visual (CLIP) | |
+| B3 | Vision on the source: faces / framing (OpenCV YuNet), motion, shot cuts, on-screen text (Apple Vision) → `engine/flow_vision.py` → `cache/<key>/vision_sig.json`, small `vis` term in `flow_hold.line_value`. CLIP skipped (size) | done (CLIP left) |
 | B4 | Text meaning: sentence embeddings (setup ↔ payoff, topic changes), GoEmotions | |
 | B5 | Fuse everything per second into the hold curve. Weights come from own retention (exact) + the refs' outliers (rough) | |
 

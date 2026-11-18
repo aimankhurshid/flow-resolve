@@ -851,6 +851,7 @@ def cmd_analyze(args):
     json.dump(data, open(wf, "w"))
     emit("analyzed", key=key, timeline=t.GetName(), cached=False, **data)
     audio_sig(d, start=True)
+    vision_sig(d, start=True)
 
 
 # ---------------------------------------------------------------- plan
@@ -2533,6 +2534,9 @@ def cmd_pvsource(args):
         shutil.move(path, out)
     json.dump({"timeline": t.GetName()}, open(side, "w"))
     emit("pvsource", key=key, path=out, cached=False, fps=fps, start=lo, end=hi)
+    if os.path.exists(os.path.join(d, "vision_sig.json")):   # new picture: old vision signals are stale
+        os.remove(os.path.join(d, "vision_sig.json"))
+    vision_sig(d, start=True)   # the timeline's picture now exists: vision signals (B3) in the background
 
 
 # ---------------------------------------------------------------- preview
@@ -3280,6 +3284,39 @@ def audio_sig(d, start=False):
     return sig
 
 
+def vision_src(d):
+    """Picture for vision_sig: pv_src.mp4 of a timeline cache (proxy.mp4 is audio only), else an episode cache's
+    source file (transcript.json "file"). None when there is none yet."""
+    pv = os.path.join(d, "pv_src.mp4")
+    if os.path.exists(pv) and os.path.getsize(pv) > 1000:
+        return pv
+    try:
+        f = json.load(open(os.path.join(d, "transcript.json"))).get("file")
+    except (OSError, ValueError):
+        f = None
+    return f if f and os.path.exists(f) else None
+
+
+def vision_sig(d, start=False):
+    """vision_sig.json of a cache dir (signals plan B3), or None. start=True launches flow_vision.py in the FlowEnv
+    venv in the background (detached, offline) when there is a picture and no json; never waits."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import flow_vision
+    sig = flow_vision.load(d)
+    lg = os.path.join(d, "vision_sig.log")
+    busy = os.path.exists(lg) and time.time() - os.path.getmtime(lg) < 1800   # one run at a time
+    src = vision_src(d) if start and sig is None and not busy else None
+    if src and os.path.exists(ENV + "/venv/bin/python"):
+        try:
+            subprocess.Popen([ENV + "/venv/bin/python", os.path.abspath(flow_vision.__file__), src,
+                              os.path.join(d, "vision_sig.json")],
+                             stdout=subprocess.DEVNULL, stderr=open(lg, "w"), start_new_session=True,
+                             env=dict(os.environ, FLOW_FFMPEG=FFMPEG))
+        except OSError:
+            pass
+    return sig
+
+
 def cmd_story(params):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import importlib, flow_story
@@ -3290,6 +3327,7 @@ def cmd_story(params):
         fail("No transcript for this timeline yet. Press Analyze first.")
     data = json.load(open(wf))
     data["audio_sig"] = audio_sig(os.path.join(CACHE, key), start=True)   # first story run starts it, later runs use it
+    data["vision_sig"] = vision_sig(os.path.join(CACHE, key), start=True)
     out = flow_story.run(data, params)
     if out.get("error"):
         fail(out["error"])
@@ -3404,6 +3442,7 @@ def cmd_mtranscribe(args):
     json.dump(data, open(tf, "w"))
     emit("transcribed", key=key, cached=False, file=path, duration=dur, words=len(words), segments=len(segs))
     audio_sig(d, start=True)
+    vision_sig(d, start=True)
 
 
 def loudness(wav, step=0.5, sr=16000):
@@ -4128,6 +4167,7 @@ def cmd_clips_make(args):
     auto_ids = set()
     import flow_hold as FH
     asig = audio_sig(os.path.join(CACHE, key), start=True)   # audio signals feed the watch estimate (signals B2)
+    vsig = vision_sig(os.path.join(CACHE, key), start=True)   # and vision signals (B3)
     for c in wanted:
         try:   # end on the high point, outro dropped (retention plan step 11)
             ne = FH.end_trim(words, c)
@@ -4234,7 +4274,7 @@ def cmd_clips_make(args):
                          "cuts": c.get("cuts") or [], "auto": c["id"] in auto_ids, "mode": mode,
                          "applied": mode == "cut" and bool(c.get("cuts")), "markers": nmark, "sig": sig})
             try:   # predicted watch for this cut (retention plan step 12): the panel marks the version to post
-                hh = FH.hold_for_segments(words, segs, cfps, sig=asig)
+                hh = FH.hold_for_segments(words, segs, cfps, sig=asig, vsig=vsig)
                 if hh:
                     made[-1].update(watch=hh["avg_pct"], kept10=hh["kept10"])
             except Exception as e:

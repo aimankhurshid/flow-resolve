@@ -811,6 +811,12 @@ def run(data, p):
         t0 = data.get("start", 0)
         for s_ in S:
             s_["aud"] = flow_audio.line_bonus(sig, (s_["a"] - t0) / fps, (s_["b"] - t0) / fps)
+    vsig = data.get("vision_sig")
+    if vsig:  # vision signals (signals plan B3): pv_src.mp4 has the same time origin as audio.wav
+        import flow_vision
+        t0 = data.get("start", 0)
+        for s_ in S:
+            s_["vis"] = flow_vision.line_bonus(vsig, (s_["a"] - t0) / fps, (s_["b"] - t0) / fps)
     lead = max(0.0, (S[windows[0]["i0"]]["a"] - rng[0]) / fps) if rng else 0.0
     for w in windows:   # whole-clip hold curve per window (docs/PLAN_RETENTION.md steps 1-2)
         w["hold"] = flow_hold.hold(S, w["i0"], w["i1"], fps, med_wps, lead if rng else 0.0)

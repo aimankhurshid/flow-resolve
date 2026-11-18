@@ -1,5 +1,25 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Signals B3: vision signals DONE (2026-11-19), tested + real run on GW-02, not seen in the panel yet
+- New `engine/flow_vision.py`. Extract (FlowEnv venv): `venv/bin/python engine/flow_vision.py <video> <out.json>` ->
+  `vision_sig.json`, per second: `motion` (frame change, 0..1), `cut` (new shot), `face` / `faces` / `fsize` (OpenCV
+  YuNet, biggest face share of the picture), `text` (on-screen characters, Apple Vision `flow_ocr`, 30 frames per call).
+  2 frames/s, black letterbox bars cropped first (cropdetect) so small faces in a 9:16 Short of a landscape shot are
+  found. GW-02: 7 s total (scan 1.4 s, OCR 5.2 s), faces in 59/59 s, no cuts.
+- Model: `FlowTools/models/yunet/face_detection_yunet_2023mar.onnx` (230 KB). Venv: + opencv-python-headless.
+  MediaPipe tried and dropped (short-range model missed every small face). No CLIP (ViT-B/32 ~600 MB, not worth it yet).
+- Picture: timeline caches use `pv_src.mp4` (live-preview render, same time origin as audio.wav; `proxy.mp4` is audio
+  only), episode caches the source file (`flow_engine.vision_src`). `vision_sig(d, start=True)` launches it detached
+  after Analyze, mtranscribe, the first Story run, clips_make, and right after pv_src.mp4 is rendered (which also drops
+  a stale vision_sig.json). So a timeline gets vision signals once its live preview has been made.
+- Hold curve: `s["vis"] = flow_vision.line_bonus(...)` (-1..1: excite z of motion / face size / text change, +.2 new
+  shot on or just before the line, -.3 truly still shot: motion < .012, no cut, no close face). `line_value` adds
+  `VIS_W (.1) * vis`; `hold_for_segments(..., vsig=)` maps made cuts like audio. No json = no change.
+- GW-02 (story window): none 53.5 / 28.2 / 19.8 (kept3 / kept10 / avg) -> audio 53.0 / 27.9 / 19.8 -> vision
+  52.9 / 27.9 / 19.6 -> both 52.4 / 27.7 / 19.6, same weak spots. Made cuts (audio -> audio+vision): Spoken 19.6 -> 19.5,
+  Reordered 27.6 -> 27.7. Biggest: "It's going to hate, though." +.40, "This is George." -.35.
+- Test: `tests/vision_sig_test.py` (pure parts + a synthetic letterboxed mp4 with a still part, a moving box and a cut).
+
 ## Signals B2: audio signals DONE (2026-11-19), tested + real run on GW-02, not seen in the panel yet
 - New `engine/flow_audio.py`. Extract (FlowEnv venv only): `venv/bin/python engine/flow_audio.py <audio.wav>` ->
   `audio_sig.json` next to it, per second: `db` (energy), `voiced`, `f0` + `pr` (median pitch / p90-p10 range,
