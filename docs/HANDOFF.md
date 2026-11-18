@@ -22,7 +22,7 @@
   so they come out unsure; new ones won't.
 - Not done: panel "Is this GW-02? Yes/No" card (for now Claude asks in chat). Test: `tests/journal_test.py`.
 
-## Retention plan steps 1, 2, 8: hold curve + opening check + driver line DONE (2026-11-18), offline-tested, engine only (no panel yet)
+## Retention plan steps 1, 2, 8, 9: hold curve + opening check + driver line + auto Reordered DONE (2026-11-18), offline-tested, engine only (no panel yet)
 - Plan: `docs/PLAN_RETENTION.md` (14 steps, set order). Real data: 14 Shorts pulled from YouTube Studio, CSV in `FlowTools/data/reference/shorts/`.
 - New `engine/flow_hold.py`: per-second interest from the story line signals, then a predicted curve with 3 zones
   (swipe 0-3 s, post-hook 3-10 s, body). Returns kept3, kept10, end, avg_pct, score, parts (first/middle/body/ending),
@@ -40,7 +40,12 @@
   `driver_line` picks the best line per window → `hold.driver` {text, at, pos, score, late}. Late (> 50%) adds a story
   note: "Best line comes at 86% … Open on it (Reordered)". Quote value also feeds the hold curve (`s["quote"]`).
   GW-02 → "People being mad at you pays…" at 86%. Known: "Haters are going to hate" also scores high (a cliché).
-- Next: step 9 (auto Reordered: open on the driver line). New chat: "read HANDOFF and PLAN_RETENTION, do step 9".
+- Step 9 DONE: `flow_episode.auto_order` makes variant C (Reordered) with no smart pass: driver line first, then
+  the setup (best_start, moved later until it fits 35 s), then what follows. `no_replay` keeps head/tail room from
+  replaying the moved line. A smart-pass `order` still wins. No C when the best line is already in the first 25%.
+  GW-02 C = "People being mad at you pays…" → 24.4-50.4 s → 53.4-58.6 s, about 35 s. Panel checkbox now reads
+  "Reordered (opens on the best line)". Test: `tests/auto_order_test.py`. Not run on real Resolve yet (clips_make).
+- Next: step 3 (new bars in the panel). New chat: "read HANDOFF and PLAN_RETENTION, do step 3".
 
 ## Panel stuck on "Checking…" after reopen FIXED (2026-11-18 05:17), mock-tested (main_run_test 4c), needs panel reopen
 - Cause: a `status` check hung in `scriptapp` (Resolve connect, right after Resolve restarted). flow_freeze reported it

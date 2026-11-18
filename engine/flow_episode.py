@@ -225,11 +225,12 @@ def plan_segments(variant, clip, words, cfps, thr=0.6, pad=0.22, tail=0.45, head
             out.append((cur, b))
         return out or [(a, b)]
     if variant == "reorder":
-        order = clip.get("order") or []
+        order = clip.get("order") or auto_order(clip, words) or []
         if not order:
             return []
-        return join([padded(pa, pb, tail_last if k == len(order) - 1 and m == len(ps) - 1 else None)
-                     for k, (a, b) in enumerate(order) for ps in [pieces(a, b)] for m, (pa, pb) in enumerate(ps)])
+        segs = [padded(pa, pb, tail_last if k == len(order) - 1 and m == len(ps) - 1 else None)
+                for k, (a, b) in enumerate(order) for ps in [pieces(a, b)] for m, (pa, pb) in enumerate(ps)]
+        return join(no_replay(segs, fr(0.3)))
     ps = pieces(clip["start"], clip["end"])
     segs = join([x for k, (a, b) in enumerate(ps) for x in tight(a, b, tail_last if k == len(ps) - 1 else None)])
     if variant == "context":
@@ -238,6 +239,62 @@ def plan_segments(variant, clip, words, cfps, thr=0.6, pad=0.22, tail=0.45, head
             return []
         return join([padded(st["start"], st["end"])] + segs)
     return segs
+
+
+def no_replay(segs, min_len):
+    """Out-of-order pieces: the head/tail room of one piece must not replay the edge of a piece already played
+    (an opening line moved to the front, then the part right after it). Trims the overlap, drops slivers."""
+    out = []
+    for x, y in segs:
+        for u, v in out:
+            if x < v and y > u:
+                if x >= u:
+                    x = v
+                elif y <= v:
+                    y = u
+        if y - x >= min_len:
+            out.append((x, y))
+    return out
+
+
+AUTO_MAX = 35.0      # auto Reordered aims at a Short of this length or less (hot takes do best at 20-35 s)
+AUTO_EARLY = .25     # a best line in the first quarter is already the opening: no Reordered needed
+
+
+def auto_order(clip, words, max_len=AUTO_MAX):
+    """Reordered (variant C) without a smart pass (plan step 9): open on the clip's best line (the driver line), then
+    the setup that leads to it, then what follows it. The line plays once. The setup starts on a real opener and moves
+    later until the whole thing fits max_len. words = [[text, a_s, b_s]]. Returns [[a, b], ...] source seconds or None."""
+    import flow_story as FS
+    import flow_hold as FH
+    F = 100
+    a0, b0 = float(clip["start"]), float(clip["end"])
+    W = [[w[0], int(round(w[1] * F)), int(round(w[2] * F))] for w in words
+         if w[0].strip() and w[1] >= a0 - .05 and w[2] <= b0 + .05]
+    if len(W) < 8:
+        return None
+    S = FS.feats(FS.segment(W, F, []), W, F)
+    i0, i1 = 0, len(S) - 1
+    drv = FH.driver_line(S, i0, i1, F)
+    if not drv or drv["pos"] <= AUTO_EARLY or drv["i"] == i0:
+        return None
+    d = drv["i"]
+    sec = lambda k, e: S[k][e] / float(F)
+    tail = [[sec(d + 1, "a"), sec(i1, "b")]] if d < i1 else []
+    have = (sec(d, "b") - sec(d, "a")) + sum(b - a for a, b in tail)
+    bs = FH.best_start(S, i0, d - 1, F, min_dur=4.0) if d - 1 > i0 else None
+    s0 = bs["i"] if bs else i0
+    def opener(k):
+        f = S[k].get("f") or {}
+        return not (f.get("greet") or f.get("filler") or S[k].get("standalone", 0) >= .45 or S[k]["n"] < 4)
+    while s0 < d - 1 and (sec(d - 1, "b") - sec(s0, "a")) + have > max_len:
+        s0 += 1
+        while s0 < d - 1 and not opener(s0):
+            s0 += 1
+    order = [[sec(d, "a"), sec(d, "b")]]
+    if (sec(d - 1, "b") - sec(s0, "a")) + have <= max_len + 5:
+        order.append([sec(s0, "a"), sec(d - 1, "b")])
+    return [[round(a, 2), round(b, 2)] for a, b in order + tail]
 
 
 def build_text(meta, clips, segs, laugh_spans, pause_list, lowconf, scenes, turns, min_pause=1.0, taste=""):
