@@ -236,3 +236,92 @@ def driver_line(S, i0, i1, fps):
     pos = (S[best]["a"] - t0) / float(max(1, t1 - t0))
     return dict(i=best, text=S[best]["text"], at=round((S[best]["a"] - t0) / float(fps), 1), pos=round(pos, 2),
                 score=round(q * 100), late=pos > .5)
+
+
+# ---------------------------------------------------------------- tangent cuts (plan step 10)
+TANGENT = ("i don't know", "i think i might have made that up", "made that up", "you know what i'm saying",
+           "you know what i mean", "like, there's", "i'm just saying", "anyway", "where was i", "what was i saying",
+           "long story short", "or whatever", "and stuff", "or something", "kind of thing")
+CUT_MAX = .45
+
+
+def _sents_of(words, a0, b0, F=100):
+    import flow_story as FS
+    W = [[w[0], int(round(w[1] * F)), int(round(w[2] * F))] for w in words
+         if w[0].strip() and w[1] >= a0 - .05 and w[2] <= b0 + .05]
+    if len(W) < 8:
+        return None
+    return FS.feats(FS.segment(W, F, []), W, F)
+
+
+def tangent_cuts(words, clip, protect=None, max_frac=CUT_MAX, F=100):
+    """Spans [a, b] (source seconds) to take out of a clip: sentences in a hold-curve slow spot, or that wander
+    (tangent / filler phrases, plain acks). Never the first line, the best line (driver), the suggested start line,
+    or a line with a protected word; at most max_frac of the clip. words = [[text, a_s, b_s]]."""
+    import flow_story as FS
+    a0, b0 = float(clip["start"]), float(clip["end"])
+    S = _sents_of(words, a0, b0, F)
+    if not S or len(S) < 4:
+        return []
+    i1 = len(S) - 1
+    h = hold(S, 0, i1, F)
+    drv = driver_line(S, 0, i1, F)
+    bs = best_start(S, 0, i1, F, min_dur=8.0)
+    keep = {0, i1} | ({drv["i"]} if drv else set()) | ({bs["i"]} if bs else set())
+    if drv and drv["i"] + 1 <= i1 and S[drv["i"] + 1]["n"] <= 8:
+        keep.add(drv["i"] + 1)                       # a short follow-up to the best line belongs to it
+    if drv:   # the setup the best line needs: up to 3 lines back that share a content word with the chain
+        content = lambda k: {FS.norm(x[0]) for x in S[k].get("words", [])} - FS.STOP - {""}
+        chain, k = content(drv["i"]), drv["i"] - 1
+        while k > 0 and drv["i"] - k <= 4 and content(k) & chain:
+            keep.add(k)
+            chain |= content(k)
+            k -= 1
+    prot = {p.lower() for p in (protect or [])}
+    t0 = S[0]["a"]
+    slow = set()
+    for w in h["weak"]:
+        for k, s in enumerate(S):
+            mid = ((s["a"] + s["b"]) / 2.0 - t0) / F
+            if w["a"] <= mid < w["b"]:
+                slow.add(k)
+    cand = []
+    for k, s in enumerate(S):
+        if k in keep:
+            continue
+        low = " ".join(FS.norm(x[0]) for x in s.get("words", []))
+        if prot and any(p in low for p in prot):
+            continue
+        tang = any(p in low for p in TANGENT)
+        f = s.get("f") or {}
+        ack = s["n"] <= 3 and line_value(s, None) < .45 and not f.get("proper")
+        story = f.get("q") or f.get("proper")          # a question or a name usually sets something up: not "slow"
+        if tang or ack or (k in slow and not story and line_value(s, None) < .45):
+            cand.append((k, 1.0 if tang else .8 if k in slow else .6))
+    spans = []
+    for k, sc in cand:
+        if spans and spans[-1][1] == k - 1:
+            spans[-1][1] = k
+            spans[-1][2] = max(spans[-1][2], sc)
+        else:
+            spans.append([k, k, sc])
+    out = [[S[x]["a"] / float(F), S[y]["b"] / float(F), sc] for x, y, sc in spans]
+    total = max(.1, (S[i1]["b"] - t0) / float(F))
+    while out and sum(b - a for a, b, _ in out) > max_frac * total:
+        out.remove(min(out, key=lambda x: (x[2], -(x[1] - x[0]))))
+    return [[round(a, 2), round(b, 2)] for a, b, _ in sorted(out)]
+
+
+def merge_cuts(*lists, total=None, max_frac=CUT_MAX):
+    """Union of cut lists (source seconds); capped at max_frac of total (longest spans dropped last)."""
+    spans = sorted([list(x) for L in lists for x in (L or [])])
+    out = []
+    for a, b in spans:
+        if out and a <= out[-1][1] + .05:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    if total:
+        while out and sum(b - a for a, b in out) > max_frac * total:
+            out.remove(min(out, key=lambda x: x[1] - x[0]))
+    return out

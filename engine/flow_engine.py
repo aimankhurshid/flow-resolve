@@ -4080,9 +4080,17 @@ def cmd_clips_make(args):
         hand = c.get("cuts") or (smart_by.get(c["id"]) or {}).get("cuts")
         if hand:
             c["cuts"] = hand
-        elif model:
-            c["cuts"] = FL.suggest_cuts(words, c, model, learn["type"], model.get("thr", 0.6), prot)
-            auto_ids.add(c["id"])
+        else:   # learned cuts + tangents / slow spots from the hold curve (retention plan step 10)
+            import flow_hold as FH
+            learned = FL.suggest_cuts(words, c, model, learn["type"], model.get("thr", 0.6), prot) if model else []
+            try:
+                tang = FH.tangent_cuts(words, c, prot)
+            except Exception as e:
+                tang = []
+                log("Tangent cuts skipped: %s" % e)
+            c["cuts"] = FH.merge_cuts(learned, tang, total=float(c["end"]) - float(c["start"]))
+            if c["cuts"]:
+                auto_ids.add(c["id"])
         if c.get("cuts"):
             learn["cuts"][c["id"]] = c["cuts"]
     todo = [(c, v) for c in wanted for v in variants]
