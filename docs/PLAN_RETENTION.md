@@ -48,6 +48,23 @@ Aiman: "update the flow engine and bars and caption suggestions, based on the wh
    - Update HANDOFF/STATUS.
    - Aiman runs the story card on GW-02 and checks that the predicted numbers and weak spots look right (3–5 clicks, one screenshot).
 
+## Clip finding + cutting upgrades (from the GW-02 teardown, 2026-11-18)
+Teardown: the driver line "People being mad at you pays" sits at about 49–52 s of the 58 s source, and the title promises it.
+Average view was 11 s, so most viewers never heard it. The Spoken variant was posted. The Reordered variant (C) would have
+opened on it, but C only exists when a smart pass in chat writes `order` (`flow_episode.plan_segments` ~227).
+
+| # | Upgrade | Where | Done when |
+|---|---|---|---|
+| 8 | **Driver line**: find the one most quotable line in each clip (take, number, edgy, short) and score how late it comes | `flow_story` feats + new `driver_line()` | GW-02 source → driver = "people being mad at you pays", flagged "comes at 85%" |
+| 9 | **Auto Reordered**: build variant C with no smart pass. Open on the driver line (teaser), then setup, then build, then a loop ending | `flow_episode.plan_segments`, reuse `flow_story` teaser/modes | C made for every clip. GW-02 C starts on the driver line, about 25 s long |
+| 10 | **Cut tangents**: hold-curve weak spots + tangent phrases ("I think I made that up", "you know what I'm saying") become cut suggestions | `flow_learn.suggest_cuts` gets a hold-curve feature | GW-02 middle cuts suggested, at most 45% cut kept |
+| 11 | **Loop ending**: prefer an end line that ties back to the opening line. Drop outros ("that's right, that's what he said") | `flow_story` ending + `flow_moments` ending | GW-02 ends on "publicity is good, folks" |
+| 12 | **Pick the variant to post**: Make timelines shows predicted watch % for A/B/C and marks the best | `clips_make` result + Find clips rows | Panel shows "post C: 52% vs A: 33%" (made-up numbers for the test) |
+| 13 | **Shorter bands**: hot take 30–60 → 20–35 s, advice 25–45 → 20–35 s | `flow_story.TYPES` | Test updated |
+| 14 | **Results tied to the variant**: the step 6 Results box saves which variant was posted, so FLOW learns Spoken vs Reordered | `clip_results.jsonl` | Fit uses the variant as a feature |
+
+Order: 1 → 2 → 8 → 9 → 3 → 10 → 11 → 12 → 4 → 5 → 13 → 6/14 → 7. One step per chat.
+
 ## Rules kept
 Engine decides, panel shows. No new dependencies. Nothing written to Resolve in steps 1–3 and 6 (read-only scoring).
 Every step gets a regression test, including a GW-02 fixture: its transcript should predict a weak first second and a middle sag.
