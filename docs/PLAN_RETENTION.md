@@ -65,6 +65,15 @@ opened on it, but C only exists when a smart pass in chat writes `order` (`flow_
 
 Order: 1 → 2 → 8 → 9 → 3 → 10 → 11 → 12 → 4 → 5 → 13 → 6/14 → 7. One step per chat.
 
+## Real data (14 Shorts, pulled 2026-11-18, CSV in `FlowTools/data/reference/shorts/shorts_analytics_2026-11-18.csv`)
+- Warren Zeiders clips (5): flat or >100% (rewatches) for 0–3 s, then a **cliff at 4–10 s** (falls to 35–56% by 10 s), ending at 11–16%.
+  So the first frame works and the line *after* the hook loses people. Step 2 must check seconds 3–10, not only second 0–1.
+- Jingle Jared "meeting jelly roll" (0:41): drops to about 80% by 10 s, then **flat at about 60% to the end**. Best shape on the channel. Use it as the reference.
+- Masvidal (0:33): steady slow drop, 40% at the end. Avg 73% viewed.
+- "Broadway podcast" (0:44): cliff at 4–10 s down to 32%, ends at 4%. Worst shape.
+- GW-02: not enough data yet (stayed 44.9% at about 1.1K views). Re-pull in 48 h.
+- Fit target for `flow_hold`: these 10 curves (0/3/10/end %). Strong 3→10 s drop = the post-hook line is weak or it's setup.
+
 ## Rules kept
 Engine decides, panel shows. No new dependencies. Nothing written to Resolve in steps 1–3 and 6 (read-only scoring).
 Every step gets a regression test, including a GW-02 fixture: its transcript should predict a weak first second and a middle sag.
