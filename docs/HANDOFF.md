@@ -41,6 +41,9 @@
 - GW-02 result: tiny change, as meant (kept3 53.5 -> 53.0, kept10 28.2 -> 27.9, avg 19.8 -> 19.8, same weak spots and
   driver). Top audio lines: "Thank you, sir." +.42, "George Washington." +.30; "That's right, that's what he said." -.25.
   No laughter / applause in GW-02 (max .007). Weight gets refit in B5 / retention step 6.
+- Speakers: `spk` per second + `turns` (pyannote wespeaker-voxceleb-resnet34-LM embeddings, open, no HF token; 1.5 s
+  windows, average-linkage cosine 0.85, small clusters folded in, smoothed). A line starting on a new voice gets
+  +.15 in `aud`. GW-02: 4 turns, second voice at 33-40 s ("Talking about, like, Trump…") and 52-54 s ("Haters…").
 - Test: `tests/audio_sig_test.py` (pure parts + a synthetic wav through parselmouth when FlowEnv is mounted).
 
 ## Most Replayed peaks -> clips DONE (2026-11-19), offline-tested, not run on a real episode with a graph yet
