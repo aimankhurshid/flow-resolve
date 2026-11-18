@@ -15,7 +15,9 @@
 - Hold curve: `flow_story.run` sets `s["aud"] = flow_audio.line_bonus(...)` (-1..1: excite z-score of energy / pitch
   range / arousal / rate vs this source's own speech, +.25 pitch spike, +.5 laugh/applause on the line or 1.5 s after,
   -.4 monotone low energy). `flow_hold.line_value` adds `AUD_W (.15) * aud`. No audio_sig.json = no change.
-  Not used yet in `hold_for_segments` (made cuts' watch %).
+  Made cuts too: `hold_for_segments(..., sig=)` maps each line's play time back to its source seconds (weighted per
+  piece); `clips_make` passes the episode's audio_sig, so "watch ~N%" uses it. GW-02 check: Spoken 19.6 -> 19.6,
+  Reordered 27.2 -> 27.6.
 - GW-02 result: tiny change, as meant (kept3 53.5 -> 53.0, kept10 28.2 -> 27.9, avg 19.8 -> 19.8, same weak spots and
   driver). Top audio lines: "Thank you, sir." +.42, "George Washington." +.30; "That's right, that's what he said." -.25.
   No laughter / applause in GW-02 (max .007). Weight gets refit in B5 / retention step 6.

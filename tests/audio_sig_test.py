@@ -63,6 +63,21 @@ h0, h1 = plain["windows"][0]["hold"], with_a["windows"][0]["hold"]
 t("audio lifts 5-10 s", sum(h1["interest"][5:11]) > sum(h0["interest"][5:11]), (h0["interest"][5:11], h1["interest"][5:11]))
 t("audio term small", abs(h1["avg_pct"] - h0["avg_pct"]) < 8, (h0["avg_pct"], h1["avg_pct"]))
 
+# ---- made cuts: hold_for_segments maps play time back to source seconds (source 25-31 s hot, played at 5-11 s)
+Ws = [[w[0], (w[1] - fx["start"]) / fx["fps"], (w[2] - fx["start"]) / fx["fps"]] for w in fx["words"]]
+segs = [(20 * 24, 40 * 24), (0, 15 * 24)]
+cutsig = dict(secs=secs, voiced=[.8] * secs, db=[-25.0 + (k % 3) for k in range(secs)],
+              pr=[4.0 + (k % 4) for k in range(secs)], laugh=[0.0] * secs, clap=[0.0] * secs)
+for k in range(25, 31):
+    cutsig["db"][k], cutsig["pr"][k] = -12.0, 12.0
+c0 = H.hold_for_segments(Ws, segs, 24)
+c1 = H.hold_for_segments(Ws, segs, 24, sig=cutsig)
+t("cut no sig same as before", c0 == H.hold_for_segments(Ws, segs, 24, sig=None))
+t("cut audio lands at play 5-11 s", sum(c1["interest"][5:11]) > sum(c0["interest"][5:11]),
+  (c0["interest"][5:11], c1["interest"][5:11]))
+t("cut audio not at play 20+ s", c1["interest"][22:30] <= c0["interest"][22:30] or
+  abs(sum(c1["interest"][22:30]) - sum(c0["interest"][22:30])) < .2)
+
 # ---- extract on a synthetic wav (FlowEnv venv): 3 s quiet monotone hum, 3 s loud gliding tone, 1 s silence
 PY = os.environ.get("FLOW_ENV", "/Volumes/FlowEnv") + "/venv/bin/python"
 if os.path.exists(PY) and os.environ.get("FLOW_AUDIO_HEAVY", "1") == "1":

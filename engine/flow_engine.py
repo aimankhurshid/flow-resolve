@@ -4127,6 +4127,7 @@ def cmd_clips_make(args):
     scenes = _jload(os.path.join(CACHE, key, "scenes.json"), [])
     auto_ids = set()
     import flow_hold as FH
+    asig = audio_sig(os.path.join(CACHE, key), start=True)   # audio signals feed the watch estimate (signals B2)
     for c in wanted:
         try:   # end on the high point, outro dropped (retention plan step 11)
             ne = FH.end_trim(words, c)
@@ -4233,7 +4234,7 @@ def cmd_clips_make(args):
                          "cuts": c.get("cuts") or [], "auto": c["id"] in auto_ids, "mode": mode,
                          "applied": mode == "cut" and bool(c.get("cuts")), "markers": nmark, "sig": sig})
             try:   # predicted watch for this cut (retention plan step 12): the panel marks the version to post
-                hh = FH.hold_for_segments(words, segs, cfps)
+                hh = FH.hold_for_segments(words, segs, cfps, sig=asig)
                 if hh:
                     made[-1].update(watch=hh["avg_pct"], kept10=hh["kept10"])
             except Exception as e:

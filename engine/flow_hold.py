@@ -366,17 +366,31 @@ def end_trim(words, clip, F=100):
 
 
 # ---------------------------------------------------------------- which cut to post (plan step 12)
-def hold_for_segments(words, segs, fps, F=100):
+def hold_for_segments(words, segs, fps, F=100, sig=None):
     """Hold curve of a made cut: the words inside each piece, laid end to end in play order (pieces are source
-    frames at fps). Returns hold() dict or None."""
-    out, t = [], 0.0
+    frames at fps). sig = the source's audio_sig.json (flow_audio): each line gets its audio bonus from the source
+    seconds it was cut from. Returns hold() dict or None."""
+    out, t, pieces = [], 0.0, []
     for a, b in segs:
         a_s, b_s = a / float(fps), b / float(fps)
         for w in words:
             if w[1] >= a_s - .02 and w[2] <= b_s + .02 and w[0].strip():
                 out.append([w[0], t + (w[1] - a_s), t + (w[2] - a_s)])
+        pieces.append((t, t + b_s - a_s, a_s))
         t += b_s - a_s
     S = _sents_of(out, 0, t + 1, F)
+    if S and sig:
+        import flow_audio
+        for s in S:   # play time -> source time, piece by piece, weighted by how long the line sits in each
+            pa, pb = s["a"] / float(F), s["b"] / float(F)
+            tot = acc = 0.0
+            for p0, p1, src in pieces:
+                lo, hi = max(pa, p0), min(pb, p1)
+                if hi > lo:
+                    acc += (hi - lo) * flow_audio.line_bonus(sig, src + lo - p0, src + hi - p0)
+                    tot += hi - lo
+            if tot:
+                s["aud"] = round(acc / tot, 3)
     return hold(S, 0, len(S) - 1, F) if S else None
 
 
