@@ -51,8 +51,13 @@ for d in (CACHE, COMPS):
 
 
 # ---------------------------------------------------------------- events
+_events = []   # this run's events, for the clip journal (flow_journal)
+
+
 def emit(kind, **kw):
     print(json.dumps({"type": kind, **kw}), flush=True)
+    if kind not in ("log", "progress") and len(_events) < 200:
+        _events.append({"type": kind, **kw})
 
 
 FREEZES = os.path.join(TOOLS, "freezes")
@@ -5882,9 +5887,75 @@ def cmd_tl_from_source(args):
     emit("tl_from_source", timeline=name, file=path, reused=False, note=note)
 
 
-COMMANDS = {"sync_check": cmd_sync_check, "tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "hook_edit": cmd_hook_edit, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "autocap_next": cmd_autocap_next, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "shape_now": cmd_shape_now, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+def _short_text(yt_id):
+    """Download a posted Short's audio (yt-dlp) and transcribe it (whisper.cpp). Cached per id."""
+    import flow_journal
+    d = os.path.join(flow_journal.jdir(TOOLS), "posted")
+    os.makedirs(d, exist_ok=True)
+    txt = os.path.join(d, yt_id + ".txt")
+    if os.path.exists(txt):
+        return open(txt).read()
+    exe = YTDLP if os.path.exists(YTDLP) else shutil.which("yt-dlp")
+    if not exe:
+        fail("yt-dlp isn't installed (brew install yt-dlp).")
+    base = os.path.join(d, yt_id)
+    subprocess.run([exe, "-q", "--no-warnings", "-f", "bestaudio", "-o", base + ".%(ext)s",
+                    "https://www.youtube.com/shorts/" + yt_id], check=True, timeout=180)
+    src = next((os.path.join(d, f) for f in os.listdir(d) if f.startswith(yt_id + ".") and not f.endswith((".txt", ".wav", ".json"))), None)
+    if not src:
+        fail("Couldn't download the Short %s." % yt_id)
+    wav = base + ".wav"
+    subprocess.run([FFMPEG, "-v", "error", "-y", "-i", src, "-ar", "16000", "-ac", "1", wav], check=True)
+    subprocess.run([WHISPER, "-m", WMODEL, "-f", wav, "-l", "en", "-ojf", "-of", base], capture_output=True, check=True,
+                   timeout=600)
+    text = " ".join(x.get("text", "") for x in json.load(open(base + ".json", encoding="utf-8", errors="replace"))
+                    .get("transcription", []))
+    open(txt, "w").write(text)
+    for f in (src, wav):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+    return text
 
-OFFLINE = {"selftest", "mtranscribe", "moments", "story"}   # never touch Resolve: no call watcher
+
+def cmd_journal_match(args):
+    """Match posted Shorts to FLOW clips by what is said. args: {ids: [...]} or {id, confirm: "clip:<key>"}."""
+    import flow_journal as J
+    if args.get("confirm"):
+        idx = J._load_index(J.jdir(TOOLS))
+        old = idx["posted"].get(args["id"]) or {}
+        ranked = [m for m in [old.get("match")] + (old.get("others") or []) if m]
+        pick = [m for m in ranked if m["id"] == args["confirm"]] or [dict(id=args["confirm"], score=None, a=None, b=None)]
+        rec = J.save_posted(TOOLS, args["id"], pick + [m for m in ranked if m["id"] != args["confirm"]], "confirmed")
+        emit("journal_match", id=args["id"], how="confirmed", match=rec["match"])
+        return
+    cands = J.cache_candidates(TOOLS)
+    for yt in args.get("ids") or [args.get("id")]:
+        if not yt:
+            continue
+        log("Matching Short %s…" % yt)
+        try:
+            text = _short_text(yt)
+        except (subprocess.SubprocessError, OSError) as e:
+            emit("journal_match", id=yt, how="error", msg=str(e)[:200])
+            continue
+        ranked = J.match_words(text, cands)
+        how = J.verdict(ranked, J._load_index(J.jdir(TOOLS)))
+        rec = J.save_posted(TOOLS, yt, ranked, how, info=args.get("info", {}).get(yt) if args.get("info") else None)
+        emit("journal_match", id=yt, how=how, match=rec["match"], others=rec["others"], text=text[:160])
+
+
+def cmd_journal_results(args):
+    """YouTube numbers for posted Shorts. args: {results: {yt_id: {views, stayed, avg_pct, avd, curve...}}}."""
+    import flow_journal as J
+    for yt, st in (args.get("results") or {}).items():
+        emit("journal_results", id=yt, clip=J.save_results(TOOLS, yt, st))
+
+
+COMMANDS = {"journal_match": cmd_journal_match, "journal_results": cmd_journal_results, "sync_check": cmd_sync_check, "tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "hook_edit": cmd_hook_edit, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "autocap_next": cmd_autocap_next, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "shape_now": cmd_shape_now, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+
+OFFLINE = {"selftest", "mtranscribe", "moments", "story", "journal_match", "journal_results"}   # never touch Resolve: no call watcher
 
 def hard_exit(code):
     """Leave without Python's teardown. Resolve's fusionscript keeps a network thread that can still dispatch a packet
@@ -5927,6 +5998,13 @@ if __name__ == "__main__":
             pass
         _watch = call_watch(cmd) if cmd not in OFFLINE else None
         _began = time.time()
+        try:   # clip journal: one line per changing command, written however the command ends
+            import atexit
+            import flow_journal
+            atexit.register(lambda: flow_journal.record(TOOLS, cmd, arg, _events, time.time() - _began,
+                                                        ok=not any(e.get("type") == "error" for e in _events)))
+        except Exception:
+            pass
         COMMANDS[cmd](arg)
     except SystemExit as e:
         hard_exit(e.code if isinstance(e.code, int) else (0 if e.code is None else 1))

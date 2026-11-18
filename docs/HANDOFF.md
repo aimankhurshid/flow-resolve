@@ -1,5 +1,21 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Clip journal DONE (2026-11-18), offline-tested + match run on real Shorts, no panel UI yet
+- Why: FLOW must know which posted Short came from which clip and what Aiman edited, so results can train it.
+  Aiman finishes most clips in CapCut, so matching uses what is SAID, not file names or length.
+- `engine/flow_journal.py`. `emit()` keeps this run's events. `main` registers an atexit hook that writes one line per
+  changing command to `FlowTools/data/journal/<key>.jsonl` (args shrunk, last 6 results, caption before -> after).
+  Read-only commands are skipped. `index.json` keeps timeline name -> key, exports, posted ids.
+- `journal_match {ids}` (offline): yt-dlp downloads the Short's audio, whisper.cpp transcribes it, then its word
+  triples are looked up in every `cache/*/words.json` + `cache/m_*/transcript.json`. Returns sure / unsure / none plus
+  the source seconds that were posted. Copies with the same transcript = one family. When two close cuts compete,
+  the one FLOW exported wins. `journal_match {id, confirm:"clip:<key>"}` = Aiman picked.
+- `journal_results {results:{yt_id: stats}}`: Claude pulls Studio numbers through Chrome, they get added to that clip's journal.
+- Real run: GW-02 (FRjRzU0J9Jg) → clip 3d64305977d2 (+2 copies), 83% of the words, "unsure" against aa2510ef6c88
+  (another cut, 78%). Jingle Jared Short → none (FLOW never analyzed that source). Old clips have no exports logged,
+  so they come out unsure; new ones won't.
+- Not done: panel "Is this GW-02? Yes/No" card (for now Claude asks in chat). Test: `tests/journal_test.py`.
+
 ## Retention plan steps 1-2: whole-clip hold curve + opening check DONE (2026-11-18), offline-tested, engine only (no panel yet)
 - Plan: `docs/PLAN_RETENTION.md` (14 steps, set order). Real data: 14 Shorts pulled from YouTube Studio, CSV in `FlowTools/data/reference/shorts/`.
 - New `engine/flow_hold.py`: per-second interest from the story line signals, then a predicted curve with 3 zones
