@@ -325,3 +325,38 @@ def merge_cuts(*lists, total=None, max_frac=CUT_MAX):
         while out and sum(b - a for a, b in out) > max_frac * total:
             out.remove(min(out, key=lambda x: x[1] - x[0]))
     return out
+
+
+# ---------------------------------------------------------------- loop ending (plan step 11)
+OUTRO = ("that's right", "that's what he said", "thank you", "thanks", "appreciate", "see you", "peace", "follow",
+         "subscribe", "good to meet you", "nice to meet you", "have a good", "take care", "alright", "all right",
+         "okay", "yeah", "for sure", "god bless", "that's it")
+
+
+def is_outro(s):
+    import flow_story as FS
+    low = " ".join(FS.norm(x[0]) for x in s.get("words", [])).strip(" -")
+    return s["n"] <= 8 and (any(low.startswith(p) or low == p for p in OUTRO) or (s["n"] <= 3 and line_value(s, None) < .45))
+
+
+def loop_end(S, i0, i1):
+    """Index of the line to end on: drop trailing outros / acks, then end on the last strong line (a punchline or a
+    quotable line) if one is close to the end, so the Short stops on the high point and loops back cleanly."""
+    k = i1
+    while k > i0 and is_outro(S[k]):
+        k -= 1
+    strong = lambda j: max(S[j].get("pay", 0), quote_value(S, j)) >= .55
+    for j in range(k, max(i0, k - 3) - 1, -1):     # the high point within the last few lines
+        if strong(j):
+            return j
+    return k
+
+
+def end_trim(words, clip, F=100):
+    """New end (source seconds) for a clip after dropping its outro, or None when nothing changes by 1 s or more."""
+    S = _sents_of(words, float(clip["start"]), float(clip["end"]), F)
+    if not S or len(S) < 3:
+        return None
+    k = loop_end(S, 0, len(S) - 1)
+    end = S[k]["b"] / float(F)
+    return round(end, 2) if float(clip["end"]) - end >= 1.0 else None

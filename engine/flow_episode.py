@@ -280,7 +280,8 @@ def auto_order(clip, words, max_len=AUTO_MAX):
         return None
     d = drv["i"]
     sec = lambda k, e: S[k][e] / float(F)
-    tail = [[sec(d + 1, "a"), sec(i1, "b")]] if d < i1 else []
+    e = FH.loop_end(S, d, i1)                       # end on the high point, outros dropped (plan step 11)
+    tail = [[sec(d + 1, "a"), sec(e, "b")]] if d < e else []
     have = (sec(d, "b") - sec(d, "a")) + sum(b - a for a, b in tail)
     bs = FH.best_start(S, i0, d - 1, F, min_dur=4.0) if d - 1 > i0 else None
     s0 = bs["i"] if bs else i0

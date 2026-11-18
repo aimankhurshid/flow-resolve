@@ -31,4 +31,16 @@ t("under 45%", sum(b - a for a, b in c) <= .45 * 59, c)
 t("protected word kept", "made that up" not in " | ".join(said(a, b) for a, b in H.tangent_cuts(W, clip, protect=["made"])))
 t("merge + cap", H.merge_cuts([[1, 2], [5, 9]], [[1.9, 3]], total=10) == [[5, 9]] and H.merge_cuts([[1, 2]], [[1.9, 3]]) == [[1, 3]], H.merge_cuts([[1, 2], [5, 9]], [[1.9, 3]], total=10))
 t("short clip: no cuts", H.tangent_cuts(W[:6], {"start": 0, "end": 3}) == [])
+# step 11: loop ending, outros dropped
+import flow_episode as FE
+o = FE.auto_order(clip, W)
+t("Reordered ends on the punchline, not the outro", o and "Haters are going to hate" in said(*o[-1]) and "what he said" not in said(*o[-1]), o and said(*o[-1]))
+t("clip end trimmed before the outro", H.end_trim(W, clip) and H.end_trim(W, clip) < 56.4, H.end_trim(W, clip))
+S2 = H._sents_of([[w, i * .35, i * .35 + .3] for i, w in enumerate(
+    "Nobody gets rich by saving money. That is the truth about it. Thank you so much. Yeah.".split())], 0, 30)
+t("outro + ack dropped", S2 and H.loop_end(S2, 0, len(S2) - 1) <= 1, S2 and [s["text"] for s in S2])
+t("no trim when it ends strong", H.end_trim([[w, i * .35, i * .35 + .3] for i, w in enumerate(
+    "So we talked for a while about it. Then he said one thing. Nobody gets rich by saving money!".split())],
+    {"start": 0, "end": 7.0}) is None)
+
 print("tangent cuts ok" if not fails else "FAIL\n" + "\n".join(fails)); sys.exit(1 if fails else 0)

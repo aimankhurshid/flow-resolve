@@ -4076,12 +4076,18 @@ def cmd_clips_make(args):
     laughs = [(l["start"], l["end"]) for l in (ep.get("laughs") or []) if "start" in l and "end" in l]
     scenes = _jload(os.path.join(CACHE, key, "scenes.json"), [])
     auto_ids = set()
+    import flow_hold as FH
     for c in wanted:
+        try:   # end on the high point, outro dropped (retention plan step 11)
+            ne = FH.end_trim(words, c)
+            if ne and ne - float(c["start"]) >= 10:
+                c["end"] = ne
+        except Exception as e:
+            log("Ending trim skipped: %s" % e)
         hand = c.get("cuts") or (smart_by.get(c["id"]) or {}).get("cuts")
         if hand:
             c["cuts"] = hand
         else:   # learned cuts + tangents / slow spots from the hold curve (retention plan step 10)
-            import flow_hold as FH
             learned = FL.suggest_cuts(words, c, model, learn["type"], model.get("thr", 0.6), prot) if model else []
             try:
                 tang = FH.tangent_cuts(words, c, prot)
