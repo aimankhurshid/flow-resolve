@@ -32,7 +32,7 @@ def line_value(s, med_wps):
     """How much a sentence gives the viewer (0..1): best of its signals, minus filler / greetings / 'he/that' starts,
     plus a laugh; a line said much slower than this speaker's normal pace drags."""
     f = s.get("f") or {}
-    v = max(s.get("hook", 0), s.get("pay", 0), s.get("emo", 0), s.get("spec", 0), s.get("tens", 0))
+    v = max(s.get("hook", 0), s.get("pay", 0), s.get("emo", 0), s.get("spec", 0), s.get("tens", 0), s.get("quote", 0))
     v -= .15 if f.get("filler") else 0
     v -= .25 if f.get("greet") else 0
     v -= .3 * s.get("standalone", 0)
@@ -174,3 +174,65 @@ def best_start(S, i0, i1, fps, min_dur=15.0, med_wps=None):
             best = dict(i=k, at=round((s["a"] - S[i0]["a"]) / float(fps), 1), text=s["text"],
                         kept10=h["kept10"], gain=round(g, 1))
     return best
+
+
+# ---------------------------------------------------------------- driver line (plan step 8)
+GENERIC = {"people", "everyone", "everybody", "nobody", "haters", "money", "success", "life", "most", "being",
+           "hate", "attention", "views", "fame", "if", "whatever", "nothing", "everything", "always", "never"}
+PUNCH = {"pays", "wins", "works", "kills", "sells", "matters", "sucks", "lies", "beats", "makes", "gets", "hurts",
+         "changes", "means", "wins", "loses", "pay", "win", "kill", "sell", "matter", "lie", "beat", "hate", "love"}
+PAST = {"said", "told", "was", "were", "went", "had", "did", "came", "got", "asked", "thought"}
+TEASE = ("guess what", "you know what", "here's the thing", "here is the thing", "the truth is", "listen")
+
+
+def quote_value(S, k):
+    return _clamp(_quote_raw(S, k))
+
+
+def _quote_raw(S, k):
+    """How quotable sentence k is on its own (0..1): a short general claim with a punchy verb, a number or an absolute,
+    told to 'you', not a past-tense story beat or a 'he/that' line. A line that only teases ("... but guess what?")
+    gives its value to the next line."""
+    import flow_story as FS
+    s = S[k]
+    toks = [FS.norm(w[0]) for w in s.get("words", [])]
+    n = len(toks)
+    if not n:
+        return 0.0
+    low = " ".join(toks)
+    f = s.get("f") or {}
+    q = 0.0
+    q += .25 if 4 <= n <= 14 else (-.2 if n < 4 else 0)
+    q += .1 if n <= 9 else 0
+    q += .25 if toks[0] in GENERIC else 0
+    q += .2 if any(t == "being" or (t.endswith("ing") and len(t) > 4) for t in toks[:3]) else 0
+    q += .2 if any(t in PUNCH for t in toks) else 0
+    q += .15 if f.get("num") else 0
+    q += .15 if (f.get("absol") or f.get("contr")) else 0
+    q += .1 if f.get("second") else 0
+    q -= .3 * min(1, s.get("standalone", 0) * 2)
+    q -= .3 if sum(t in PAST for t in toks) >= 2 else 0
+    q -= .2 if f.get("filler") else 0
+    if any(p in low for p in TEASE) and s["text"].rstrip().endswith("?"):
+        q -= .4
+    if k and S[k - 1]["text"].rstrip().endswith("?") and any(p in " ".join(FS.norm(w[0]) for w in S[k - 1].get("words", []))
+                                                         for p in TEASE):
+        q += .3
+    return q
+
+
+def driver_line(S, i0, i1, fps):
+    """The one line the clip is about. Returns {i, text, at (s), pos (0-1 of the clip), score, late} or None.
+    late = it comes after the first half, so most viewers leave before they hear it (GW-02: posted the Spoken cut,
+    its line came at ~85%, average view 11 s)."""
+    seg = range(i0, i1 + 1)
+    if not len(seg):
+        return None
+    best = max(seg, key=lambda k: _quote_raw(S, k))   # unclamped, so two "1.0" lines still rank
+    q = quote_value(S, best)
+    if q < .45:
+        return None
+    t0, t1 = S[i0]["a"], S[i1]["b"]
+    pos = (S[best]["a"] - t0) / float(max(1, t1 - t0))
+    return dict(i=best, text=S[best]["text"], at=round((S[best]["a"] - t0) / float(fps), 1), pos=round(pos, 2),
+                score=round(q * 100), late=pos > .5)

@@ -16,7 +16,7 @@
   so they come out unsure; new ones won't.
 - Not done: panel "Is this GW-02? Yes/No" card (for now Claude asks in chat). Test: `tests/journal_test.py`.
 
-## Retention plan steps 1-2: whole-clip hold curve + opening check DONE (2026-11-18), offline-tested, engine only (no panel yet)
+## Retention plan steps 1, 2, 8: hold curve + opening check + driver line DONE (2026-11-18), offline-tested, engine only (no panel yet)
 - Plan: `docs/PLAN_RETENTION.md` (14 steps, set order). Real data: 14 Shorts pulled from YouTube Studio, CSV in `FlowTools/data/reference/shorts/`.
 - New `engine/flow_hold.py`: per-second interest from the story line signals, then a predicted curve with 3 zones
   (swipe 0-3 s, post-hook 3-10 s, body). Returns kept3, kept10, end, avg_pct, score, parts (first/middle/body/ending),
@@ -29,7 +29,12 @@
   `best_start` tries a stronger later line (real opener: 4+ words, hook >= .3 or value >= .5) and keeps it if it
   holds 5+ more points at 10 s. Story `win.hold.start_at` = {at, text, kept10, gain}. GW-02 → start at 17.3 s
   ("Would you ever consider…"), +18 points at 10 s.
-- Next: step 8 (driver line). New chat: "read HANDOFF and PLAN_RETENTION, do step 8".
+- Step 8 DONE: `flow_hold.quote_value` (short general claim, punchy verb like pays/wins/kills, number/absolute,
+  "you"; minus he/that, past-tense story beats, filler; a "…but guess what?" tease hands its value to the next line).
+  `driver_line` picks the best line per window → `hold.driver` {text, at, pos, score, late}. Late (> 50%) adds a story
+  note: "Best line comes at 86% … Open on it (Reordered)". Quote value also feeds the hold curve (`s["quote"]`).
+  GW-02 → "People being mad at you pays…" at 86%. Known: "Haters are going to hate" also scores high (a cliché).
+- Next: step 9 (auto Reordered: open on the driver line). New chat: "read HANDOFF and PLAN_RETENTION, do step 9".
 
 ## Panel stuck on "Checking…" after reopen FIXED (2026-11-18 05:17), mock-tested (main_run_test 4c), needs panel reopen
 - Cause: a `status` check hung in `scriptapp` (Resolve connect, right after Resolve restarted). flow_freeze reported it

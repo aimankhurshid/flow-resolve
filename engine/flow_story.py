@@ -803,12 +803,17 @@ def run(data, p):
     else:
         windows = [score_window(S, 0, len(S) - 1, fps, typ, W8, band, goal)]
     med_wps = sorted(s["wps"] for s in S)[len(S) // 2]
+    for k, s_ in enumerate(S):   # quotable value per line feeds the hold curve (plan step 8)
+        s_["quote"] = round(.9 * flow_hold.quote_value(S, k), 3)
     lead = max(0.0, (S[windows[0]["i0"]]["a"] - rng[0]) / fps) if rng else 0.0
     for w in windows:   # whole-clip hold curve per window (docs/PLAN_RETENTION.md steps 1-2)
         w["hold"] = flow_hold.hold(S, w["i0"], w["i1"], fps, med_wps, lead if rng else 0.0)
     wi = min(int(p.get("window", 0)), len(windows) - 1)
     win = windows[wi]
     win["hold"]["start_at"] = flow_hold.best_start(S, win["i0"], win["i1"], fps, min(band[0], 15), med_wps)
+    for w in windows:
+        w["hold"]["driver"] = flow_hold.driver_line(S, w["i0"], w["i1"], fps)
+    drv = win["hold"]["driver"]
     i0, i1 = win["i0"], win["i1"]
     roles, hook_k, bridge_k, pay_k = build_roles(S, i0, i1)
     opts = hook_options(S, i0, i1, goal, typ, fps, None)
@@ -819,6 +824,9 @@ def run(data, p):
     elig = [m for m in modes.values() if m["eligible"] and m["id"] != "E"]
     rec = max(elig, key=lambda m: m["fit"])["id"] if elig else "E"
     notes = []
+    if drv and drv["late"]:
+        notes.append("Best line comes at %d%% (%.0f s): \"%s\". Most viewers leave before it. Open on it (Reordered)."
+                     % (round(drv["pos"] * 100), drv["at"], drv["text"][:80]))
     chosen = forced if forced in modes and modes[forced]["eligible"] else rec
     if forced in modes and not modes[forced]["eligible"]:
         notes.append("Mode %s isn't possible here: %s. Using %s." % (forced, modes[forced]["why"], rec))

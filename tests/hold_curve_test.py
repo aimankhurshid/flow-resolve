@@ -98,4 +98,24 @@ out2 = FS.run({"fps": d["fps"], "start": d["start"], "end": d["end"], "cuts": []
               {"key": "x", "type": "auto", "scope": "whole", "weights": {}})
 t("story win carries start_at", "start_at" in out2["win"]["hold"], list(out2["win"]["hold"]))
 
+# 8. step 8: driver line = the one quotable line, and how late it comes
+dl = H.driver_line(S, 0, len(S) - 1, d["fps"])
+t("gw02 driver line", dl and dl["text"].startswith("People being mad at you pays"), dl)
+t("gw02 driver late (~85%)", dl and dl["late"] and .8 <= dl["pos"] <= .9, dl)
+t("story note says open on it", any("Best line comes at" in n for n in out2["notes"]), out2["notes"])
+t("every window has a driver key", all("driver" in w["hold"] for w in out2["windows"]))
+tease = sents(["We talked about the show for a while.", "Half of them will hate you, but guess what?",
+               "Hate pays the bills."])
+St = FS.feats(FS.segment(tease, 30, []), tease, 30)
+dt = H.driver_line(St, 0, len(St) - 1, 30)
+t("tease gives way to the payoff line", dt and dt["text"].startswith("Hate pays"), dt)
+early = sents(["Nobody gets rich by saving money.", "My dad told me that when I was ten.", "He was right about it."])
+Se = FS.feats(FS.segment(early, 30, []), early, 30)
+de = H.driver_line(Se, 0, len(Se) - 1, 30)
+t("early driver not late", de and de["i"] == 0 and not de["late"], de)
+story = sents(["He said he went there.", "She told me it was fine.", "Then we went home after that."])
+Ss = FS.feats(FS.segment(story, 30, []), story, 30)
+t("plain story beats have no driver", H.driver_line(Ss, 0, len(Ss) - 1, 30) is None,
+  [H.quote_value(Ss, k) for k in range(len(Ss))])
+
 print("hold curve ok" if not fails else "FAIL\n" + "\n".join(fails)); sys.exit(1 if fails else 0)
