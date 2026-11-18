@@ -19,6 +19,7 @@ WEAK_RUN = 3        # dull seconds in a row before it counts as a weak spot
 OPEN_HIT = .03      # extra swipe per second in 0-3 s for each opening problem
 LATE = .3           # a first word later than this (s) is a late start
 START_GAIN = 5      # "start at X s" only when it keeps this many more points at 10 s
+AUD_W = .15         # audio bonus weight (flow_audio.line_bonus -> s["aud"], -1..1); 0 when no audio_sig.json
 STRONG = {"never", "always", "nobody", "everyone", "worst", "best", "only", "secret", "truth", "lied", "crazy",
           "insane", "wild", "million", "billion", "thousand", "hundred", "dollars", "percent", "hate", "love",
           "mad", "pays", "money", "broke", "rich", "fired", "quit", "died", "wrong", "stop", "why", "how"}
@@ -30,13 +31,15 @@ def _clamp(x, lo=0.0, hi=1.0):
 
 def line_value(s, med_wps):
     """How much a sentence gives the viewer (0..1): best of its signals, minus filler / greetings / 'he/that' starts,
-    plus a laugh; a line said much slower than this speaker's normal pace drags."""
+    plus a laugh; a line said much slower than this speaker's normal pace drags. s["aud"] (flow_audio, -1..1) adds
+    a small audio term: excited voice / laugh / pitch spike up, monotone low energy down."""
     f = s.get("f") or {}
     v = max(s.get("hook", 0), s.get("pay", 0), s.get("emo", 0), s.get("spec", 0), s.get("tens", 0), s.get("quote", 0))
     v -= .15 if f.get("filler") else 0
     v -= .25 if f.get("greet") else 0
     v -= .3 * s.get("standalone", 0)
     v += .2 if f.get("laugh") else 0
+    v += AUD_W * s.get("aud", 0)
     if med_wps and s.get("wps", med_wps) < .6 * med_wps:
         v -= .15
     return _clamp(v)

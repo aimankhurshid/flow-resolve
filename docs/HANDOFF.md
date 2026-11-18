@@ -1,5 +1,26 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+## Signals B2: audio signals DONE (2026-11-19), tested + real run on GW-02, not seen in the panel yet
+- New `engine/flow_audio.py`. Extract (FlowEnv venv only): `venv/bin/python engine/flow_audio.py <audio.wav>` ->
+  `audio_sig.json` next to it, per second: `db` (energy), `voiced`, `f0` + `pr` (median pitch / p90-p10 range,
+  semitones, parselmouth), `rate` (syllables/s, intensity peaks), `laugh` / `clap` / `shout` (PANNs
+  Cnn14_DecisionLevelMax, framewise), `arousal` (emotion2vec_plus_base, 3 s windows every 2 s; 4 s/4 s over 10 min).
+  Every model is optional (a failure just leaves its keys out). GW-02 (59 s): ~35 s total on MPS, 1.3 GB RAM.
+- Models: `FlowTools/models/panns/` (313 MB), `FlowTools/models/hf/` (emotion2vec, ~1.1 GB incl. a stale partial
+  blob). New venv packages: praat-parselmouth, panns_inference, librosa, soundfile, funasr (omegaconf went 2.4 -> 2.3.1;
+  whisperx still imports).
+- When it runs: `flow_engine.audio_sig(d, start=True)` launches it detached (no wait, offline) after Analyze, after
+  episode transcribe (`mtranscribe`) and on the first Story run of an older source. `audio_sig.log` in the cache dir;
+  one run per 30 min max.
+- Hold curve: `flow_story.run` sets `s["aud"] = flow_audio.line_bonus(...)` (-1..1: excite z-score of energy / pitch
+  range / arousal / rate vs this source's own speech, +.25 pitch spike, +.5 laugh/applause on the line or 1.5 s after,
+  -.4 monotone low energy). `flow_hold.line_value` adds `AUD_W (.15) * aud`. No audio_sig.json = no change.
+  Not used yet in `hold_for_segments` (made cuts' watch %).
+- GW-02 result: tiny change, as meant (kept3 53.5 -> 53.0, kept10 28.2 -> 27.9, avg 19.8 -> 19.8, same weak spots and
+  driver). Top audio lines: "Thank you, sir." +.42, "George Washington." +.30; "That's right, that's what he said." -.25.
+  No laughter / applause in GW-02 (max .007). Weight gets refit in B5 / retention step 6.
+- Test: `tests/audio_sig_test.py` (pure parts + a synthetic wav through parselmouth when FlowEnv is mounted).
+
 ## Most Replayed peaks -> clips DONE (2026-11-19), offline-tested, not run on a real episode with a graph yet
 - `flow_episode.replay_peaks`: heatmap bars >= 0.55 merged into peaks, widened 8 s before (setup) / 6 s after,
   snapped to whole sentences, 15-45 s, best first. `cmd_episode`: a peak a found clip already covers tags that clip

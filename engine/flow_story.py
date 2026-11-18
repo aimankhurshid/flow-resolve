@@ -805,6 +805,12 @@ def run(data, p):
     med_wps = sorted(s["wps"] for s in S)[len(S) // 2]
     for k, s_ in enumerate(S):   # quotable value per line feeds the hold curve (plan step 8)
         s_["quote"] = round(.9 * flow_hold.quote_value(S, k), 3)
+    sig = data.get("audio_sig")
+    if sig:   # audio signals (signals plan B2): small per-line bonus; audio.wav time = (frame - timeline start) / fps
+        import flow_audio
+        t0 = data.get("start", 0)
+        for s_ in S:
+            s_["aud"] = flow_audio.line_bonus(sig, (s_["a"] - t0) / fps, (s_["b"] - t0) / fps)
     lead = max(0.0, (S[windows[0]["i0"]]["a"] - rng[0]) / fps) if rng else 0.0
     for w in windows:   # whole-clip hold curve per window (docs/PLAN_RETENTION.md steps 1-2)
         w["hold"] = flow_hold.hold(S, w["i0"], w["i1"], fps, med_wps, lead if rng else 0.0)

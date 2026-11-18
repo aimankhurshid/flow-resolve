@@ -850,6 +850,7 @@ def cmd_analyze(args):
     data = {"fps": fps, "start": t0, "end": t.GetEndFrame(), "cuts": cuts, "words": words, "proxy": proxy}
     json.dump(data, open(wf, "w"))
     emit("analyzed", key=key, timeline=t.GetName(), cached=False, **data)
+    audio_sig(d, start=True)
 
 
 # ---------------------------------------------------------------- plan
@@ -3251,6 +3252,25 @@ def cmd_scratch(args):
 
 
 # ---------------------------------------------------------------- story
+def audio_sig(d, start=False):
+    """audio_sig.json of a cache dir (signals plan B2), or None. start=True launches flow_audio.py in the FlowEnv
+    venv in the background (detached, offline) when audio.wav exists and the json doesn't; never waits."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import flow_audio
+    sig = flow_audio.load(d)
+    wav = os.path.join(d, "audio.wav")
+    lg = os.path.join(d, "audio_sig.log")
+    busy = os.path.exists(lg) and time.time() - os.path.getmtime(lg) < 1800   # one run at a time
+    if start and sig is None and not busy and os.path.exists(wav) and os.path.exists(ENV + "/venv/bin/python"):
+        try:
+            subprocess.Popen([ENV + "/venv/bin/python", os.path.abspath(flow_audio.__file__), wav],
+                             stdout=subprocess.DEVNULL, stderr=open(lg, "w"),
+                             start_new_session=True, env=dict(os.environ, HF_HOME=TOOLS + "/models/hf"))
+        except OSError:
+            pass
+    return sig
+
+
 def cmd_story(params):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import importlib, flow_story
@@ -3260,6 +3280,7 @@ def cmd_story(params):
     if not os.path.exists(wf):
         fail("No transcript for this timeline yet. Press Analyze first.")
     data = json.load(open(wf))
+    data["audio_sig"] = audio_sig(os.path.join(CACHE, key), start=True)   # first story run starts it, later runs use it
     out = flow_story.run(data, params)
     if out.get("error"):
         fail(out["error"])
@@ -3373,6 +3394,7 @@ def cmd_mtranscribe(args):
     data = {"file": path, "duration": dur, "words": words, "segments": segs, "made": time.time()}
     json.dump(data, open(tf, "w"))
     emit("transcribed", key=key, cached=False, file=path, duration=dur, words=len(words), segments=len(segs))
+    audio_sig(d, start=True)
 
 
 def loudness(wav, step=0.5, sr=16000):
