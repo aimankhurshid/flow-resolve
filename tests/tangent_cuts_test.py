@@ -43,4 +43,12 @@ t("no trim when it ends strong", H.end_trim([[w, i * .35, i * .35 + .3] for i, w
     "So we talked for a while about it. Then he said one thing. Nobody gets rich by saving money!".split())],
     {"start": 0, "end": 7.0}) is None)
 
+# step 12: predicted watch per made cut, best version marked
+segsA = FE.plan_segments("spoken", clip, W, 24)
+segsC = FE.plan_segments("reorder", clip, W, 24)
+hA, hC = H.hold_for_segments(W, segsA, 24), H.hold_for_segments(W, segsC, 24)
+t("Reordered predicted to hold better than Spoken (GW-02)", hA and hC and hC["avg_pct"] > hA["avg_pct"] + 5, (hA and hA["avg_pct"], hC and hC["avg_pct"]))
+items = H.mark_best([dict(id="C1", watch=hA["avg_pct"]), dict(id="C1", watch=hC["avg_pct"]), dict(id="C2", watch=30)])
+t("best marked per clip", [m.get("best") for m in items] == [False, True, None], items)
+
 print("tangent cuts ok" if not fails else "FAIL\n" + "\n".join(fails)); sys.exit(1 if fails else 0)

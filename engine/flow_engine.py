@@ -4182,6 +4182,12 @@ def cmd_clips_make(args):
                          "tags": c.get("tags", []), "why": c.get("why", []), "start": c["start"], "end": c["end"],
                          "cuts": c.get("cuts") or [], "auto": c["id"] in auto_ids, "mode": mode,
                          "applied": mode == "cut" and bool(c.get("cuts")), "markers": nmark, "sig": sig})
+            try:   # predicted watch for this cut (retention plan step 12): the panel marks the version to post
+                hh = FH.hold_for_segments(words, segs, cfps)
+                if hh:
+                    made[-1].update(watch=hh["avg_pct"], kept10=hh["kept10"])
+            except Exception as e:
+                log("Watch estimate skipped: %s" % e)
     finally:
         try:
             mp.SetCurrentFolder(prev_folder)
@@ -4192,6 +4198,7 @@ def cmd_clips_make(args):
                 p.SetCurrentTimeline(orig)
             except Exception:
                 pass
+    FH.mark_best(made)
     save()
     old = _jload(os.path.join(EPI, key, "made.json"), [])
     names = {m["timeline"] for m in made}

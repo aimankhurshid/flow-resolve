@@ -360,3 +360,32 @@ def end_trim(words, clip, F=100):
     k = loop_end(S, 0, len(S) - 1)
     end = S[k]["b"] / float(F)
     return round(end, 2) if float(clip["end"]) - end >= 1.0 else None
+
+
+# ---------------------------------------------------------------- which cut to post (plan step 12)
+def hold_for_segments(words, segs, fps, F=100):
+    """Hold curve of a made cut: the words inside each piece, laid end to end in play order (pieces are source
+    frames at fps). Returns hold() dict or None."""
+    out, t = [], 0.0
+    for a, b in segs:
+        a_s, b_s = a / float(fps), b / float(fps)
+        for w in words:
+            if w[1] >= a_s - .02 and w[2] <= b_s + .02 and w[0].strip():
+                out.append([w[0], t + (w[1] - a_s), t + (w[2] - a_s)])
+        t += b_s - a_s
+    S = _sents_of(out, 0, t + 1, F)
+    return hold(S, 0, len(S) - 1, F) if S else None
+
+
+def mark_best(items):
+    """items: made dicts with id + watch. Sets best=True on the highest watch per clip id (only when 2+ versions)."""
+    by = {}
+    for m in items:
+        if m.get("watch") is not None:
+            by.setdefault(m["id"], []).append(m)
+    for g in by.values():
+        if len(g) > 1:
+            top = max(g, key=lambda m: m["watch"])
+            for m in g:
+                m["best"] = m is top
+    return items

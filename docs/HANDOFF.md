@@ -23,7 +23,7 @@
   so they come out unsure; new ones won't.
 - Not done: panel "Is this GW-02? Yes/No" card (for now Claude asks in chat). Test: `tests/journal_test.py`.
 
-## Retention plan steps 1, 2, 3, 8, 9: hold curve, opening check, panel bars, driver line, auto Reordered DONE (2026-11-18), offline-tested, engine only (no panel yet)
+## Retention plan steps 1-3, 8-12: hold curve, opening check, panel bars, driver line, auto Reordered, tangent cuts, loop end, post pick DONE (2026-11-18), offline-tested, engine only (no panel yet)
 - Plan: `docs/PLAN_RETENTION.md` (14 steps, set order). Real data: 14 Shorts pulled from YouTube Studio, CSV in `FlowTools/data/reference/shorts/`.
 - New `engine/flow_hold.py`: per-second interest from the story line signals, then a predicted curve with 3 zones
   (swipe 0-3 s, post-hook 3-10 s, body). Returns kept3, kept10, end, avg_pct, score, parts (first/middle/body/ending),
@@ -51,7 +51,18 @@
   chips, "Best line at N%" (late = use Reordered), "Start at X s". The old 6 bars sit under "Details". The summary
   shows "watch ~N%". Test: `tests/hold_panel_test.js` (real engine output for GW-02). Not on Find clips rows yet.
 - LIVE CHECK for Aiman: open a clip → Story tab → Run. Look at the 4 bars + curve, click a red spot.
-- Next: step 10 (cut tangents). New chat: "read HANDOFF and PLAN_RETENTION, do step 10".
+- Step 10 DONE: `flow_hold.tangent_cuts` (lines in slow spots, tangent/filler phrases, plain acks), merged with the
+  learned cuts in `clips_make` (`merge_cuts`, 45% cap). Never cut: the first line, the best line, its setup (up to 3
+  lines back that share words with it), questions/names, protected words. GW-02: cuts "I don't know. I think I might
+  have made that up." + "No, sir. Talking about, like, Trump… you know what I'm saying?" + short acks.
+- Step 11 DONE: `loop_end` / `end_trim`: drop trailing outros/acks, end on the last strong line. Used in `auto_order`
+  (tail) and on every made clip's end (only if it stays >= 10 s). GW-02 Reordered ends on "Haters are going to hate".
+- Step 12 DONE: `clips_make` adds `watch` (predicted avg %) + `kept10` per made version via `hold_for_segments`.
+  `mark_best` sets `best` per clip. The review rows show "watch ~N%" + a "post this" chip. GW-02: Spoken 20% vs
+  Reordered 36%. Tests: `tests/tangent_cuts_test.py`, `tests/variant_pick_test.js`.
+- LIVE CHECK for Aiman (Find clips): Analyze GW source → tick Spoken + Reordered → Make timelines → the review rows
+  show "watch ~N%" and "post this"; open the Reordered one: it should open on the best line and end on the punchline.
+- Next: step 4 (slow-spot fixes), step 5 (captions use the curve), then prove it on 5-6 posted clips (journal).
 
 ## Panel stuck on "Checking…" after reopen FIXED (2026-11-18 05:17), mock-tested (main_run_test 4c), needs panel reopen
 - Cause: a `status` check hung in `scriptapp` (Resolve connect, right after Resolve restarted). flow_freeze reported it

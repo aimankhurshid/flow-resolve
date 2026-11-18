@@ -1566,7 +1566,7 @@ $('fdRnGo').onclick=async()=>{const m=fd.made[fd.cur];const name=$('fdRnName').v
 // review queue
 function fdRev(){const all=fd.made;$('fdRevCard').style.display=all.length?'block':'none';
   const box=$('fdRev');box.innerHTML='';all.forEach((m,i)=>{const d=document.createElement('div');d.className='rev'+(i===fd.cur?' sel':'');
-    d.innerHTML='<span class="nm" title="'+esc(m.timeline)+'">'+esc(m.timeline)+'</span><span class="hint">'+Math.round(m.dur)+' s</span><input class="rs" style="width:110px" placeholder="reason" value="'+esc(m.reason||'')+'">'
+    d.innerHTML='<span class="nm" title="'+esc(m.timeline)+'">'+esc(m.timeline)+'</span><span class="hint">'+Math.round(m.dur)+' s'+(m.watch!=null?' · watch ~'+Math.round(m.watch)+'%':'')+'</span>'+(m.best?'<span class="chip smart" title="Highest predicted watch of this clip\'s versions">post this</span>':'')+'<input class="rs" style="width:110px" placeholder="reason" value="'+esc(m.reason||'')+'">'
       +'<button class="o">Open</button><button class="d" title="Delete this timeline from Resolve">Delete</button><button class="k '+(m.status==='keep'?'on':'')+'">Keep</button><button class="s '+(m.status==='skip'?'on':'')+'">Skip</button><button class="f '+(m.status==='fix'?'on':'')+'">Fix</button>';
     const set=st=>fdReview(i,st);
     d.querySelector('.o').onclick=async()=>{fd.cur=i;const r=await runJob('clip_open',{timeline:m.timeline});if(!r||r.type!=='clip_opened')log('Could not open it.');fdRev()};
