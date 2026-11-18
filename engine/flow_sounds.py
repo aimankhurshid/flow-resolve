@@ -17,7 +17,8 @@ import numpy as np
 
 SR = 22050
 HOP = 0.02                      # 20 ms frames
-HIT_MIN, HIT_MAX = .08, 2.5     # seconds
+HIT_MIN, HIT_MAX = .3, 2.5      # seconds (shorter = clicks / leftover voice, not a sound effect)
+HIT_DB = -28                    # a real sound effect is loud: mean level of the hit at least this
 HIT_JUMP = 3.0                  # x the running background level
 SFX_SIM = .965                  # spectral cosine for "same sound"
 BED_SIM = .72                   # chromaprint bit match for "same music"
@@ -164,6 +165,8 @@ def short_sounds(bg, short_id, channel, fpcalc):
         out["bed"] = dict(short=short_id, channel=channel, fp=chroma(fpcalc, bg), dur=len(a) / sr, src=bg)
     for s, e in find_hits(a, sr):
         seg = a[int(s * sr):int(e * sr)]
+        if not len(seg) or 20 * np.log10(np.sqrt((seg ** 2).mean()) + 1e-9) < HIT_DB:
+            continue
         out["hits"].append(dict(short=short_id, channel=channel, a=s, b=e, dur=e - s, sig=spectrum_sig(seg, sr), src=bg))
     return out
 

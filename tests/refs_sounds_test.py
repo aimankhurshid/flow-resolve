@@ -55,7 +55,7 @@ if np is not None:
     for s0 in (1.0, 4.0):                                         # two identical whooshes
         i = int(s0 * sr)
         n = int(.4 * sr)
-        a[i:i + n] += .6 * np.sin(2 * math.pi * (800 + 2000 * np.linspace(0, 1, n)) * tt[:n]) * np.hanning(n)
+        a[i:i + n] += .8 * np.sin(2 * math.pi * (800 + 2000 * np.linspace(0, 1, n)) * tt[:n]) * np.hanning(n)
     hits = S.find_hits(a.astype(np.float32), sr)
     t("two hits found", len(hits) == 2 and abs(hits[0][0] - 1.0) < .1 and abs(hits[1][0] - 4.0) < .1, hits)
     sig = lambda s0, e0, x=a: dict(short=str(s0), channel="c", dur=e0 - s0, sig=S.spectrum_sig(x[int(s0 * sr):int(e0 * sr)], sr))
