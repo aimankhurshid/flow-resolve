@@ -28,7 +28,10 @@
   of people on the other side of the fence" -.40 (topic jumps).
 - Test: `tests/text_sig_test.py` (pure parts + real extract on the GW-02 fixture when FlowEnv + model are there).
 - Part 1 check (same day): offline `story` on GW-02 with audio + vision = 52.4 / 27.7 / 19.6, aud/vis on all 31 lines;
-  `audio_sig(d, start=True)` on a temp copy wrote audio_sig.json + .log. Live panel check still waiting on Aiman.
+  `audio_sig(d, start=True)` on a temp copy wrote audio_sig.json + .log. Live: Aiman ran Story on SLP-01 Dream guest v1
+  (cache 58318e98c8db, not GW-02): card OK, 36 / 19 / 23 = first run, no signals yet; text + audio jobs then finished
+  in the background (text 28 s, audio ~100 s). Offline with them: 37.0 / 19.4 / 23.6 (text adds ~0: 9 lines, no link
+  >= .4). No vision there (no pv_src.mp4 yet). Second-Run screenshot still to check.
 
 ## Signals B3: vision signals DONE (2026-11-19), tested + real run on GW-02, not seen in the panel yet
 - New `engine/flow_vision.py`. Extract (FlowEnv venv): `venv/bin/python engine/flow_vision.py <video> <out.json>` ->
