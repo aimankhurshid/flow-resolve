@@ -57,7 +57,7 @@ t("slow talk: word-by-word gets a bonus", fast and all(x["bonus"] >= 10 for x in
 t("slow talk: word-by-word outranks plain fade",
   min(rs.index(x) for x in fast) < [x["name"] for x in rs].index("Minimal Fade"), [x["name"] for x in rs])
 sug = E.suggest_caption_styles(drv, fps, st, "", 4, c_drv)
-t("best pick says where it sits", "here: best line" in sug[0]["why_best"], sug[0].get("why_best"))
+t("best pick: punch style, reason says best line", "best line" in sug[0]["reason"], sug[0])
 
 # 3. hooks: fit + stayed gain; not at 0 s = no gain + a note
 cat = [{"id": 1, "family": "Shine", "start": 0, "end": 42, "layers": [[0, 42, 3, "Minimal Word Slide Up", "Let's be", 0.2122],

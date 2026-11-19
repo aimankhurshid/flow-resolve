@@ -159,6 +159,7 @@
   (default when the clip has no saved height and the look isn't Pack), hook at 0 s.
   Known gap: Hook ↑ still places the hook at its words' time; frame 1 is only enforced by ranking + the note.
   Tests: `tests/curve_captions_test.py`, `tests/word_edit_test.js`.
+- Step 5 seen live 2026-11-19 on GW-02 Spoken 56s ORDC v3 v1: "Here: best line", punch styles top (Inverted Pop Slide, Border Scale Up, Glow Slide Down), hooks say "not at 0 s". Caption list was empty before: styles_index.json never existed, now falls back to style_catalog.json.
 - LIVE CHECK (step 5): Captions tab -> Make caption plan (Words = Auto): captions are 2 words, a bit above the
   lower third. Word editor: select the first 3-4 words -> Hook ↑: "+N viewers at 3 s"; select the best line -> caption
   "★ Best fit" says "here: best line" and a pop/glow style is on top.

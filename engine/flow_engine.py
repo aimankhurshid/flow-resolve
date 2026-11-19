@@ -5254,10 +5254,7 @@ def suggest_caption_styles(words, fps, styles, current="", limit=4, ctx=None):
     out = rank_caption_styles(words, fps, styles, current, ctx)
     n = len(words)
     said = max(0.01, (max(int(w[2]) for w in words) - int(words[0][1])) / float(fps or 30))
-    chosen = _pick_suggestions(out, n, said, limit)
-    if chosen and ctx and ctx.get("why"):
-        chosen[0]["why_best"] += " · here: " + ", ".join(ctx["why"])
-    return chosen
+    return _pick_suggestions(out, n, said, limit)   # where it sits (ctx.why) is shown once, from effect_suggest.where
 
 
 FAST_MOTION = ("word", "letter", "typewriter")      # word-by-word reveals keep a slow stretch moving
