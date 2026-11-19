@@ -1188,7 +1188,7 @@ def clone(el, old_start, start, dur):
     ids = {}
     el = re.sub(UUID_RE, lambda m: ids.setdefault(m.group(0), str(uuid.uuid4())), el)
     el = el.replace("<Start>%d</Start>" % old_start, "<Start>%d</Start>" % start, 1)
-    return re.sub(r"<Duration>\d+</Duration>", "<Duration>%d</Duration>" % dur, el, 1)
+    return re.sub(r"<Duration>\d+</Duration>", "<Duration>%d</Duration>" % dur, el, count=1)
 
 
 def clip_elements(xml):
@@ -1430,10 +1430,15 @@ def replace_old_builds(p, nt, name, last=None):
         return name, []
     names = [t.GetName() for t in old]
     keep = last if last in names else max(names, key=lambda x: int(re.search(r"v(\d+)$", x).group(1)))
+    copies = set()
+    for t in old:
+        for n in range(1, t.GetTrackCount("video") + 1):
+            copies |= hook_copy_names(t.GetItemListInTrack("video", n))
     if not p.GetMediaPool().DeleteTimelines(old):
         log("Couldn't delete the older build(s); the new one is %s." % name)
         return name, []
     gone = [x for x in names if not timeline_by_name(p, x)]
+    drop_unused_hook_copies(p, copies)        # the new build has fresh copies; the old build's ones are unused now
     if keep in gone and nt.SetName(keep) is not False and nt.GetName() == keep:
         name = keep
     return name, gone
@@ -1758,6 +1763,45 @@ def drop_top_empty_tracks(t, floor=1):
             break
         n += 1
     return n
+
+
+HOOK_TEMPLATE = re.compile(r"^FLOW hook #\d+$")     # the library's own templates: never deleted
+
+
+def hook_copy_names(items):
+    """Names of the FLOW hook copies these timeline items come from (the media pool timeline each one plays)."""
+    out = set()
+    for it in items or []:
+        try:
+            m = it.GetMediaPoolItem()
+            nm = (m.GetName() if m else "") or ""
+        except Exception:
+            nm = ""
+        if HOOK_LIB.search(nm) and not HOOK_TEMPLATE.match(nm):
+            out.add(nm)
+    return out
+
+
+def drop_unused_hook_copies(p, names):
+    """Delete FLOW's own hook copies (GW hook 15 #3 ...) that no timeline uses any more (Resolve's Usage = 0, which
+    matched every real placement when checked 2026-11-19). Each Hook up / Rebuild makes a fresh copy, so without this
+    every Remove hook and every Rebuild left one behind (39 orphans found). Templates (FLOW hook #N) are never touched.
+    Returns the names deleted (read back)."""
+    gone = []
+    for nm in sorted(set(names or [])):
+        if not HOOK_LIB.search(nm) or HOOK_TEMPLATE.match(nm):
+            continue
+        t = timeline_by_name(p, nm)
+        m = t.GetMediaPoolItem() if t else None
+        if not m or str(m.GetClipProperty("Usage")).strip() != "0":
+            continue
+        try:
+            p.GetMediaPool().DeleteTimelines([t])
+        except Exception:
+            continue
+        if not timeline_by_name(p, nm):
+            gone.append(nm)
+    return gone
 
 
 def hook_tracks_for(t, n, a, b):
@@ -4144,6 +4188,21 @@ def existing_make(made, tl_names, cid, variant):
     return None
 
 
+VARIANT_LABEL = {"spoken": "As spoken", "context": "With context", "reorder": "Reordered"}
+VARIANT_NONE = {"context": "no setup line before it", "reorder": "no better order found"}
+
+
+def _clip_from_id(by_id, cid):
+    """An episode clip picked by id (CLI), shaped like the panel sends it: its setup is the found one unless unclear
+    (same rule as the panel's fdSetup)."""
+    c = dict(by_id.get(cid) or {"id": cid})
+    cx = c.get("context") if isinstance(c.get("context"), dict) else {}
+    if not c.get("setup") and cx.get("setup") and cx.get("conf") != "unclear":
+        c["setup"] = cx["setup"]
+    c.setdefault("title", c.get("hook", "")[:40] if "start" in c else "")
+    return c
+
+
 def cmd_clips_make(args):
     """Find clips, step 3: one timeline per clip (and per variant) in the 'FLOW / Clips' bin. They only
     reference the footage already in the media pool, so they use its proxies and cost no render."""
@@ -4154,6 +4213,10 @@ def cmd_clips_make(args):
     if not ep or not tr:
         fail("Analyze the episode first.")
     wanted = args.get("clips") or []
+    by_id = {c.get("id"): c for c in ep.get("clips") or []}
+    wanted = [_clip_from_id(by_id, c) if isinstance(c, str) else c for c in wanted]   # CLI: plain ids ok
+    if any("start" not in c for c in wanted):
+        fail("Unknown clip id(s): %s." % ", ".join(str(c.get("id")) for c in wanted if "start" not in c))
     variants = args.get("variants") or ["spoken"]
     if not wanted:
         fail("No clips ticked.")
@@ -4232,7 +4295,7 @@ def cmd_clips_make(args):
     # again (it made a copy and moved the first one to Old). remake:true (he said "make again anyway") skips the check.
     prev_made = _jload(os.path.join(EPI, key, "made.json"), []) or []
     tl_names = {p.GetTimelineByIndex(k).GetName() for k in range(1, p.GetTimelineCount() + 1)}
-    same = []
+    same, none = [], []
     mp.SetCurrentFolder(review)
     _t0 = clean_tag(args.get("tag")) or get_tag(ep["file"])
     if _t0:      # new clips are numbered in pick order (S01 first), not in the order the loop reaches them
@@ -4243,8 +4306,9 @@ def cmd_clips_make(args):
             emit("progress", stage="timelines", pct=int(100 * (n - 1) / len(todo)))
             cc = c if mode == "cut" else {k: x for k, x in c.items() if k != "cuts"}   # suggest / off: footage stays whole
             segs = FE.plan_segments(v, cc, words, cfps, tighten=args.get("tighten", True), pace=args.get("pace"), laughs=laughs)
-            if not segs:
-                continue    # this variant doesn't exist for this clip (no setup / no order)
+            if not segs:    # this variant doesn't exist for this clip (no setup / no order): say so, don't just vanish
+                none.append({"id": c["id"], "variant": v, "why": VARIANT_NONE.get(v, "nothing to make")})
+                continue
             sig = make_sig(segs, shape, fitmode, args, mode)
             prev = existing_make(prev_made, tl_names, c["id"], v)
             if prev and not args.get("remake") and prev.get("sig") in (None, sig):
@@ -4330,8 +4394,10 @@ def cmd_clips_make(args):
     json.dump([m for m in old if m["timeline"] not in names] + made, open(os.path.join(EPI, key, "made.json"), "w"))
     if same:
         log("Already made (still in the project, same settings): %s. Not made again." % ", ".join(m["timeline"] for m in same))
+    if none:
+        log("Not made: %s." % "; ".join("%s %s (%s)" % (x["id"], VARIANT_LABEL.get(x["variant"], x["variant"]), x["why"]) for x in none))
     emit("clips_made", key=key, made=made, failed=bad, folder=CLIPS_BIN + " / " + REVIEW_BIN, warn=sorted(warn), learn=learn,
-         archived=archived, same=same)
+         archived=archived, same=same, none=none)
 
 
 def cmd_clip_review(args):
@@ -5816,8 +5882,10 @@ def take_off_hook(p, t, rec, pf=None):
                 hook_items.append(it)
             elif rec and it.GetStart() in rec.get("off", []) and not it.GetClipEnabled():
                 back.append(it)                     # captions the hook hid: back on
+    copies = hook_copy_names(hook_items)
     if hook_items and not t.DeleteClips(hook_items):
         fail("Resolve couldn't remove the hook clips.")
+    take_off_hook.dropped = drop_unused_hook_copies(p, copies)
     for it in back:
         it.SetClipEnabled(True)
     if rec:

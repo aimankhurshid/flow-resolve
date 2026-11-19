@@ -1,6 +1,12 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
 
+## E2E run on George washington.mp4 DONE (2026-11-19), engine CLI against Resolve, full list in docs/E2E_RUN_2026-11-19.md
+- Steps 1-6 all ran (episode, clips_make, keep, analyze, autocap plan+build 60/60, story + markers, effect_suggest, hook_apply/remove, clip_open). Scratch `E2E-*` timelines deleted (82 timelines again).
+- Fixed + tests: hook copy timelines were never deleted (Remove hook, every Rebuild: 39 orphans `GW hook N #k` in the project, Usage 0; NOT deleted, ask Aiman) -> `drop_unused_hook_copies` (`tests/hook_copy_cleanup_test.py`, live OK); clips_make skipped versions are now reported ("Not made: C01 With context (no setup line before it)") and accepts plain clip ids (`tests/clips_make_ids_test.py`); `re.sub` DeprecationWarning in `clone`.
+- Open, from the list: (5 HIGH) clip analyze lost the opening words "As a president?" and squashed "I don't know." to frame 4; (6) story "filler" cut removes the setup of the chosen hook; (7) story_apply markers go on the clean clip, not the build; 8-11 low.
+- Not checked live: yellow "Captions are on" bar (panel window not capturable). Aiman: open a clean clip with a build, look for the bar.
+
 ## "Captions are on X" banner DONE (2026-11-19), mock-tested, needs a live look
 - Aiman: on the clean clip the panel draws captions live but Resolve shows none; he had to hunt for the build in the pool.
 - `open_timeline` (status) now adds `open_build` = the clip's captioned build (plan.json `built`, else the newest).
