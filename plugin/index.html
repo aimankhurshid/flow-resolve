@@ -143,6 +143,7 @@ body{padding-bottom:26px}
 <div id="last" title="Latest message (full history: Captions tab > Log)">Ready.</div>
 <header><b>FLOW</b><button id="tabFind" class="on">Find clips</button><button id="tabClip">Captions</button><button id="tabCamp">Campaigns</button><span id="st">Checking…</span><span style="flex:1"></span><button id="mkClip" class="pri">Make clip</button><button id="refresh">Refresh</button></header>
 <div id="mc" style="display:none;position:sticky;top:0;z-index:5;padding:8px 14px;background:#1d2a44;border-bottom:1px solid #3b5a99;align-items:center;gap:10px;font-size:13px"><span id="mcTxt" style="flex:1"></span><button class="pri" id="mcGo">Continue</button><button id="mcX">Cancel</button></div>
+<div id="capOn" style="display:none;position:sticky;top:0;z-index:5;padding:8px 14px;background:#3a2f12;border-bottom:1px solid #b8901f;align-items:center;gap:10px;font-size:13px"><span id="capOnTxt" style="flex:1"></span><button class="pri" id="capOnGo">Open captioned timeline</button></div>
 <main>
 <div id="followBar" style="display:none"></div>
 <div class="col" id="left">
@@ -439,7 +440,12 @@ async function status(opt){const s=await runJob('status',{});if(!s||s.error)retu
   if(s.type==='error'){$('st').textContent='Engine not reachable';return s}
   curProj=s.project||'';curTl=s.timeline||null;curKey=s.key||null;curCached=!!s.cached;if(s.resolve)lastOpen={key:s.open_key||null,kind:s.open_kind||'clip',tl:s.base||s.timeline};
   $('st').textContent=(s.resolve?s.project+' › '+s.timeline:'Resolve not reachable')+(s.env?'':' · FlowEnv not mounted');
-  if(!(opt&&opt.noFollow))follow(s);return s}
+  capOn(s);if(!(opt&&opt.noFollow))follow(s);return s}
+// the clean clip is open but its captions are on a build (engine: open_build): say which one, one click opens it
+function capOn(s){const b=s&&s.resolve&&s.open_kind==='clip'&&s.open_build,el=$('capOn');el.style.display=b?'flex':'none';if(!b)return;
+  $('capOnTxt').innerHTML='This is the clean clip (no captions). Captions + hooks are on <b>'+esc(b)+'</b>.';
+  $('capOnGo').onclick=async()=>{$('capOnGo').disabled=true;const r=await runJob('clip_open',{timeline:b});$('capOnGo').disabled=false;
+    if(r&&r.type==='clip_opened'){log('Opened '+r.timeline+'.');await status()}else log('Could not open '+b+'.')}}
 // the panel always works on the timeline Resolve has open. If that is not what was analyzed, analyze it first
 // (a saved transcript loads instantly), instead of doing nothing.
 async function ensureAnalysis(sync){if(sync||!analysis)await status({noFollow:true});

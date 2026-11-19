@@ -1,5 +1,12 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
+
+## "Captions are on X" banner DONE (2026-11-19), mock-tested, needs a live look
+- Aiman: on the clean clip the panel draws captions live but Resolve shows none; he had to hunt for the build in the pool.
+- `open_timeline` (status) now adds `open_build` = the clip's captioned build (plan.json `built`, else the newest).
+  Panel: yellow bar at the top "This is the clean clip (no captions). Captions + hooks are on <name>." +
+  **Open captioned timeline** (runs `clip_open`). Gone once the build is open. Test: `tests/cap_on_banner_test.js`.
+
 ## Signals B4: text meaning DONE (2026-11-19), tested + real run on GW-02, not seen in the panel yet
 - New `engine/flow_text.py`. Extract (FlowEnv venv): `venv/bin/python engine/flow_text.py <cache_dir>` -> `text_sig.json`:
   one unit per sentence (same split as `flow_story.segment`, seconds from source start) with `pay` (best cosine to an

@@ -633,7 +633,15 @@ def open_timeline(p, t):
     if FLOW_SUFFIX.search(name):
         b = flow_base(p, t)
         return {"open_kind": "build", "open_key": tl_key(p, b)} if b else {"open_kind": "orphan", "open_key": None}
-    return {"open_kind": "clip", "open_key": tl_key(p, t)}
+    out = {"open_kind": "clip", "open_key": tl_key(p, t)}
+    try:   # the clean clip is open but its captions live on a build: name it so the panel can offer to open it
+        pl = _jload(os.path.join(CACHE, out["open_key"], "plan.json"), {}) or {}
+        bs = clip_builds(p, t)
+        if bs:
+            out["open_build"] = pl["built"] if pl.get("built") in bs else bs[-1]
+    except Exception:
+        pass
+    return out
 
 
 # ---------------------------------------------------------------- analyze
