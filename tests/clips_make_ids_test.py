@@ -32,4 +32,8 @@ src = open(os.path.join(root, "engine", "flow_engine.py")).read()
 ok("none.append(" in src and "same=same, none=none)" in src, "clips_made reports skipped versions")
 ui = open(os.path.join(root, "plugin", "index.html")).read()
 ok("(r.none||[]).forEach" in ui and "' Not made: '" in ui, "panel shows 'Not made: ...'")
+ok("bad_v = [v for v in variants if v not in FE.VARIANT_LABEL]" in src and src.index("bad_v = [") < src.index("p = project()", src.index("def cmd_clips_make")),
+   "unknown version name fails before touching Resolve (E2E part 2: 'reordered' made a 2nd Spoken)")
+import flow_episode as FE
+ok("reordered" not in FE.VARIANT_LABEL and "reorder" in FE.VARIANT_LABEL, "version ids")
 print("clips_make_ids_test OK")

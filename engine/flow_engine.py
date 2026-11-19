@@ -4300,6 +4300,9 @@ def cmd_clips_make(args):
     if any("start" not in c for c in wanted):
         fail("Unknown clip id(s): %s." % ", ".join(str(c.get("id")) for c in wanted if "start" not in c))
     variants = args.get("variants") or ["spoken"]
+    bad_v = [v for v in variants if v not in FE.VARIANT_LABEL]   # 'reordered' made a 2nd Spoken + archived the 1st
+    if bad_v:
+        fail("Unknown version(s): %s (use %s)." % (", ".join(map(str, bad_v)), ", ".join(FE.VARIANT_LABEL)))
     if not wanted:
         fail("No clips ticked.")
     p = project()
@@ -4685,6 +4688,24 @@ def cmd_rename_family(args):
     emit("renamed", renamed=names, old_key=old_key, new_key=new_key, family=list(names.values()))
 
 
+def swap_hook_ids(names):
+    """Hook copies were renamed ('GW hook 6' -> 'XY hook 6'): every saved plan's hook record follows (its id is the copy's
+    name; hook_edit / hook_remove / Rebuild find the copy by it). E2E part 2: after rename_tag, Fix word failed with
+    'Can't find the hook copy SL hook 15'."""
+    if not names:
+        return 0
+    n = 0
+    for fp in glob.glob(os.path.join(CACHE, "*", "plan.json")):
+        o = _jload(fp, None)
+        hooks = o.get("hooks") if isinstance(o, dict) else None
+        if not hooks or not any(isinstance(h, dict) and h.get("id") in names for h in hooks):
+            continue
+        o["hooks"] = [dict(h, id=names[h["id"]]) if isinstance(h, dict) and h.get("id") in names else h for h in hooks]
+        json.dump(o, open(fp, "w"))
+        n += 1
+    return n
+
+
 def cmd_rename_tag(args):
     """Change a tag everywhere: 'GW-01 Reordered' (+ its builds) -> 'XY-01 Reordered', 'GW hook 6' -> 'XY hook 6', and tags.json.
     args: old, new (2-4 letters/digits). Nothing is renamed if the new tag is invalid, unknown old, in use, or any new name is taken."""
@@ -4727,6 +4748,7 @@ def cmd_rename_tag(args):
             done[n] = swap(n)
         else:
             log("Couldn't rename %s." % n)
+    swap_hook_ids({o: n for o, n in done.items() if o.startswith(hpre)})
     d["tags"] = {k: (new if v == old else v) for k, v in d["tags"].items()}
     if old in d["counts"]:
         d["counts"][new] = d["counts"].pop(old)
