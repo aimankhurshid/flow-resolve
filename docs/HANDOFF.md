@@ -6,7 +6,7 @@
 - Fixed + tests: hook copy timelines were never deleted (Remove hook, every Rebuild: 39 orphans `GW hook N #k` in the project, Usage 0; NOT deleted, ask Aiman) -> `drop_unused_hook_copies` (`tests/hook_copy_cleanup_test.py`, live OK); clips_make skipped versions are now reported ("Not made: C01 With context (no setup line before it)") and accepts plain clip ids (`tests/clips_make_ids_test.py`); `re.sub` DeprecationWarning in `clone`.
 - Also fixed (live-checked): (5) clip Analyze lost the first sentence (VAD thr .3 + mc 64, `whisper_clip_cmd`); (6) filler cut capped at 25% of the clip; (7) story markers also go on the captioned build. 38 old orphan hook copies deleted.
 - Still open (low): 8 two "best line" names, 9 review_bias uses long `why` text as chips, 10 speaker_turns 0 vs audio_sig turns, 11 2-word split across clauses, 12 clips_make speed, 13 hook at frame 1.
-- Not checked live: yellow "Captions are on" bar (panel window not capturable). Aiman: open a clean clip with a build, look for the bar.
+- Yellow "Captions are on" bar SEEN LIVE (Claude drove the panel with Aiman's OK, Electron window on the LG screen): shows on clean `GW-01 With context 31s`, **Open captioned timeline** opens the build. Found: the bar stayed ~15 s after the click (status 'busy: Resolve settling'); now hidden at once (`tests/cap_on_banner_test.js`).
 
 ## "Captions are on X" banner DONE (2026-11-19), mock-tested, needs a live look
 - Aiman: on the clean clip the panel draws captions live but Resolve shows none; he had to hunt for the build in the pool.

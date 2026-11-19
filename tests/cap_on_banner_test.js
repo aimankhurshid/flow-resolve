@@ -26,6 +26,15 @@ const R = path.resolve(__dirname, '..');
   await p.click('#capOnGo'); await p.waitForTimeout(500);
   ok('clip_open called', (await p.evaluate(() => window.__calls)).includes('clip_open'));
   ok('banner gone on the build', !(await p.isVisible('#capOn')));
+  // live 2026-11-19: right after the open Resolve is 'settling', status answers busy and the bar stayed ~15 s
+  await p.evaluate(() => { window.__open = 'GW-02 Spoken 56s ORDB v1'; const r = window.flow.run;
+    window.flow.run = async (c, a) => (c === 'status' && window.__busy) ? { type: 'busy', cmd: 'status', holder: 'Resolve settling: it is saving or backing up (10 s)' } : r(c, a) });
+  await p.evaluate(() => document.getElementById('refreshBtn') ? document.getElementById('refreshBtn').click() : 0);
+  await p.evaluate(() => { window.__busy = false }); await p.click('button:has-text("Refresh")'); await p.waitForTimeout(400);
+  ok('banner back on the clean clip', await p.isVisible('#capOn'));
+  await p.evaluate(() => { window.__busy = true }); await p.click('#capOnGo'); await p.waitForTimeout(500);
+  ok('banner hidden at once even while status is busy', !(await p.isVisible('#capOn')));
+  await p.evaluate(() => { window.__busy = false });
   // Find clips > Open Captions lands on the captioned timeline too
   await p.evaluate(() => { window.__open = 'GW-02 Spoken 56s ORDB v1'; window.__calls = []; window.__args = [];
     const r = window.flow.run; window.flow.run = async (c, a) => { window.__args.push([c, a]); return r(c, a) } });

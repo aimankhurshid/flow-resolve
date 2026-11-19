@@ -445,7 +445,7 @@ async function status(opt){const s=await runJob('status',{});if(!s||s.error)retu
 function capOn(s){const b=s&&s.resolve&&s.open_kind==='clip'&&s.open_build,el=$('capOn');el.style.display=b?'flex':'none';if(!b)return;
   $('capOnTxt').innerHTML='This is the clean clip (no captions). Captions + hooks are on <b>'+esc(b)+'</b>.';
   $('capOnGo').onclick=async()=>{$('capOnGo').disabled=true;const r=await runJob('clip_open',{timeline:b});$('capOnGo').disabled=false;
-    if(r&&r.type==='clip_opened'){log('Opened '+r.timeline+'.');await status()}else log('Could not open '+b+'.')}}
+    if(r&&r.type==='clip_opened'){log('Opened '+r.timeline+'.');if(r.build||r.timeline===b)$('capOn').style.display='none';await status()}else log('Could not open '+b+'.')}}
 // the panel always works on the timeline Resolve has open. If that is not what was analyzed, analyze it first
 // (a saved transcript loads instantly), instead of doing nothing.
 async function ensureAnalysis(sync){if(sync||!analysis)await status({noFollow:true});
