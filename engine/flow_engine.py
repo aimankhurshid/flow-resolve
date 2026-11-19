@@ -3806,11 +3806,59 @@ def _alive_made(made):
     return [m for m in made if m.get("timeline") in names]
 
 
+DONE_FILE = os.path.join(TOOLS, "sources_done.json")   # {source key: {file, at, tag, clips: [...], note}}
+
+
+def source_done_info(key):
+    """The 'cut up' record of a source video (Aiman marked it done: its clips were made and posted), or None."""
+    return (_jload(DONE_FILE, {}) or {}).get(key)
+
+
+def mark_used(clips, done):
+    """Clips of a source that's cut up get the 'used' tag when more than half of one overlaps a clip made from it, so
+    Find clips shows what is left (filter chip 'used')."""
+    spans = [(float(c["start"]), float(c["end"])) for c in (done or {}).get("clips", []) if "start" in c and "end" in c]
+    for c in clips:
+        a, b = float(c.get("start", 0)), float(c.get("end", 0))
+        if b > a and any(min(b, y) - max(a, x) > .5 * (b - a) for x, y in spans):
+            c["tags"] = sorted(set(c.get("tags") or []) | {"used"})
+            c["used"] = True
+    return clips
+
+
+def cmd_source_done(args):
+    """Mark a source video as cut up (done=False clears it). Keeps the list of clips made from it, so FLOW still knows
+    after their timelines are deleted in Resolve (Aiman 2026-11-19: 'mark it so that flow knows this source has been
+    cut up')."""
+    key = args.get("key") or (file_key(args["file"]) if args.get("file") else None)
+    if not key:
+        fail("Which video? Send key or file.")
+    ep = _jload(os.path.join(EPI, key, "episode.json"), None) or {}
+    d = _jload(DONE_FILE, {}) or {}
+    if args.get("done", True) is False:
+        d.pop(key, None)
+    else:
+        made = _jload(os.path.join(EPI, key, "made.json"), []) or []
+        old = d.get(key) or {}
+        clips = [{k: m.get(k) for k in ("id", "variant", "timeline", "start", "end", "status", "dur")} for m in made]
+        seen = {(c["id"], c["variant"]) for c in clips}
+        clips += [c for c in old.get("clips", []) if (c.get("id"), c.get("variant")) not in seen]
+        f = ep.get("file") or args.get("file") or old.get("file", "")
+        d[key] = {"file": f, "at": time.time(), "tag": get_tag(f) or old.get("tag", ""), "clips": clips,
+                  "note": str(args.get("note") or old.get("note") or "")[:300]}
+    json.dump(d, open(DONE_FILE, "w"), indent=1)
+    info = d.get(key)
+    log(("Marked cut up: %s (%d clips made)." % (os.path.basename(info["file"]), len(info["clips"]))) if info
+        else "No longer marked cut up.")
+    emit("source_done", key=key, done=bool(info), info=info)
+
+
 def _episode_payload(key):
     ep = _jload(os.path.join(EPI, key, "episode.json"), None)
     if not ep:
         fail("No episode pack yet. Press Analyze episode first.")
-    ep["clips"] = _smart(key) + ep["clips"]
+    ep["done"] = source_done_info(key)
+    ep["clips"] = mark_used(_smart(key) + ep["clips"], ep["done"])
     ep["made"] = _alive_made(_jload(os.path.join(EPI, key, "made.json"), []))
     ep["smart"] = len([c for c in ep["clips"] if c.get("smart")])
     ep["tag"] = get_tag(ep.get("file", "")) or ""   # short tag for this source (panel asks when empty)
@@ -3822,6 +3870,10 @@ def cmd_episode(args):
     words/scene cuts, make contact sheets, and write the pack (episode.txt) that Claude reads in the smart pass."""
     import flow_moments, flow_signals as FS, flow_episode as FE
     path = args.get("file") or source_from_timeline()
+    dn = source_done_info(file_key(path))
+    if dn:
+        log("Heads-up: %s is marked cut up (%s, %d clips made). Clips already used are tagged 'used'."
+            % (os.path.basename(path), time.strftime("%Y-%m-%d", time.localtime(dn.get("at", 0))), len(dn.get("clips", []))))
     cmd_mtranscribe({"file": path, "force": args.get("force")})
     key = file_key(path)
     cmd_moments({"key": key, "top": int(args.get("top", 12)), "keywords": args.get("keywords")})
@@ -6337,7 +6389,7 @@ def cmd_sounds_find(args):
          folder=SND.sdir(TOOLS), top=[dict(file=x["file"], uses=x["uses"]) for x in idx["sfx"][:8] + idx["beds"][:4]])
 
 
-COMMANDS = {"sounds_find": cmd_sounds_find, "refs_pull": cmd_refs_pull, "refs_report": cmd_refs_report, "journal_match": cmd_journal_match, "journal_results": cmd_journal_results, "sync_check": cmd_sync_check, "tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "hook_edit": cmd_hook_edit, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "autocap_next": cmd_autocap_next, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "shape_now": cmd_shape_now, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
+COMMANDS = {"source_done": cmd_source_done, "sounds_find": cmd_sounds_find, "refs_pull": cmd_refs_pull, "refs_report": cmd_refs_report, "journal_match": cmd_journal_match, "journal_results": cmd_journal_results, "sync_check": cmd_sync_check, "tl_from_source": cmd_tl_from_source, "tl_video": cmd_tl_video, "smart_pass": cmd_smart_pass, "effect_suggest": cmd_effect_suggest, "hook_suggest": cmd_hook_suggest, "hook_apply": cmd_hook_apply, "hook_remove": cmd_hook_remove, "hook_edit": cmd_hook_edit, "episode": cmd_episode, "episode_load": cmd_episode_load, "episode_info": cmd_episode_info, "clip_preview": cmd_clip_preview, "clips_make": cmd_clips_make, "clip_review": cmd_clip_review, "keep": cmd_keep, "autocap_next": cmd_autocap_next, "rename_family": cmd_rename_family, "rename_tag": cmd_rename_tag, "proxy_check": cmd_proxy_check, "clip_open": cmd_clip_open, "clip_delete": cmd_clip_delete, "clips_shape": cmd_clips_shape, "shape_now": cmd_shape_now, "clips_post": cmd_clips_post, "textscan": cmd_textscan, "pvsource": cmd_pvsource, "mtranscribe": cmd_mtranscribe, "moments": cmd_moments, "status": cmd_status, "analyze": cmd_analyze, "plan": cmd_plan, "build": cmd_build, "apply": cmd_apply, "preview": cmd_preview, "story": cmd_story, "story_apply": cmd_story_apply, "export_info": cmd_export_info, "tighten": cmd_tighten, "reorder": cmd_reorder, "watermark": cmd_watermark, "preflight": cmd_preflight, "selftest": cmd_selftest, "camp_import": cmd_camp_import, "export": cmd_export, "scratch": cmd_scratch}
 
 OFFLINE = {"selftest", "mtranscribe", "moments", "story", "journal_match", "journal_results", "refs_pull", "refs_report", "sounds_find"}   # never touch Resolve: no call watcher
 

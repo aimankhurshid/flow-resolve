@@ -279,6 +279,7 @@ body{padding-bottom:26px}
   <div class="card"><h3>1 · Episode <span id="fdInfo"></span></h3>
     <div class="row"><button id="fdUse" class="on">This timeline's video</button><button id="fdPick">Pick video(s)…</button></div>
     <div class="hint" id="fdFile">Uses the video on V1 of the open timeline.</div>
+    <div class="row"><span class="hint" id="fdDone" style="flex:1"></span><button id="fdDoneB" style="display:none" title="FLOW remembers the clips made from it, even after their timelines are deleted">Mark as cut up</button></div>
     <div class="row"><input id="fdUrl" style="flex:1" placeholder="YouTube link (optional: title, chapters, Most Replayed)"><button id="fdUrlB">Get info</button></div>
     <div class="row"><input id="fdTitle" style="flex:1" placeholder="Episode title / guests (optional)"></div>
     <div class="row"><input id="fdKw" style="flex:1" placeholder="Campaign keywords, comma separated (optional)"></div>
@@ -1451,11 +1452,18 @@ function fdSetAll(list){fd.eps={};list.forEach(e=>fd.eps[e.key]=e);const multi=l
   clips.sort((a,b)=>(b.adj!=null?b.adj:b.score)-(a.adj!=null?a.adj:a.score));
   fd.ep={key:list[0].key,keys:list.map(e=>e.key),files:list.map(e=>e.file),duration:dur,stats:st,clips,smart,pack:list.map(e=>e.pack).join('\n'),multi};
   fd.made=made;prefs.fdKeys=fd.ep.keys;savePrefs();fdTagBox();
+  fdDoneShow(list);
   $('fdFile').textContent=multi?(list.length+' videos'):list[0].file;$('fdInfo').textContent=mmss(dur)+' long'+(multi?' in total':'');
   $('fdStats').textContent=st.laughs+' laughs/applause · '+st.pauses+' long pauses · '+st.unsure_words+' shaky words · '+st.scene_cuts+' scene cuts'+(st.speaker_turns?(' · '+st.speaker_turns+' speaker turns'):'');
   $('fdPack').textContent=fd.ep.pack;$('fdSmartS').textContent=smart?(smart+' smart picks loaded'):'none yet';
   $('fdMake').disabled=false;fd.sel=new Set([...fd.sel].filter(id=>clips.some(c=>c.id===id)));
   fdChips();fdList();fdRev();fdProxy()}
+// a source marked cut up (engine source_done): say so, clips already made are tagged 'used'
+function fdDoneShow(list){const one=list.length===1?list[0]:null,dn=one&&one.done,b=$('fdDoneB');b.style.display=one?'':'none';
+  $('fdDone').textContent=dn?('✂ Cut up '+new Date((dn.at||0)*1000).toISOString().slice(0,10)+': '+(dn.clips||[]).length+' clips made. Used parts are tagged "used".'):'';
+  b.textContent=dn?'Not cut up':'Mark as cut up';
+  b.onclick=async()=>{if(!one)return;const r=await runJob('source_done',{key:one.key,done:!dn});
+    if(r&&r.type==='source_done'){const e=await runJob('episode_load',{key:one.key});if(e&&e.type==='episode')fdSetAll([e])}}}
 function fdChips(){const tags=['all',...new Set(fd.ep.clips.flatMap(c=>c.tags||[]))];const box=$('fdChips');box.innerHTML='';
   tags.forEach(t=>{const b=document.createElement('button');b.textContent=t==='all'?'All':t;b.className=fd.tag===t?'on':'';b.onclick=()=>{fd.tag=t;fdChips();fdList()};box.appendChild(b)})}
 function fdSetup(c){const s=c.setup||(c.context&&c.context.setup);return s&&(!c.context||c.context.conf!=='unclear'||c.setup)?s:null}

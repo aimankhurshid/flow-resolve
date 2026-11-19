@@ -37,6 +37,15 @@ ok(await p.$$eval('#fdList .ps',r=>r.length)===1,'Play setup only where a setup 
 // tag filter
 await p.click('#fdChips button:has-text("funny")');ok(await p.$$eval('.fclip',r=>r.length)===1,'chip filters by tag');
 await p.click('#fdChips button:has-text("All")');
+// source not cut up: button offers to mark it; marking reloads with the record + 'used' tag
+ok((await p.textContent('#fdDoneB'))==='Mark as cut up'&&!(await p.textContent('#fdDone')),'Mark as cut up offered');
+await p.evaluate(()=>{const r=window.flow.run;window.flow.run=async(c,a)=>{if(c==='source_done'){window.__done=a;return{type:'source_done',key:a.key,done:a.done}}
+  if(c==='episode_load'&&window.__done&&window.__done.done){const e=await r('episode',{});return{...e,done:{at:1795000000,clips:[{id:'S01'}]},clips:e.clips.map(x=>x.id==='C01'?{...x,tags:[...x.tags,'used'],used:true}:x)}}return r(c,a)}});
+await p.click('#fdDoneB');await p.waitForTimeout(400);
+ok(await p.evaluate(()=>window.__done.done===true&&window.__done.key==='m_1'),'source_done sent');
+ok((await p.textContent('#fdDone')).includes('Cut up')&&(await p.textContent('#fdDoneB'))==='Not cut up','cut up shown');
+await p.click('#fdChips button:has-text("used")');ok(await p.$$eval('.fclip',r=>r.length)===1,'used chip filters');
+await p.click('#fdChips button:has-text("All")');
 // proxy banner
 ok((await p.textContent('#fdProxyT')).includes('Generate Proxy Media'),'proxy banner tells how to make one');
 // preview
