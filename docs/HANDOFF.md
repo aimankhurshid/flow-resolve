@@ -125,7 +125,7 @@
   Watch % = avg_pct, red when low), the predicted curve with red slow spots (click = jump the preview), "Opening: …"
   chips, "Best line at N%" (late = use Reordered), "Start at X s". The old 6 bars sit under "Details". The summary
   shows "watch ~N%". Test: `tests/hold_panel_test.js` (real engine output for GW-02). Not on Find clips rows yet.
-- LIVE CHECK for Aiman: open a clip → Story tab → Run. Look at the 4 bars + curve, click a red spot.
+- LIVE CHECK for Aiman: Captions page → card "3 · Story" → Analyze story. Look at the 4 bars + curve, click a red spot.
 - Step 10 DONE: `flow_hold.tangent_cuts` (lines in slow spots, tangent/filler phrases, plain acks), merged with the
   learned cuts in `clips_make` (`merge_cuts`, 45% cap). Never cut: the first line, the best line, its setup (up to 3
   lines back that share words with it), questions/names, protected words. GW-02: cuts "I don't know. I think I might
@@ -145,7 +145,7 @@
   "Pattern interrupts" time chips, click = jump. "Add markers to timeline" now writes them (red Cut?, orange Punch: WORD,
   pink Zoom / Interrupt; the old single "Pattern interrupt" marker is replaced). GW-02: zoom at 5.1 s, cut 39.1-47.6 s
   (filler), 15 interrupts, pace 0.3 -> 2.9 per 10 s. Tests: `tests/slow_fixes_test.py`, `tests/hold_panel_test.js`.
-- LIVE CHECK (step 4): open a clip -> Story tab -> Run -> chips under the curve; click one (preview jumps); press
+- LIVE CHECK (step 4): Captions page -> card "3 · Story" -> Analyze story -> chips under the curve; click one (preview jumps); press
   "Add markers to timeline" -> red/orange/pink markers on the timeline.
 - Step 5 DONE (2026-11-19, offline + mock tested): captions + hooks use the curve. `flow_hold.curve_marks` (weak spots,
   best line, punchline, pace, once per clip) + `context_at(words)` = {at0, slow, punch, pace_low, why}.
