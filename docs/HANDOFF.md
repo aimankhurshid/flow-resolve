@@ -137,7 +137,7 @@
   Reordered 36%. Tests: `tests/tangent_cuts_test.py`, `tests/variant_pick_test.js`.
 - LIVE CHECK for Aiman (Find clips): Analyze GW source → tick Spoken + Reordered → Make timelines → the review rows
   show "watch ~N%" and "post this"; open the Reordered one: it should open on the best line and end on the punchline.
-- Step 4 DONE (2026-11-19, offline + mock tested; chips seen live in the panel on GW-02 after Analyze story): `flow_hold.slow_fixes` gives every weak spot ONE fix the engine picks:
+- Step 4 DONE (2026-11-19, offline + mock tested; chips + timeline markers seen live on GW-02 Spoken 56s ORDC v3 v1): `flow_hold.slow_fixes` gives every weak spot ONE fix the engine picks:
   cut (filler / dead air / greeting / tangent, never the first or best line), emph (emphasis caption on the strongest
   word there, ALL CAPS) or zoom (punch-in when there's nothing to cut or punch). Plus pattern interrupts (punch in / out)
   wherever nothing changes for > 3.5 s (refs: winners ~3 changes per 10 s, rest 2.2). Story `win.hold.fixes`
