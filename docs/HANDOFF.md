@@ -1,6 +1,17 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
 
+## E2E Part 2 open bugs FIXED (2026-11-19, branch claude/nostalgic-tereshkova-e9d763, commit 2ef8ae0), area 6 still NOT done
+- P2-4: hook can't keep "be?" (caption can't be shortened, next caption 1.4 s away) -> now reported: log + panel toast
+  "Hook hides "be?" too", `hook_applied.words_lost`. P2-5: watermark saves its args in a `flow:watermark` item marker;
+  Rebuild re-places it (`carry_watermark`, `built.watermark`). P2-6: `hook_tracks_for` skips watermark tracks.
+  P2-7: clips_post reads the timeline (`timeline_has_logo`). P2-8: `follow_tag_files` (source label + Posts txt).
+  P2-9/10 not done (reasons in the E2E table). All live-checked on `SLP-01 Dream guest v1` except the Posts rename (mock).
+- Scratch now: `SLP-01 Dream guest`, `SLP-01 Dream guest v1` (hook 15 on V3/V4 + watermark V5), `SLP hook 15`.
+- **Next:** area 6 panel walk (Word editor, Story card, hook preview -> check the "Hook hides" toast, Find clips list incl.
+  **Mark as cut up** + "used" chip) on those 3 timelines, write an "Area 6" section in docs/E2E_RUN_2026-11-19.md,
+  then delete the 3 scratch timelines.
+
 ## E2E Part 2 on Podcast about sleeping.mp4 (2026-11-19), areas 1-5 DONE, area 6 (panel walk) NOT done
 - CLI run of Rebuild/apply/hook_edit, smart_pass, reorder + hooks carried, clips_shape/shape_now, review Skip/Fix,
   rename_family, rename_tag, clip_delete, export/watermark/preflight/clips_post. Table: docs/E2E_RUN_2026-11-19.md "Part 2".
