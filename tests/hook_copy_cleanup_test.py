@@ -140,6 +140,21 @@ name, gone = E.replace_old_builds(p, new_b, "GW-02 Spoken 56s v2")
 ok(gone == ["GW-02 Spoken 56s v1"], "old build deleted: %r" % gone)
 ok("GW hook 2 #7" not in names(p) and "GW hook 2 #8" in names(p), "old copy gone, new copy kept: %r" % names(p))
 
+# 3b. Delete a hooked build (review list / Find clips Delete): its copy goes too, a copy another build uses stays
+EV = []
+E.emit = lambda typ, **k: EV.append((typ, k))
+E.save = lambda: None
+dc, shared = TL("SL hook 15 #2", 1), TL("SL hook 9", 2)
+ob = TL("SL-01 ORDX v1 v1", 0, {3: [Item(dc.mpi)], 4: [Item(shared.mpi)]})
+keep_b = TL("SL-01 Spoken v1", 0, {3: [Item(shared.mpi)]})
+p = Proj([ob, keep_b, dc, shared])
+p.GetMediaPool = lambda: Pool2(p)
+p.GetCurrentTimeline = lambda: keep_b
+E.project = lambda: p
+E.cmd_clip_delete({"items": ["SL-01 ORDX v1 v1"]})
+ok(EV[-1][0] == "clip_deleted" and EV[-1][1]["deleted"] == ["SL-01 ORDX v1 v1"], "deleted: %r" % (EV[-1],))
+ok("SL hook 15 #2" not in names(p) and "SL hook 9" in names(p), "orphan copy gone, shared copy kept: %r" % names(p))
+
 # 4. no DeprecationWarning from clone (re.sub count passed by keyword)
 with warnings.catch_warnings():
     warnings.simplefilter("error")

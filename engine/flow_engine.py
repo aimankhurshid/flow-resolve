@@ -5268,8 +5268,13 @@ def cmd_clip_delete(args):
     elif not others and not cur:
         pass
     done = [t.GetName() for t in targets]
+    copies = set()      # hook copies the deleted builds played: gone with them once nothing else uses them (E2E part 2)
+    for t in targets:
+        for k in range(1, t.GetTrackCount("video") + 1):
+            copies |= hook_copy_names(t.GetItemListInTrack("video", k))
     if not mp.DeleteTimelines(targets):
         fail("Resolve wouldn't delete them.")
+    drop_unused_hook_copies(p, copies - tn)
     for f in glob.glob(os.path.join(EPI, "*", "made.json")):
         m = _jload(f, [])
         k = [x for x in m if x.get("timeline") not in tn]

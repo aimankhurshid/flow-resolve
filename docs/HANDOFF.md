@@ -1,6 +1,16 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
 
+## E2E Part 2 on Podcast about sleeping.mp4 (2026-11-19), areas 1-5 DONE, area 6 (panel walk) NOT done
+- CLI run of Rebuild/apply/hook_edit, smart_pass, reorder + hooks carried, clips_shape/shape_now, review Skip/Fix,
+  rename_family, rename_tag, clip_delete, export/watermark/preflight/clips_post. Table: docs/E2E_RUN_2026-11-19.md "Part 2".
+- Fixed + tests (live): rename_tag now renames hook ids in plan.json (`swap_hook_ids`); clip_delete deletes the deleted
+  builds' unused hook copies; clips_make refuses unknown version names.
+- Open: P2-4 hook drops a caption word with no touching neighbour ("be?"), P2-5 Rebuild loses the watermark, P2-6 hook after
+  watermark goes above it, P2-7..10 low.
+- **Next:** area 6 panel walk (Word editor, Story card, hook preview, Find clips list incl. **Mark as cut up** + "used" chip)
+  on kept scratch `SLP-01 Dream guest` / `SLP-01 Dream guest v1` / `SLP hook 15` (tag now SLP), then delete them.
+
 ## E2E run on George washington.mp4 DONE (2026-11-19), engine CLI against Resolve, full list in docs/E2E_RUN_2026-11-19.md
 - Steps 1-6 all ran (episode, clips_make, keep, analyze, autocap plan+build 60/60, story + markers, effect_suggest, hook_apply/remove, clip_open). Scratch `E2E-*` timelines deleted (82 timelines again).
 - Fixed + tests: hook copy timelines were never deleted (Remove hook, every Rebuild: 39 orphans `GW hook N #k` in the project, Usage 0; NOT deleted, ask Aiman) -> `drop_unused_hook_copies` (`tests/hook_copy_cleanup_test.py`, live OK); clips_make skipped versions are now reported ("Not made: C01 With context (no setup line before it)") and accepts plain clip ids (`tests/clips_make_ids_test.py`); `re.sub` DeprecationWarning in `clone`.
