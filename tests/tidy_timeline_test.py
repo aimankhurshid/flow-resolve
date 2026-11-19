@@ -19,6 +19,7 @@ class It:
     def GetEnd(self): return self.b
     def GetClipEnabled(self): return self.on
     def SetClipEnabled(self, v): self.on = v
+    def GetMarkers(self): return getattr(self, "marks", {})
 
 
 class TL:
@@ -47,6 +48,12 @@ tl.tracks[2] = [It("GW hook 15", 10, 40)]
 tl.tracks[3] = [It("GW hook 15", 12, 40)]
 t("a second hook at another time shares the same tracks", E.hook_tracks_for(tl, 2, 60, 90) == [3, 4])
 t("an overlapping hook goes above (past the top)", E.hook_tracks_for(tl, 2, 20, 30) == [5, 6])
+
+# E2E P2-6 (live 2026-11-19): watermark on V5, Remove hook then Apply hook put the lines on V6/V7, V3/V4 left empty
+wmk = It("RebelAudio_AILogo.png", 0, 100)
+wmk.marks = {0: {"customData": "flow:watermark"}}
+tlw = TL("SLP-01 Dream guest v1", [[It("clip.mp4", 0, 100)], cap, [], [], [wmk]])
+t("hook reuses the empty hook tracks under a watermark", E.hook_tracks_for(tlw, 2, 10, 40) == [3, 4])
 
 # empty tracks drop only at the top
 tl2 = TL("x", [[It("clip.mp4", 0, 1)], [], [It("Fusion Title", 0, 1)], [], []])

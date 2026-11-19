@@ -1439,10 +1439,18 @@ def replace_old_builds(p, nt, name, last=None):
     pat = re.compile(r"^%s (?:FLOW )?v\d+$" % re.escape(FLOW_SUFFIX.sub("", name)))
     old = [p.GetTimelineByIndex(k) for k in range(1, p.GetTimelineCount() + 1)]
     old = [t for t in old if t and not same_timeline(t, nt) and pat.match(t.GetName() or "")]
+    replace_old_builds.watermark = None
     if not old:
         return name, []
     names = [t.GetName() for t in old]
     keep = last if last in names else max(names, key=lambda x: int(re.search(r"v(\d+)$", x).group(1)))
+    for t in sorted(old, key=lambda t: t.GetName() != keep):   # the watermark goes onto the new build (E2E P2-5)
+        try:    # reading the watermark must never stop a Rebuild
+            replace_old_builds.watermark = watermark_args(t)
+        except Exception:
+            replace_old_builds.watermark = None
+        if replace_old_builds.watermark:
+            break
     copies = set()
     for t in old:
         for n in range(1, t.GetTrackCount("video") + 1):
@@ -1455,6 +1463,20 @@ def replace_old_builds(p, nt, name, last=None):
     if keep in gone and nt.SetName(keep) is not False and nt.GetName() == keep:
         name = keep
     return name, gone
+
+
+def carry_watermark(p, nt, wm):
+    """Put the old build's watermark (its saved settings) on the rebuilt one, on top of the hooks. Returns True / False
+    (couldn't, logged) / None (there was none)."""
+    if not wm:
+        return None
+    try:
+        place_watermark(p, nt, wm)
+        log("Watermark carried over to the new build.")
+        return True
+    except (WatermarkError, KeyError) as e:
+        log("Watermark not carried (%s). Add it again." % e)
+        return False
 
 
 def rename_source_clip(item, tag):
@@ -1817,13 +1839,22 @@ def drop_unused_hook_copies(p, names):
     return gone
 
 
+def is_watermark_track(items):
+    """A track FLOW's watermark put there (its first piece has the flow:watermark marker)."""
+    return bool(items) and any(m.get("customData") == "flow:watermark"
+                               for it in items for m in (it.GetMarkers() or {}).values())
+
+
 def hook_tracks_for(t, n, a, b):
     """The first n tracks in a row above the captions/footage that are free from a to b: hooks share those tracks
     (one place for the hook) instead of adding new ones per placement. Tracks only get added past the top."""
     top = t.GetTrackCount("video")
     base = 1
     for k in range(1, top + 1):
-        if any(not HOOK_LIB.search(it.GetName() or "") for it in t.GetItemListInTrack("video", k) or []):
+        items = t.GetItemListInTrack("video", k) or []
+        if is_watermark_track(items):   # a watermark on top doesn't push hooks above it (E2E P2-6: V6/V7, V3/V4 empty)
+            continue
+        if any(not HOOK_LIB.search(it.GetName() or "") for it in items):
             base = k
 
     def free(k):
@@ -2152,12 +2183,13 @@ def _build(p, src, plan, temps, hooks=()):
     remember_build_source(plan, src, nt, tl_key(p, nt))
     placed, lost = replace_hooks(plan["key"], name, hooks)
     mirror_hooks_to_build(plan["key"], tl_key(p, nt))
+    watermark = carry_watermark(p, nt, getattr(replace_old_builds, "watermark", None) if archived else None)
     if hooks:
         make_current(p, nt)     # copying a hook style from the library can leave another timeline open: show the build
     sp = _jload(os.path.join(CACHE, plan["key"], "plan.json"), {}) or {}
     emit("built", timeline=name, key=plan["key"], captions=len(caps), verified=ok, hook_layers=len(hook_items), problems=bad,
          caption_track=cap_track, hook_tracks=hook_tracks, pill=pill_ok, archived=archived,
-         hooks_placed=placed, hooks_lost=lost, plan_captions=sp.get("captions"), hooks=sp.get("hooks", []),
+         hooks_placed=placed, hooks_lost=lost, watermark=watermark, plan_captions=sp.get("captions"), hooks=sp.get("hooks", []),
          fonts=plan.get("fonts"), base_size=plan.get("base_size"))
 
 
@@ -2758,6 +2790,13 @@ def cmd_camp_import(args):
 WM_CORNERS = {"tl": (-1, 1), "tr": (1, 1), "bl": (-1, -1), "br": (1, -1), "tc": (0, 1), "bc": (0, -1)}
 
 
+class WatermarkError(Exception):
+    pass
+
+
+WM_KEYS = ("file", "pos", "size", "margin", "opacity", "top")
+
+
 def cmd_watermark(args):
     """Put the watermark on a new top video track for the whole timeline. Size is a % of frame width.
     Shorts/Reels hide the bottom ~20% and the right edge under buttons, so the default is top-left."""
@@ -2765,9 +2804,30 @@ def cmd_watermark(args):
     t = timeline_by_name(p, args["timeline"]) if args.get("timeline") else p.GetCurrentTimeline()
     if not t:
         fail("Open a timeline first.")
+    try:
+        emit("watermarked", **place_watermark(p, t, args))
+    except WatermarkError as e:
+        fail(str(e))
+
+
+def watermark_args(t):
+    """The watermark settings saved on a timeline's watermark (flow:watermark marker on its first piece), or None.
+    Rebuild reads them off the old build and puts the same watermark on the new one (E2E P2-5)."""
+    for n in range(1, t.GetTrackCount("video") + 1):
+        for it in t.GetItemListInTrack("video", n) or []:
+            for m in (it.GetMarkers() or {}).values():
+                if m.get("customData") == "flow:watermark":
+                    try:
+                        return json.loads(m.get("note") or "")
+                    except ValueError:
+                        return None
+    return None
+
+
+def place_watermark(p, t, args):
     f = args["file"]
     if not os.path.exists(f):
-        fail("Watermark file not found: %s" % f)
+        raise WatermarkError("Watermark file not found: %s" % f)
     mp = p.GetMediaPool()
     p.SetCurrentTimeline(t)
     stem = os.path.splitext(os.path.basename(f))[0].lower()
@@ -2780,18 +2840,18 @@ def cmd_watermark(args):
     if not clip:
         got = mp.ImportMedia([f])
         if not got:
-            fail("Resolve couldn't import the watermark.")
+            raise WatermarkError("Resolve couldn't import the watermark.")
         clip = got[0]
     m = re.match(r"(\d+)x(\d+)", (clip.GetClipProperty("Resolution") or "").replace(" ", ""))
     if not m:
-        fail("Couldn't read the watermark's size.")
+        raise WatermarkError("Couldn't read the watermark's size.")
     w, h = int(m.group(1)), int(m.group(2))
     tw, th = int(t.GetSetting("timelineResolutionWidth")), int(t.GetSetting("timelineResolutionHeight"))
     lo, hi = t.GetStartFrame(), t.GetEndFrame()
     total = hi - lo
     n = int(t.GetTrackCount("video")) + 1
     if not t.AddTrack("video"):
-        fail("Couldn't add a video track.")
+        raise WatermarkError("Couldn't add a video track.")
     try:
         frames = int(float(clip.GetClipProperty("Frames") or 1))
     except Exception:
@@ -2813,7 +2873,7 @@ def cmd_watermark(args):
         pos = got[-1].GetStart() + got[-1].GetDuration()
     cov = sum(min(it.GetStart() + it.GetDuration(), hi) - max(it.GetStart(), lo) for it in placed)
     if not placed or cov < total * 0.97:
-        fail("Placed the watermark on only %d%% of the timeline." % (100 * cov // max(1, total)))
+        raise WatermarkError("Placed the watermark on only %d%% of the timeline." % (100 * cov // max(1, total)))
     pct = float(args.get("size", 20)) / 100.0
     margin = float(args.get("margin", 40))
     cx, cy = WM_CORNERS.get(args.get("pos", "tl"), (-1, 1))
@@ -2830,8 +2890,11 @@ def cmd_watermark(args):
         it.SetProperty("Pan", pan)
         it.SetProperty("Tilt", tilt)
         it.SetProperty("Opacity", float(args.get("opacity", 100)))
+    keep = {k: args[k] for k in WM_KEYS if k in args}     # read back by watermark_args on the next Rebuild
+    placed[0].AddMarker(0, "Cream", "FLOW watermark", json.dumps(keep), 1, "flow:watermark")
     save()
-    emit("watermarked", timeline=t.GetName(), track=n, pieces=len(placed), coverage=round(100 * cov / total), size=[round(target_w), round(target_h)])
+    return dict(timeline=t.GetName(), track=n, pieces=len(placed), coverage=round(100 * cov / total),
+                size=[round(target_w), round(target_h)], carried=watermark_args(t) is not None)
 
 
 
@@ -4706,6 +4769,32 @@ def swap_hook_ids(names):
     return n
 
 
+def post_file_stem(timeline):
+    """Posts/<this>.txt for a timeline (clips_post)."""
+    return re.sub(r"[^\w .&'()-]", "", timeline).strip()[:120] or "clip"
+
+
+def follow_tag_files(p, paths, old, new, done):
+    """After a tag rename (E2E P2-8): the source clip's pool label 'SL source' -> 'SLP source' and the campaign's
+    Posts/<old timeline>.txt -> Posts/<new timeline>.txt. A label the user changed and a file already there are left alone."""
+    for path in paths:
+        try:
+            item = pool_item_for(p.GetMediaPool(), path)
+            if item and item.GetName() == "%s source" % old:
+                rename_source_clip(item, new)
+        except Exception:
+            pass
+        d, _ = _campaign_dir(path)
+        folder = os.path.join(d, "Posts") if d else ""
+        for o, n in done.items():
+            a, b = os.path.join(folder, post_file_stem(o) + ".txt"), os.path.join(folder, post_file_stem(n) + ".txt")
+            if folder and os.path.exists(a) and not os.path.exists(b):
+                try:
+                    os.rename(a, b)
+                except OSError:
+                    log("Couldn't rename %s." % a)
+
+
 def cmd_rename_tag(args):
     """Change a tag everywhere: 'GW-01 Reordered' (+ its builds) -> 'XY-01 Reordered', 'GW hook 6' -> 'XY hook 6', and tags.json.
     args: old, new (2-4 letters/digits). Nothing is renamed if the new tag is invalid, unknown old, in use, or any new name is taken."""
@@ -4749,6 +4838,7 @@ def cmd_rename_tag(args):
         else:
             log("Couldn't rename %s." % n)
     swap_hook_ids({o: n for o, n in done.items() if o.startswith(hpre)})
+    follow_tag_files(p, [k for k, v in d["tags"].items() if v == old], old, new, done)
     d["tags"] = {k: (new if v == old else v) for k, v in d["tags"].items()}
     if old in d["counts"]:
         d["counts"][new] = d["counts"].pop(old)
@@ -4986,6 +5076,32 @@ def cmd_autocap_next(_args):
     emit("autocap", timeline=it["timeline"], key=it["key"], state=state, msg=msg, built=out, n=n, of=of, left=left)
 
 
+LOGO_EXT = (".png", ".jpg", ".jpeg", ".webp", ".svg", ".tif", ".tiff", ".psd")
+
+
+def timeline_has_logo(name):
+    """True when the timeline has FLOW's watermark (flow:watermark) or a still picture on a track above V1, False when it
+    has none, None when Resolve / the timeline can't be read (then the post check says it can't tell)."""
+    try:
+        r = R(strict=False)
+        p = r.GetProjectManager().GetCurrentProject() if r else None
+        t = timeline_by_name(p, name) if p else None
+        if not t:
+            return None
+        for k in range(2, int(t.GetTrackCount("video")) + 1):
+            items = [it for it in t.GetItemListInTrack("video", k) or [] if it.GetClipEnabled()]
+            if is_watermark_track(items):
+                return True
+            for it in items:
+                mp = it.GetMediaPoolItem()
+                path = (mp.GetClipProperty("File Path") or "") if mp else ""
+                if path.lower().endswith(LOGO_EXT):
+                    return True
+        return False
+    except Exception:
+        return None
+
+
 def cmd_clips_post(args):
     """Post text + pre-flight for the clips in the review list. Reads the campaign's rules.md (hashtags, mentions,
     description, disclosure, duration window: see flow_rules.py), writes <campaign>/Posts/<timeline>.txt and reports what a
@@ -5004,9 +5120,9 @@ def cmd_clips_post(args):
                         "note": "No checkable rules in rules.md yet (add lines like hashtags: #tag, description: ..., duration: 15-60)."})
             continue
         text = FR.post_text(rules, it.get("title", ""))
-        issues = FR.preflight(rules, text, it.get("dur"))
+        issues = FR.preflight(rules, text, it.get("dur"), timeline_has_logo(it["timeline"]) if rules.get("logo") else None)
         folder = os.path.join(d, "Posts") if d else os.path.join(TOOLS, "data", "posts", it.get("key", "x"))
-        safe = re.sub(r"[^\w .&'()-]", "", it["timeline"]).strip()[:120] or "clip"
+        safe = post_file_stem(it["timeline"])
         fn = None
         try:
             os.makedirs(folder, exist_ok=True)
@@ -5694,6 +5810,7 @@ def hook_captions(p, t, a, b, key=None):
         return (c, x) if ok else (None, None)
 
     found, edits = [], []
+    hook_captions.lost = []      # words outside the hook with no touching caption to carry them (E2E P2-4: "be?")
     for n in range(2, t.GetTrackCount("video") + 1):
         items = sorted([it for it in t.GetItemListInTrack("video", n) or [] if it.GetClipEnabled()], key=lambda i: i.GetStart())
         for i, it in enumerate(items):
@@ -5714,13 +5831,14 @@ def hook_captions(p, t, a, b, key=None):
                 for side, keep in ((-1, [w[0] for w in c["words"] if w[2] <= a]),
                                    (1, [w[0] for w in c["words"] if w[1] >= b])):
                     j = i + side
-                    if not keep or not 0 <= j < len(items):
+                    if not keep:
                         continue
-                    nb = items[j]
-                    if (nb.GetEnd() if side < 0 else nb.GetStart()) != (it.GetStart() if side < 0 else it.GetEnd()):
-                        continue
-                    nc, nx = owned(nb, n)
+                    nb = items[j] if 0 <= j < len(items) else None
+                    if nb is not None and (nb.GetEnd() if side < 0 else nb.GetStart()) != (it.GetStart() if side < 0 else it.GetEnd()):
+                        nb = None
+                    nc, nx = owned(nb, n) if nb is not None else (None, None)
                     if not nc or nb in found:
+                        hook_captions.lost.extend(keep)
                         continue
                     extra = " ".join(keep)
                     if nc["text"].isupper():
@@ -5913,6 +6031,10 @@ def _hook_apply(args):
         if move_hook_tools([text_tool(it) for it in items[:len(layers)]], hook_y(args)) is None:
             log("The hook didn't move to the caption height; it stays where its template puts it.")
         gone, edits = hook_captions(p, t, a, hend, args.get("key"))
+        lost = list(getattr(hook_captions, "lost", []))
+        if lost:   # a caption can't be shortened through the API: say so instead of losing the word silently
+            log("Hook hides \"%s\" too (no caption right next to it to carry it). Add it to the hook text or Remove hook."
+                % " ".join(lost))
         gone_at = [it.GetStart() for it in gone]
         old_texts = []
         for tool, text, st0 in edits:              # SetInput returns None even when it works: read the text back
@@ -5965,7 +6087,7 @@ def _hook_apply(args):
         except (ValueError, KeyError):
             pass
     return dict(timeline=t.GetName(), preset=meta["id"], copy=name, removed=len(gone), lines=placed, range=[a, hend],
-                removed_at=gone_at, texts=texts_at, hooks=hooks or [rec])
+                removed_at=gone_at, texts=texts_at, hooks=hooks or [rec], words_lost=lost)
 
 
 def unhook_captions(captions, rec):

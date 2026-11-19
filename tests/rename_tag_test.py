@@ -83,4 +83,26 @@ ok(E.clip_number("/v/george.mp4", "XY", "C1") == 1, "same clip keeps its number"
 # hook copy names: second copy of a hook gets '#2', not a bare ' 2'
 ok(E.hook_copy_name(p, "XY", 6) == "XY hook 6 #3", "next free hook name: %s" % E.hook_copy_name(p, "XY", 6))
 ok(E.hook_copy_name(p, "XY", 7) == "XY hook 7", "free hook name")
+# E2E P2-8: the source clip label and the campaign's Posts/<timeline>.txt follow the tag
+class Clip:
+    def __init__(self, n, fp): self.n, self.fp = n, fp
+    def GetName(self): return self.n
+    def GetClipProperty(self, k): return self.fp if k == "File Path" else ""
+    def SetClipProperty(self, k, v): self.n = v; return True
+camp = os.path.join(tempfile.mkdtemp(), "Campaigns", "Rebel")
+os.makedirs(os.path.join(camp, "Posts"))
+src = os.path.join(camp, "Clips", "sleep.mp4")
+os.makedirs(os.path.dirname(src)); open(src, "w").close()
+open(os.path.join(camp, "Posts", "SL-01 Dream guest.txt"), "w").write("post")
+srcclip = Clip("SL source", src)
+class Folder:
+    def GetClipList(self): return [srcclip]
+    def GetSubFolderList(self): return []
+class MPool:
+    def GetRootFolder(self): return Folder()
+class P2:
+    def GetMediaPool(self): return MPool()
+E.follow_tag_files(P2(), [src], "SL", "SLP", {"SL-01 Dream guest": "SLP-01 Dream guest"})
+ok(srcclip.n == "SLP source", "source clip label follows: %s" % srcclip.n)
+ok(sorted(os.listdir(os.path.join(camp, "Posts"))) == ["SLP-01 Dream guest.txt"], "post file follows")
 print("rename tag ok")

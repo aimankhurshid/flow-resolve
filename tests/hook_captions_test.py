@@ -103,3 +103,26 @@ with tempfile.TemporaryDirectory() as root:
         gone, edits = fe.hook_captions(None, T2(), 100, 115, "k")
         assert gone == [inside] and edits == [], (gone, edits)
 print("lead-in caption left alone ok")
+
+# E2E P2-4 (live 2026-11-19): hook "who would your dream guest" hid "guest be?"; "be?" had no caption touching it and
+# vanished without a word. Now it is reported (hook_captions.lost -> hook_applied.words_lost + a log line)
+class T3:
+    def GetTrackCount(self, kind): return 2
+    def GetItemListInTrack(self, kind, track): return [gb, later] if track == 2 else []
+gb = Item("Glow Pop Up", 87, 101, "guest be?")
+later = Item("Glow Pop Up", 142, 151, "know.")
+with tempfile.TemporaryDirectory() as root:
+    os.mkdir(os.path.join(root, "k"))
+    json.dump({"captions": [{"start": 87, "end": 101, "style": "Glow Pop Up", "text": "guest be?",
+                             "words": [["guest", 87, 97], ["be?", 97, 101]]},
+                            {"start": 142, "end": 151, "style": "Glow Pop Up", "text": "know.", "words": [["know.", 142, 151]]}]},
+              open(os.path.join(root, "k", "plan.json"), "w"))
+    with patch.object(fe, "CACHE", root), patch.object(fe, "flow_base", return_value=None), \
+         patch.object(fe, "text_tool", side_effect=lambda it: it):
+        gone, edits = fe.hook_captions(None, T3(), 60, 97, "k")
+        assert gone == [gb] and edits == [], (gone, edits)
+        assert fe.hook_captions.lost == ["be?"], fe.hook_captions.lost
+src = open(os.path.join(os.path.dirname(__file__), "..", "engine", "flow_engine.py")).read()
+assert "words_lost=lost" in src
+assert "r2.words_lost" in open(os.path.join(os.path.dirname(__file__), "..", "plugin", "index.html")).read()
+print("lost hook word reported ok")

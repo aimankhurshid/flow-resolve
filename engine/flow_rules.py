@@ -60,7 +60,7 @@ def post_text(rules, title=""):
     return "\n".join(parts)
 
 
-def preflight(rules, text, dur=None):
+def preflight(rules, text, dur=None, logo_on=None):
     """Tiered check. block = the campaign brief would reject it; warn = worth a look. Returns [{tier, msg}]."""
     out = []
     low = (text or "").lower()
@@ -85,6 +85,8 @@ def preflight(rules, text, dur=None):
             out.append({"tier": "block", "msg": "Too long: %.0f s (campaign maximum %.0f s)" % (dur, rules["max_s"])})
     if len(re.findall(r"#\w+", text or "")) > IG_HASHTAG_CAP:
         out.append({"tier": "warn", "msg": "More than %d hashtags: Instagram caps captions at %d" % (IG_HASHTAG_CAP, IG_HASHTAG_CAP)})
-    if rules.get("logo"):
+    if rules.get("logo") and logo_on is False:   # logo_on: the timeline was read (E2E P2-7: warned with V5 watermark on)
+        out.append({"tier": "warn", "msg": "The campaign wants a logo and there's no watermark on the timeline: press Add watermark"})
+    elif rules.get("logo") and logo_on is None:
         out.append({"tier": "warn", "msg": "The campaign wants a logo: add it in your editor (FLOW can't check the picture)"})
     return out
