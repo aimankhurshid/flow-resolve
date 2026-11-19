@@ -26,6 +26,13 @@ const R = path.resolve(__dirname, '..');
   await p.click('#capOnGo'); await p.waitForTimeout(500);
   ok('clip_open called', (await p.evaluate(() => window.__calls)).includes('clip_open'));
   ok('banner gone on the build', !(await p.isVisible('#capOn')));
+  // Find clips > Open Captions lands on the captioned timeline too
+  await p.evaluate(() => { window.__open = 'GW-02 Spoken 56s ORDB v1'; window.__calls = []; window.__args = [];
+    const r = window.flow.run; window.flow.run = async (c, a) => { window.__args.push([c, a]); return r(c, a) } });
+  await p.evaluate(() => document.getElementById('fdCapGo').click()); await p.waitForTimeout(500);
+  const args = await p.evaluate(() => window.__args);
+  ok('Open Captions opens the build', args.some(([c, a]) => c === 'clip_open' && a.timeline === 'GW-02 Spoken 56s ORDB v1 v1'), args);
+  ok('on the build after Open Captions', !(await p.isVisible('#capOn')));
   ok('no page errors', !errs.length, errs);
   await b.close();
   console.log(fails.length ? 'FAIL\n' + fails.join('\n') : 'cap on banner ok'); process.exit(fails.length ? 1 : 0);

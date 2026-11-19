@@ -4855,8 +4855,17 @@ def cmd_clip_open(args):
     t = timeline_by_name(p, args.get("timeline", ""))
     if not t:
         fail("Can't find that timeline (it may have been renamed).")
+    asked = t.GetName()
+    if not args.get("clean") and not FLOW_SUFFIX.search(asked):   # a clean clip with a captioned build: open the build
+        try:
+            pl = _jload(os.path.join(CACHE, tl_key(p, t), "plan.json"), {}) or {}
+            bs = clip_builds(p, t)
+            if bs:
+                t = timeline_by_name(p, pl["built"] if pl.get("built") in bs else bs[-1]) or t
+        except Exception:
+            pass
     p.SetCurrentTimeline(t)
-    emit("clip_opened", timeline=t.GetName())
+    emit("clip_opened", timeline=t.GetName(), asked=asked, build=t.GetName() != asked)
 
 
 def shape_family(p, t):

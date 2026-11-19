@@ -6,6 +6,8 @@
 - `open_timeline` (status) now adds `open_build` = the clip's captioned build (plan.json `built`, else the newest).
   Panel: yellow bar at the top "This is the clean clip (no captions). Captions + hooks are on <name>." +
   **Open captioned timeline** (runs `clip_open`). Gone once the build is open. Test: `tests/cap_on_banner_test.js`.
+- Buttons land on the build too: `clip_open` on a clean clip with a build opens the build (`clean:true` = the clean
+  one); review-row **Open** and Find clips **Open Captions** use it. Test: `tests/clip_open_build_test.py`.
 
 ## Signals B4: text meaning DONE (2026-11-19), tested + real run on GW-02, not seen in the panel yet
 - New `engine/flow_text.py`. Extract (FlowEnv venv): `venv/bin/python engine/flow_text.py <cache_dir>` -> `text_sig.json`:
