@@ -1158,7 +1158,7 @@ $('sOrd').onclick=buildOrder;
 $('sCopy').onclick=()=>{navigator.clipboard.writeText(story.caption_template).then(()=>log('Caption copied.'))};
 $('sMk').onclick=async()=>{if(!story)return;const ht=$('sHookText').value.trim();
   const mk=story.markers.map(m=>m.name==='Hook'&&ht?Object.assign({},m,{note:'Text hook: '+ht+' | line: '+m.note.split('| line: ').pop()}):m);
-  const r=await runJob('story_apply',{markers:mk});if(r&&r.type==='story_applied')log('Added '+r.added+'/'+r.total+' markers to '+r.timeline+'. Nothing was cut.');else log('Markers failed.')};
+  const r=await runJob('story_apply',{markers:mk});if(r&&r.type==='story_applied')log('Added '+r.added+'/'+r.total+' markers to '+r.timeline+((r.also||[]).length?(' and '+r.also.join(', ')):'')+'. Nothing was cut.');else log('Markers failed.')};
 // Use as Hook text: find the hook text's words in this clip (the Story option's own time first, else word for word),
 // select them on the word strip and open Hook ↑, so the hook lands on the build exactly like picking the words by hand
 const hkNorm=s=>String(s).toLowerCase().replace(/[^\p{L}\p{N}']+/gu,'').replace(/^'+|'+$/g,'');

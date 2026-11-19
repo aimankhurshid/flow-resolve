@@ -783,6 +783,20 @@ def render_range(p, t, out_dir, name, mark=None, w=270, h=480, audio=True, video
     return path
 
 
+VAD_THRESHOLD = "0.3"      # the default .5 still dropped the quiet first sentence of the GW clip
+
+
+def whisper_clip_cmd(wav, prompt, out):
+    """whisper.cpp call for a clip timeline's audio. With the silero VAD (threshold .3; the default .5 also lost it) and
+    max context 64, like the whole-video transcribe: without it
+    whisper dropped a short first sentence ("As a president?" in the first second of the GW clip, E2E 2026-11-19) and
+    WhisperX then pinned the next words at the wrong time, so the first captions were wrong on the hook second."""
+    cmd = [WHISPER, "-m", WMODEL, "-f", wav, "-l", "en", "-bs", "5", "-mc", "64", "--prompt", prompt, "-ojf", "-of", out]
+    if os.path.exists(VADMODEL):
+        cmd += ["--vad", "-vm", VADMODEL, "-vt", VAD_THRESHOLD]
+    return cmd
+
+
 def cmd_analyze(args):
     p = project()
     t = p.GetCurrentTimeline()
@@ -818,8 +832,7 @@ def cmd_analyze(args):
     log("Transcribing (whisper.cpp, GPU)…")
     emit("progress", stage="transcribe", pct=0)
     for k, prompt in enumerate(WHISPER_PROMPTS):
-        subprocess.run([WHISPER, "-m", WMODEL, "-f", wav, "-l", "en", "-bs", "5", "--prompt", prompt,
-                        "-ojf", "-of", os.path.join(d, "wcpp")], capture_output=True, check=True)
+        subprocess.run(whisper_clip_cmd(wav, prompt, os.path.join(d, "wcpp")), capture_output=True, check=True)
         segs = [x.get("text", "") for x in json.load(open(os.path.join(d, "wcpp.json"), encoding="utf-8",
                                                           errors="replace")).get("transcription", [])]
         if punctuated(segs):
@@ -3411,26 +3424,43 @@ def cmd_story(params):
     emit("story", key=key, **out)
 
 
-def cmd_story_apply(params):
-    """Add the story markers to the timeline. Replaces markers from an earlier run. Never cuts anything."""
-    p = project()
-    t = timeline_by_name(p, params["timeline"]) if params.get("timeline") else p.GetCurrentTimeline()
-    if not t:
-        fail("Open a timeline first.")
-    tag = "flow-story"
+def put_story_markers(t, markers, tag="flow-story"):
+    """Replace the story markers on timeline t. Returns how many were added."""
     for _ in range(60):
         if not t.DeleteMarkerByCustomData(tag):
             break
     t0 = t.GetStartFrame()
     n = 0
-    for m in params.get("markers", []):
+    for m in markers:
         fr = int(m["frame"]) - t0
         for off in range(0, 12):  # Resolve keeps one marker per frame, so nudge a clash by a frame
             if t.AddMarker(fr + off, m["color"], m["name"], m.get("note", ""), max(1, int(m.get("dur", 1))), tag):
                 n += 1
                 break
+    return n
+
+
+def cmd_story_apply(params):
+    """Add the story markers to the timeline. Replaces markers from an earlier run. Never cuts anything.
+    On a clean clip that has a captioned build the build gets them too (E2E 2026-11-19: Aiman works on the build)."""
+    p = project()
+    t = timeline_by_name(p, params["timeline"]) if params.get("timeline") else p.GetCurrentTimeline()
+    if not t:
+        fail("Open a timeline first.")
+    mk = params.get("markers", [])
+    n = put_story_markers(t, mk)
+    also = []
+    if not FLOW_SUFFIX.search(t.GetName() or ""):
+        try:
+            for nm in clip_builds(p, t):
+                b = timeline_by_name(p, nm)
+                if b and not same_timeline(b, t) and b.GetStartFrame() == t.GetStartFrame():
+                    put_story_markers(b, mk)
+                    also.append(nm)
+        except Exception as e:
+            log("Markers on the captioned build skipped (%s)." % e)
     save()
-    emit("story_applied", added=n, total=len(params.get("markers", [])), timeline=t.GetName())
+    emit("story_applied", added=n, total=len(mk), timeline=t.GetName(), also=also)
 
 
 # ---------------------------------------------------------------- find moments, step 1: transcribe a long video

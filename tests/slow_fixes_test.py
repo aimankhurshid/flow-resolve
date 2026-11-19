@@ -48,6 +48,10 @@ t("gw02 one fix per weak spot", len(fx["fixes"]) == len(h["weak"]), (fx["fixes"]
 t("gw02 every fix is one of 3", all(f["fix"] in ("cut", "emph", "zoom") for f in fx["fixes"]), fx["fixes"])
 late = [f for f in fx["fixes"] if 36 <= f["a"] <= 45]
 t("gw02 filler stretch -> cut", late and late[0]["fix"] == "cut", fx["fixes"])
+
+# 1b. E2E 2026-11-19: a "filler" stretch that is a third of a short clip is not cut (it was the hook's setup)
+t("filler cut share", H.filler_cut_ok([], [], 4.0, 26.0) is True and H.filler_cut_ok([], [], 8.1, 26.0) is False,
+   (H.filler_cut_ok([], [], 4.0, 26.0), H.filler_cut_ok([], [], 8.1, 26.0)))
 t("gw02 cut never takes the first line", all(f["at"] > 0.5 for f in fx["fixes"] if f["fix"] == "cut"), fx["fixes"])
 drv = H.driver_line(S, 0, len(S) - 1, d["fps"])
 t("gw02 cut never takes the best line", not any(f["fix"] == "cut" and f["at"] <= drv["at"] < f["to"]

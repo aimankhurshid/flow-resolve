@@ -457,6 +457,16 @@ def strongest_word(seg, a=None, b=None):
     return best
 
 
+FILLER_CUT_SHARE = .25      # one filler cut never takes more than this share of the clip
+
+
+def filler_cut_ok(S, ks, secs, dur):
+    """Can this 'filler' stretch be cut? E2E 2026-11-19 (GW-01, 26 s): three full sentences flagged only for their first
+    word (Like / Yeah / So) were cut, 8 s = a third of the clip, and they were the setup of the hook. A filler cut is
+    only offered while it stays a small share of the clip; otherwise the spot gets an emphasis or a zoom."""
+    return secs <= FILLER_CUT_SHARE * max(1.0, dur)
+
+
 def slow_fixes(S, i0, i1, fps, h=None, med_wps=None):
     """One fix per weak spot, picked by the engine, plus pattern interrupts where nothing changes for > 3.5 s.
     Fix = cut (filler / dead air / greeting / tangent and it's not the first or best line), emph (an emphasis caption on
@@ -480,7 +490,8 @@ def slow_fixes(S, i0, i1, fps, h=None, med_wps=None):
         low = " ".join(FS.norm(x[0]) for k in ks for x in S[k].get("words", []))
         tang = any(p in low for p in TANGENT)
         base = dict(a=w["a"], b=w["b"], why=w["why"])
-        if ks and not (set(ks) & keep) and (w["why"] in ("filler", "dead air", "greeting") or tang):
+        if ks and not (set(ks) & keep) and (w["why"] in ("filler", "dead air", "greeting") or tang) \
+                and not (w["why"] == "filler" and not tang and not filler_cut_ok(S, ks, (S[ks[-1]]["b"] - S[ks[0]]["a"]) / fps, h["dur"])):
             ca, cb = S[ks[0]]["a"], S[ks[-1]]["b"]
             fixes.append(dict(base, fix="cut", at=sec(ca), to=sec(cb), frame=ca, dur=max(1, cb - ca),
                               label="cut %s-%s s (%s)" % (sec(ca), sec(cb), "tangent" if tang else w["why"])))
