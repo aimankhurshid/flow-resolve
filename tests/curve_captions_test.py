@@ -90,4 +90,16 @@ g3 = E.group_words([[w[0], w[1], w[2]] for w in W], [], MAXW=3, fps=fps)
 avg = lambda g: sum(len(c["words"]) for c in g) / float(len(g))
 t("auto words -> about 2 per caption (was 3)", avg(g2) <= 2.1 < 2.8 < avg(g3), (avg(g2), avg(g3)))
 
+# 6. no preview index (FlowTools/previews is empty on Aiman's Mac): caption suggestions come from style_catalog.json
+import tempfile, io, contextlib
+tmp = tempfile.mkdtemp()
+json.dump({"Pack A": ["Glow Pop Up", "Minimal Fade"], "Pack B": ["Border Word Slide Up"]}, open(os.path.join(tmp, "style_catalog.json"), "w"))
+old, E.TOOLS = E.TOOLS, tmp
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    E.cmd_effect_suggest({"words": drv, "fps": fps})
+E.TOOLS = old
+ev = [json.loads(l) for l in buf.getvalue().splitlines() if '"effect_suggest"' in l]
+t("captions from the catalog when no preview index", ev and len(ev[0]["captions"]) >= 2, buf.getvalue()[-300:])
+
 print("curve captions ok" if not fails else "FAIL\n" + "\n".join(fails)); sys.exit(1 if fails else 0)

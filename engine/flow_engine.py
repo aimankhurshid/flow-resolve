@@ -5349,6 +5349,12 @@ def cmd_effect_suggest(args):
         fail("Select up to %d words." % HOOK_PICK_MAX)
     styles_file = os.path.join(TOOLS, "previews", "styles_index.json")
     styles = json.load(open(styles_file)) if os.path.exists(styles_file) else []
+    if not styles:      # no preview index (never built): rank every style in the installed packs' catalog
+        try:
+            cat = json.load(open(os.path.join(TOOLS, "style_catalog.json")))
+            styles = [{"name": n} for names in cat.values() for n in names]
+        except (OSError, ValueError, AttributeError):
+            styles = []
     hooks = json.load(open(HOOKS_CAT)) if os.path.exists(HOOKS_CAT) else []
     nxt = next_word_start(args["key"], words[-1][1]) if args.get("key") else None
     ctx = clip_context(args.get("key"), args.get("fps"), words)
