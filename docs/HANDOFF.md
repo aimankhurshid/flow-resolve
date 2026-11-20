@@ -7,7 +7,8 @@
   on SLP-01 v1: caption on screen 0-1 frame before the voice. So each caption's FIRST word is on time.
 - Real causes: (1) a 2-3 word caption shows all its words at its first word: later words up to 0.8 s early (SLP-03 worst
   "podcasts and"). **Aiman chose (2026-11-21): word-by-word reveal, "dynamic mostly"**: keep 2-3 word captions,
-  each word appears when it is said (default for the dynamic styles). NEXT TASK: build it (engine decides the per-word
+  each word appears when it is said. Aiman: "base should be word by word" = the DEFAULT for every style and every
+  video (all-at-once only as an opt-out). NEXT TASK: build it (engine decides the per-word
   times from plan `words`; build writes them into the Fusion title or as cumulative items; live-check in Resolve playback). (2) Bug fixed: clip
   Analyze's WhisperX failed on every recent clip (cause not kept; aligner runs fine now) and the fallback read whisper.cpp
   word times raw; with --vad they're on a clock with silences cut, so words.json drifted up to 36 s early on SLP-03
