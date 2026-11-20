@@ -9,7 +9,7 @@
 - Buttons land on the build too: `clip_open` on a clean clip with a build opens the build (`clean:true` = the clean
   one); review-row **Open** and Find clips **Open Captions** use it. Test: `tests/clip_open_build_test.py`.
 
-## Signals B4: text meaning DONE (2026-11-19), tested + real run on GW-02, not seen in the panel yet
+## Signals B4: text meaning DONE (2026-11-19), tested + real run on GW-02, seen live in the panel 2026-11-20
 - New `engine/flow_text.py`. Extract (FlowEnv venv): `venv/bin/python engine/flow_text.py <cache_dir>` -> `text_sig.json`:
   one unit per sentence (same split as `flow_story.segment`, seconds from source start) with `pay` (best cosine to an
   earlier line 6-180 s back, `src` = which), `setup` (best cosine to a later one), `coh` (cosine to the 3 lines before).
@@ -31,7 +31,9 @@
   `audio_sig(d, start=True)` on a temp copy wrote audio_sig.json + .log. Live: Aiman ran Story on SLP-01 Dream guest v1
   (cache 58318e98c8db, not GW-02): card OK, 36 / 19 / 23 = first run, no signals yet; text + audio jobs then finished
   in the background (text 28 s, audio ~100 s). Offline with them: 37.0 / 19.4 / 23.6 (text adds ~0: 9 lines, no link
-  >= .4). No vision there (no pv_src.mp4 yet). Second-Run screenshot still to check.
+  >= .4). No vision there (no pv_src.mp4 yet).
+  SEEN LIVE 2026-11-20 on SLP-04 Spoken 16s v1 (cache c672380474f6, audio + vision + text all there): panel Story card
+  58 / 30 / Ending 40 / 42 = offline 58.0 / 29.5 / 41.5 (words only 58.4 / 30.1 / 42.0). B2-B4 signals live-checked.
 
 ## Signals B3: vision signals DONE (2026-11-19), tested + real run on GW-02, not seen in the panel yet
 - New `engine/flow_vision.py`. Extract (FlowEnv venv): `venv/bin/python engine/flow_vision.py <video> <out.json>` ->
