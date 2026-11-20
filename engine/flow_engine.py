@@ -797,6 +797,14 @@ def whisper_clip_cmd(wav, prompt, out):
     return cmd
 
 
+def fallback_words(js, t0, fps):
+    """whisper.cpp words as timeline frames when WhisperX can't align. With --vad, whisper.cpp gives word times on a
+    clock with the silences cut out (segment times stay real), so they drift earlier through the clip: on SLP-03 the
+    last word sat at 87.9 s of a 125 s clip and captions came in seconds early. wcpp_words puts them back first."""
+    ws, _ = wcpp_words(js)
+    return [[w, t0 + round(a * fps), t0 + max(round(a * fps) + 1, round(b * fps))] for w, a, b in ws]
+
+
 def cmd_analyze(args):
     p = project()
     t = p.GetCurrentTimeline()
@@ -845,30 +853,28 @@ def cmd_analyze(args):
     emit("progress", stage="align", pct=50)
     envv = dict(os.environ, HF_HOME=ENV + "/cache/hf", TORCH_HOME=ENV + "/cache/torch",
                 XDG_CACHE_HOME=ENV + "/cache", MPLCONFIGDIR=ENV + "/cache/mpl")
-    r = subprocess.run([ENV + "/venv/bin/python", ENV + "/flow_align.py", wav, os.path.join(d, "wcpp.json"),
-                        os.path.join(d, "aligned.json")], capture_output=True, text=True, env=envv)
+    for _try in range(2):     # one retry: a failed align left raw whisper times (captions up to seconds early)
+        r = subprocess.run([ENV + "/venv/bin/python", ENV + "/flow_align.py", wav, os.path.join(d, "wcpp.json"),
+                            os.path.join(d, "aligned.json")], capture_output=True, text=True, env=envv)
+        if r.returncode == 0:
+            break
     words = []
+    timing = "whisperx" if r.returncode == 0 else "whisper"
     if r.returncode == 0:
         for x in json.load(open(os.path.join(d, "aligned.json")))["words"]:
             if x[1] is None or not clean_word(x[0]):
                 continue
             words.append([clean_word(x[0]), t0 + round(x[1] * fps), t0 + round(x[2] * fps)])
     else:
-        log("Alignment failed, falling back to whisper.cpp timing.")
-        for s in json.load(open(os.path.join(d, "wcpp.json")))["transcription"]:
-            for tk in s.get("tokens", []):
-                txt = tk["text"]
-                if txt.startswith("[_") or not txt.strip():
-                    continue
-                a, b = tk["offsets"]["from"] / 1000, tk["offsets"]["to"] / 1000
-                if txt.startswith(" ") or not words:
-                    words.append([txt.strip(), t0 + round(a * fps), t0 + round(b * fps)])
-                else:
-                    words[-1][0] += txt.strip()
-                    words[-1][2] = t0 + round(b * fps)
-        words = [[clean_word(w[0])] + w[1:] for w in words if clean_word(w[0])]
+        why = ((r.stderr or r.stdout or "").strip().splitlines() or ["no output"])[-1][:160]
+        log("Word alignment (WhisperX) failed: %s. Using whisper.cpp timing, put back on the real clock." % why)
+        try:
+            open(os.path.join(d, "align_err.txt"), "w").write((r.stderr or "") + (r.stdout or ""))
+        except OSError:
+            pass
+        words = fallback_words(json.load(open(os.path.join(d, "wcpp.json"), encoding="utf-8", errors="replace")), t0, fps)
     cuts = sorted(set(it.GetStart() for it in t.GetItemListInTrack("video", 1) or []))[1:]
-    data = {"fps": fps, "start": t0, "end": t.GetEndFrame(), "cuts": cuts, "words": words, "proxy": proxy}
+    data = {"fps": fps, "start": t0, "end": t.GetEndFrame(), "cuts": cuts, "words": words, "proxy": proxy, "timing": timing}
     json.dump(data, open(wf, "w"))
     emit("analyzed", key=key, timeline=t.GetName(), cached=False, **data)
     audio_sig(d, start=True)

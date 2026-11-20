@@ -1,6 +1,20 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
 
+## Captions "early" (Aiman 2026-11-20): investigated, one fix, word-by-word reveal NOT done
+- Aiman: in Resolve playback captions sometimes come 0.5-2 s early, and the 2nd/3rd word shows before it's said.
+- Measured: SLP-03 Spoken 125s v1 plan captions == WhisperX word times (median 0.002 s, none early >= 0.2 s); export check
+  on SLP-01 v1: caption on screen 0-1 frame before the voice. So each caption's FIRST word is on time.
+- Real causes: (1) a 2-3 word caption shows all its words at its first word: later words up to 0.8 s early (SLP-03 worst
+  "podcasts and"). Needs a word-by-word reveal (or 1 word per caption) = design choice, ask Aiman. (2) Bug fixed: clip
+  Analyze's WhisperX failed on every recent clip (cause not kept; aligner runs fine now) and the fallback read whisper.cpp
+  word times raw; with --vad they're on a clock with silences cut, so words.json drifted up to 36 s early on SLP-03
+  (story / hook features read words.json). Now `fallback_words` (unshift_vad), 1 retry, error in `align_err.txt`,
+  words.json `timing`. Test `tests/align_fallback_test.py`. A `retime` repair was tried and dropped: plans already use
+  aligned times, mapping by raw frame moved captions the wrong way.
+- Not checked: Resolve viewer playback lag (heavy timeline can play video ahead of audio). Ask Aiman to compare one spot
+  in an export vs playback.
+
 ## E2E Part 2 open bugs FIXED (2026-11-19, branch claude/nostalgic-tereshkova-e9d763, commit 2ef8ae0), area 6 still NOT done
 - P2-4: hook can't keep "be?" (caption can't be shortened, next caption 1.4 s away) -> now reported: log + panel toast
   "Hook hides "be?" too", `hook_applied.words_lost`. P2-5: watermark saves its args in a `flow:watermark` item marker;
