@@ -17,6 +17,8 @@ input,select,textarea{background:#111;color:var(--t);border:1px solid var(--b);b
 .row{display:flex;gap:8px;align-items:center;margin:6px 0}.lbl{color:var(--m);width:80px;flex:none}
 .role{display:grid;grid-template-columns:70px 64px 1fr;gap:8px;align-items:center;margin:6px 0}
 .thumb{width:64px;aspect-ratio:9/16;background:#000;border-radius:6px;overflow:hidden;cursor:pointer;border:1px solid var(--b)}
+.ptxt{width:100%;height:100%;display:flex;align-items:center;justify-content:center;text-align:center;padding:4px;box-sizing:border-box;font-size:9px;color:#ccc;background:linear-gradient(160deg,#1c1c22,#000);word-break:break-word}
+.tile .ptxt{font-size:12px;font-weight:600;padding:6px 6px 22px}
 .thumb video,.tile video{width:100%;height:100%;object-fit:cover;display:block}
 .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
 .tile{background:#000;border-radius:8px;overflow:hidden;cursor:pointer;border:2px solid transparent;aspect-ratio:9/16;position:relative}
@@ -376,7 +378,9 @@ function runJob(c,a){jobsPending++;const p=jobChain.then(()=>flow.run(c,a)).catc
 const vsrc=f=>'file://'+TOOLS+'/previews/'+f;
 const styleFile=n=>{const s=STY.find(x=>x.name===n);return s?s.file:null};
 const io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting){if(!v.src)v.src=v.dataset.src;v.play().catch(()=>{})}else v.pause()}),{rootMargin:'150px'});
-function vid(f){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.dataset.src=vsrc(f);v.onerror=()=>log('Preview failed to load: '+f);io.observe(v);return v}
+// no preview clip (previews/ never built): a plain name tile, not a video that fails to load
+function ptxt(t){const d=document.createElement('div');d.className='ptxt';d.textContent=t||'';return d}
+function vid(f,t){if(!f)return ptxt(t);const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='none';v.dataset.src=vsrc(f);v.onerror=()=>log('Preview failed to load: '+f);io.observe(v);return v}
 
 const LOOK_HINT={viral:'White words, yellow numbers, red punch words, black outline.',viral_red:'White words, red punch words, yellow numbers.',glow:'NeoEditFX glow captions (all 22 Caption Creator Pack glow styles, FLOW picks the best-fitting one per line), red glow on punch words.',clean:'All white, no colour changes.',pack:'Use the styles from your own pack (set under Advanced).'};
 function savePrefs(){flow.prefs(prefs)}
@@ -389,15 +393,15 @@ document.querySelectorAll('.pills[data-k]').forEach(p=>p.querySelectorAll('butto
 
 function renderRoles(){const box=$('roles');box.innerHTML='';
   for(const r of ['Hook','Normal','Punch','Question']){const d=document.createElement('div');d.className='role';
-    const t=document.createElement('div');t.className='thumb';const f=styleFile(prefs.rulebook[r]);if(f)t.appendChild(vid(f));
+    const t=document.createElement('div');t.className='thumb';t.appendChild(vid(styleFile(prefs.rulebook[r]),prefs.rulebook[r]));
     t.onclick=()=>openPicker('styles',n=>{prefs.rulebook[r]=n;savePrefs();renderRoles()});
     d.innerHTML='<span>'+r+'</span>';d.appendChild(t);const n=document.createElement('span');n.className='hint';n.textContent=prefs.rulebook[r];d.appendChild(n);box.appendChild(d)}}
 
 function openPicker(kind,cb){const g=$('mg');$('modal').classList.add('show');$('mq').value='';$('mq').style.display=kind==='styles'?'':'none';
   $('mTitle').textContent=kind==='styles'?'Pick a style ('+STY.length+')':'Pick a hook ('+HK.length+')';
   const draw=()=>{g.innerHTML='';const q=$('mq').value.toLowerCase();
-    const L=kind==='styles'?STY.filter(s=>s.name.toLowerCase().includes(q)).map(s=>({f:s.file,n:s.name,v:s.name})):HK.map(h=>({f:h.file,n:'#'+h.id+' '+h.family+' · '+h.layers.map(l=>l[4]).join(' / '),v:h.id}));
-    L.forEach(x=>{const t=document.createElement('div');t.className='tile';t.appendChild(vid(x.f));const n=document.createElement('div');n.className='n';n.textContent=x.n;n.title=x.n;t.appendChild(n);
+    const L=kind==='styles'?STY.filter(s=>s.name.toLowerCase().includes(q)).map(s=>({f:s.file,n:s.name,v:s.name,t:s.name})):HK.map(h=>({f:h.file,n:'#'+h.id+' '+h.family+' · '+h.layers.map(l=>l[4]).join(' / '),v:h.id,t:h.layers.map(l=>l[4]).join(' ')}));
+    L.forEach(x=>{const t=document.createElement('div');t.className='tile';t.appendChild(vid(x.f,x.f?'':x.t));const n=document.createElement('div');n.className='n';n.textContent=x.n;n.title=x.n;t.appendChild(n);
       t.onclick=()=>{$('modal').classList.remove('show');cb(x.v)};g.appendChild(t)})};
   $('mq').oninput=draw;draw()}
 $('mClose').onclick=()=>$('modal').classList.remove('show');
@@ -1611,6 +1615,9 @@ async function fdProxy(){const files=(fd.ep&&fd.ep.files)||fd.files;const list=f
 $('fdProxyB').onclick=fdProxy;
 
 (async()=>{TOOLS=await flow.tools();STY=(await flow.readJSON('previews/styles_index.json'))||[];HK=(await flow.readJSON('previews/hooks_index.json'))||[];
+  // no preview index (never built): list the installed packs' styles + the hook catalog by name
+  if(!STY.length){const c=(await flow.readJSON('style_catalog.json'))||{};STY=[...new Set(Object.values(c).flat())].map(n=>({name:n}))}
+  if(!HK.length)HK=(await flow.readJSON('hooks_catalog.json'))||[];
   prefs=Object.assign({},D,(await flow.prefs())||{});prefs.rulebook=Object.assign({},D.rulebook,prefs.rulebook||{});setListView(!!prefs.listView);$('liveOn').checked=prefs.live!==false;$('liveOn').onchange=()=>{prefs.live=$('liveOn').checked;savePrefs();if(prefs.live)liveSchedule();else clearTimeout(liveT)};$('listView').onclick=()=>{setListView(!prefs.listView);savePrefs()};
   for(const k of ['look','pacing','words','size'])setPill(k,prefs[k]);
   setPill('exPreset',prefs.exPreset||'9x16');exSync();setPill('ti_thr',prefs.ti_thr||'0.35');setPill('ti_pad',prefs.ti_pad||'0.1');

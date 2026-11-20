@@ -174,6 +174,9 @@
   Known gap: Hook ↑ still places the hook at its words' time; frame 1 is only enforced by ranking + the note.
   Tests: `tests/curve_captions_test.py`, `tests/word_edit_test.js`.
 - Step 5 seen live 2026-11-19 on GW-02 Spoken 56s ORDC v3 v1: "Here: best line", punch styles top (Inverted Pop Slide, Border Scale Up, Glow Slide Down), hooks say "not at 0 s". Caption list was empty before: styles_index.json never existed, now falls back to style_catalog.json.
+- 2026-11-20: panel picker had the same gap ("Pick a style (0)", black role tiles on Advanced). `previews/` was never built
+  (no generator in git). Panel now falls back to `style_catalog.json` (258 names) + `hooks_catalog.json`, name tiles instead
+  of videos, no "Preview failed to load". Test: `tests/style_fallback_test.js`. Real preview clips = separate job if wanted.
 - LIVE CHECK (step 5): Captions tab -> Make caption plan (Words = Auto): captions are 2 words, a bit above the
   lower third. Word editor: select the first 3-4 words -> Hook ↑: "+N viewers at 3 s"; select the best line -> caption
   "★ Best fit" says "here: best line" and a pop/glow style is on top.
