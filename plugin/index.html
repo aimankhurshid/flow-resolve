@@ -206,6 +206,7 @@ body{padding-bottom:26px}
       <label class="hint" style="white-space:nowrap"><input type="checkbox" id="lpSafeOn"> Safe zone</label></div>
     <div class="row"><span class="lbl">Size</span><input type="range" id="lpSize" min="1" max="160" value="100" style="flex:1"><span id="lpSizeV" class="hint" style="width:44px;text-align:right">100%</span>
       <button id="lpReset" title="Back to the style's own position and size">Reset</button></div>
+    <div class="row"><label title="Off = each caption shows all its words at once, at its first word"><input type="checkbox" id="lpReveal" checked> Show each word when it's said</label></div>
     <div class="hint" id="lpHint">Drag on the preview to move the captions. It snaps to the middle.</div>
     <div class="row"><button id="lpPlay">▶</button><input type="range" id="lpSeek" min="0" max="1000" value="0" style="flex:1"><span id="lpTime" class="hint" style="width:62px;text-align:right">0.0 s</span></div>
     <div id="wsCtx"><button id="wsCtxEdit">Edit word</button></div><div id="wsWrap"><div class="row"><span class="hint" id="wsHint" style="flex:1">Style words: click, drag or shift-click to select them, then pick an effect. Wrong word? Double-click or right-click it to type the fix.</span><button id="wsUndo" title="Undo the last word change" disabled>Undo</button></div><div id="wsHookList"></div><div id="wsGroupState" class="hint"></div><div id="wsStrip"></div>
@@ -525,7 +526,7 @@ $('analyze').onclick=()=>analyze(false);$('reanalyze').onclick=()=>analyze(true)
 async function makePlan(fresh){if(!await ensureAnalysis(true))return;
   // no automatic hook: hooks are the NeoEdit styles you put on picked words with Hook ↑ (kept across re-plans of the same clip)
   const hook=(plan&&plan.key===analysis.key&&plan.hook&&plan.hook.picked)?plan.hook:null;
-  const params={key:analysis.key,reuse:!fresh,timeline:analysis.timeline,pacing:prefs.pacing,words:prefs.words,size:prefs.size,rulebook:prefs.rulebook,
+  const params={key:analysis.key,reuse:!fresh,timeline:analysis.timeline,pacing:prefs.pacing,words:prefs.words,size:prefs.size,reveal:prefs.reveal||'word',rulebook:prefs.rulebook,
     punch:$('punch').value.split(',').map(s=>s.trim()).filter(Boolean),hook,disable_old_titles:$('disOld').checked,
     look:prefs.look||'viral',y:(plan&&plan.key===analysis.key&&plan.y!=null)?plan.y:(((prefs.place||{})[analysis.key]||{}).y??null),scale:(((prefs.place||{})[analysis.key]||{}).scale)||1,pill:$('pillOn').checked?$('pillText').value.trim():''};
   if($('pillOn').checked&&!params.pill){const h=($('sHookText')&&$('sHookText').value||'').trim();if(h){params.pill=h;$('pillText').value=h}}
@@ -602,7 +603,7 @@ function lpFrame(){if(!plan)return;const v=$('lpVid'),fps=plan.fps,f=(pvInfo?pvI
       const sp=cw>=0&&document.querySelector('#wsStrip .w[data-i="'+cw+'"]');if(sp)sp.classList.add('cur')}}
   if(c>=0){const x=plan.captions[c],fit=fitFont(x.text,x.style,stage.clientWidth,x.mul);
     const same=box.dataset.i===String(c)&&box.dataset.t===x.text&&box.dataset.s===x.style+(x.color||'')&&box.dataset.m===String(x.mul||1);
-    box.textContent=fit.text;applyLook(box,x.style,fit.px,x.color);box.style.top=(100*(1-placeY(x.style,plan.y)))+'%';
+    box.innerHTML=revealHtml(fit.text,revealN(x,f));applyLook(box,x.style,fit.px,x.color);box.style.top=(100*(1-placeY(x.style,plan.y)))+'%';
     if(!same){box.dataset.i=c;box.dataset.t=x.text;box.dataset.s=x.style+(x.color||'');box.dataset.m=String(x.mul||1);box.classList.remove('pop');void box.offsetWidth;box.classList.add('pop')}}
   else{box.textContent='';box.dataset.i='';box.dataset.t=''}
   // picked hook: show its words as they are spoken (a plain stand-in; the animated version appears after Build)
@@ -627,10 +628,17 @@ function setScale(sc){if(!plan)return;plan.scale=sc;$('lpSizeV').textContent=Mat
 // Debounced; only through the same `apply` path as the button (changed captions only), one at a time, never while a job runs.
 let liveSig='',liveT=0,liveBusy=false,liveTries=0,hookPlacing=false;   // hookPlacing: a hook is being put on the timeline, the counter and Live wait for it
 function liveOn(){return prefs.live!==false}
+// word-by-word reveal in the preview, same as Resolve: word k shows from its own start frame, the first from the caption's
+// start; later words keep their place (hidden, not removed) like Text+ Write On. Text that doesn't match its words: all on.
+function revealN(c,f){const ws=c.words,tk=String(c.text).split(/\s+/).filter(Boolean);
+  if((plan&&plan.reveal==='all')||!ws||ws.length<2||ws.length!==tk.length)return 1e9;
+  let n=1;for(let k=1;k<ws.length;k++){if(ws[k][1]<=f)n=k+1;else break}return n}
+function revealHtml(txt,n){let k=0;return String(txt).split(/(\s+)/).map(p=>{if(!p)return '';if(/^\s+$/.test(p))return esc(p);
+  return ++k>n?'<span style="visibility:hidden">'+esc(p)+'</span>':esc(p)}).join('')}
 function liveSigNow(){if(!plan)return '';const om=new Map(origCaps.map(o=>[o.id,o]));
   const ch=plan.captions.filter(c=>{const o=om.get(c.id);return c.edited||(o&&(o.text!==c.text||o.style!==c.style||(o.mul||1)!==(c.mul||1)||(o.color||'')!==(c.color||'')))}).map(c=>[c.id,c.text,c.style,c.mul||1,c.color||'']);
   const gone=origCaps.filter(o=>!plan.captions.some(c=>c.id===o.id)).map(o=>o.id);
-  return JSON.stringify([ch,gone,plan.y==null?null:plan.y,plan.scale||1])}
+  return JSON.stringify([ch,gone,plan.y==null?null:plan.y,plan.scale||1,plan.reveal||'word'])}
 function liveSchedule(){if(!plan||!liveOn())return;if(!((built&&built.key===plan.key)||plan.built))return;
   const now=liveSigNow();if(now===liveSig)return;clearTimeout(liveT);
   let slow=false;try{const a=JSON.parse(now),b=JSON.parse(liveSig||'[[],[],null,1]');slow=a[2]!==b[2]||a[3]!==b[3]}catch(e){}   // height/size rewrites every caption: wait longer (Resolve crashed on bursts of Fusion edits)
@@ -649,6 +657,7 @@ function noteEdit(){plan.framed=true;const has=(built&&built.key===plan.key)||pl
   st.addEventListener('pointermove',e=>{if(drag)setPlace(at(e))});
   const end=()=>{drag=false;$('lpGuide').style.display='none'};st.addEventListener('pointerup',end);st.addEventListener('pointercancel',end)})();
 $('lpSize').oninput=()=>setScale(parseInt($('lpSize').value)/100);
+$('lpReveal').onchange=()=>{if(!plan)return;plan.reveal=$('lpReveal').checked?'word':'all';prefs.reveal=plan.reveal;savePrefs();lpFrame();noteEdit()};   // word by word is the default (Aiman 2026-11-21); also the default for new clips
 $('lpSafeOn').onchange=()=>{$('lpSafe').style.display=$('lpSafeOn').checked?'block':'none'};
 $('lpReset').onclick=()=>{if(!plan)return;plan.y=null;plan.scale=1;setPlace(null);setScale(1);$('lpBoxes').innerHTML=''};
 function drawBoxes(text){const b=$('lpBoxes');b.innerHTML='';if(!$('lpVid').getAttribute('src'))return;(text||[]).forEach(t=>{const d=document.createElement('div');d.style.top=(100*(1-t.hi))+'%';d.style.height=(100*(t.hi-t.lo))+'%';b.appendChild(d)})}
@@ -659,7 +668,7 @@ async function autoPlace(){if(!plan)return;$('lpHint').textContent='Looking for 
     else{setPlace(r.y,true);plan.autoY=true;$('lpHint').textContent=r.text.length?(r.moved?'Found text already in the footage (red). Moved the captions clear of it.':'Found text already in the footage (red). The captions are already clear of it.'):'No text found in the footage. Using the default spot.'}}
   else $('lpHint').textContent='Could not scan the footage. Drag the captions where you want them.'}
 document.querySelectorAll('#lpPre button').forEach(b=>b.onclick=()=>{if(!plan)return;b.dataset.y==='auto'?autoPlace():setPlace(parseFloat(b.dataset.y))});
-function restorePlace(){if(!plan)return;const m=(prefs.place||{})[plan.key];if(m){plan.y=m.y;plan.scale=m.scale||1}else{plan.y=plan.y??null;plan.scale=plan.scale||1}
+function restorePlace(){if(!plan)return;plan.reveal=plan.reveal||prefs.reveal||'word';$('lpReveal').checked=plan.reveal!=='all';const m=(prefs.place||{})[plan.key];if(m){plan.y=m.y;plan.scale=m.scale||1}else{plan.y=plan.y??null;plan.scale=plan.scale||1}
   $('lpSizeV').textContent=Math.round(plan.scale*100)+'%';$('lpSize').value=Math.round(plan.scale*100);
   document.querySelectorAll('#lpPre button').forEach(b=>b.classList.toggle('on',b.dataset.y!=='auto'&&plan.y!=null&&Math.abs(parseFloat(b.dataset.y)-plan.y)<.015))}
 function lpLoop(){lpFrame();lpRaf=0;const v=$('lpVid');if(!v.paused&&!v.ended)lpRaf=requestAnimationFrame(lpLoop)}

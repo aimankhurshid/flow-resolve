@@ -1197,7 +1197,8 @@ def cmd_plan(params):
     plan = {"key": key, "fps": data["fps"], "start": data["start"], "captions": caps, "hook": hook, "pill": pill, "look": look,
             "y": clamp_y(params.get("y")) if params.get("y") not in (None, "") or look == "pack" else flow_hold.REFS["cap_y"],
             "scale": clamp_scale(params.get("scale")),
-            "size": params.get("size", "medium"), "disable_old_titles": params.get("disable_old_titles", True)}
+            "size": params.get("size", "medium"), "disable_old_titles": params.get("disable_old_titles", True),
+            "reveal": reveal_mode(params)}
     json.dump(plan, open(os.path.join(CACHE, key, "plan.json"), "w"))
     emit("planned", **plan)
 
@@ -1648,6 +1649,81 @@ def cap_text_size(c, base, plan):
     cap = CAP_FLOW if caps_style(st) else CAP
     mul = SIZE_MUL.get(plan.get("size", "medium"), 1.0)
     return txt, round(min(base * mul * clamp_scale(plan.get("scale")) * clamp_mul(c.get("mul")), cap / max(L, 1)), 4)
+
+
+# Word-by-word reveal (Aiman 2026-11-21: "base should be word by word"). A 2-3 word caption showed all its words at its
+# first word, so later words came up to 0.8 s before they were said. Every style is one Text+ with Write On (Start/End,
+# a fraction of the characters): End gets a step expression, so each word turns on at its own frame. One title per
+# caption stays (hooks, Apply, Rebuild, sync_check unchanged), the layout doesn't move, the in-animation plays once.
+# plan "reveal": "word" (default) | "all" (old look: the whole caption at its first word).
+def reveal_mode(plan):
+    return "all" if (plan or {}).get("reveal") == "all" else "word"
+
+
+def _rtok(s):
+    return re.sub(r"[^\w']", "", str(s).lower())
+
+
+def reveal_steps(words, txt, start, dur):
+    """[(frame in the title, End before that frame)] so each word of txt shows from the frame it is said. The first word
+    is on from the title's first frame (as before). words = [[text, start, end]] in timeline frames; when txt has fewer
+    words (a hook took some), the run of words that spells txt is used. [] = show it all at once (one word, text that
+    doesn't match the words, or a word said after the title ends: a hook moved it onto a neighbour)."""
+    toks = list(re.finditer(r"\S+", txt or ""))
+    n = len(toks)
+    if n < 2 or not words:
+        return []
+    ws = list(words)
+    if len(ws) != n:
+        key = [_rtok(m.group()) for m in toks]
+        ws = next((ws[i:i + n] for i in range(len(ws) - n + 1) if [_rtok(w[0]) for w in ws[i:i + n]] == key), None)
+        if not ws:
+            return []
+    L = float(len(txt))
+    steps = []
+    for k in range(1, n):
+        f = int(ws[k][1]) - int(start)
+        if f >= dur:
+            return []
+        if f <= 0 or (steps and f <= steps[-1][0]):
+            continue    # said before the title starts / with the word before: on together
+        # halfway between word k-1's last letter and word k's first: Write On counts characters, keep off the edge
+        steps.append((f, round((toks[k - 1].end() + toks[k].start()) / 2.0 / L, 4)))
+    return steps
+
+
+def reveal_expr(steps):
+    """Fusion expression for Write On End: 'iif(time < 8, 0.6111, iif(time < 14, 0.8, 1))'. '1' = all on (also how a
+    reveal is switched off: clearing an expression leaves End at 0 = no text, seen live 2026-11-21)."""
+    e = "1"
+    for f, v in reversed(steps):
+        e = "iif(time < %d, %s, %s)" % (f, ("%.4f" % v).rstrip("0").rstrip("."), e)
+    return e
+
+
+def caption_reveal(c, txt, dur, plan, words=None):
+    """The End expression for one caption title, or None = leave the title alone (all at once and nothing written)."""
+    if reveal_mode(plan) == "all":
+        return "1"
+    steps = reveal_steps(c.get("words") if words is None else words, txt, c["start"], dur)
+    return reveal_expr(steps) if steps else "1"
+
+
+def set_reveal(x, expr, fresh=False):
+    """Write the reveal onto the caption's Text+ (Write On End) and read it back. fresh=True (a new build: no expression
+    yet) skips writing '1' (fewer Fusion edits, rule 5). Returns True written + read back / "same" nothing to write /
+    False Resolve didn't take it / None no Write On (not a Text+)."""
+    try:
+        e = next((v for v in (x.GetInputList() or {}).values() if v.GetAttrs().get("INPS_ID") == "End"), None)
+    except Exception:
+        e = None
+    if e is None:
+        return None
+    cur = e.GetExpression() or ""
+    if cur == expr or (expr == "1" and not cur and (fresh or float(x.GetInput("End") or 0) >= 1)):
+        return "same"
+    e.SetExpression(expr)
+    return (e.GetExpression() or "") == expr
 
 
 def save_plan(plan):
@@ -2101,6 +2177,7 @@ def _build(p, src, plan, temps, hooks=()):
     fonts = {}
     base_size = {}
     bad = []
+    rv_ok, rv_bad = 0, []
     for it in nt.GetItemListInTrack("video", cap_track) or []:
         c = bystart.get(it.GetStart())
         x = text_tool(it)
@@ -2122,6 +2199,13 @@ def _build(p, src, plan, temps, hooks=()):
         cy = caption_center_y(st, plan.get("y"))
         if cy is not None:
             x.SetInput("Center", {1: 0.5, 2: cy})
+        rv = set_reveal(x, caption_reveal(c, txt, c["end"] - c["start"], plan), fresh=True)
+        if rv is False:
+            rv_bad.append(c["start"])
+        elif rv is True:
+            rv_ok += 1
+    if rv_bad:
+        log("%d caption(s) show all their words at once (Resolve didn't take the word-by-word timing)." % len(rv_bad))
     for hi in hook_items:
         its = [i for i in nt.GetItemListInTrack("video", hi["track"]) or [] if i.GetStart() == hi["start"]]
         x = text_tool(its[0]) if its else None
@@ -2184,6 +2268,7 @@ def _build(p, src, plan, temps, hooks=()):
     plan["base_size"] = dict(plan.get("base_size") or {}, **base_size)   # lets Apply resize lines in place later
     plan["fonts"] = dict(plan.get("fonts") or {}, **{k: v for k, v in fonts.items() if v[0]})
     plan["built"] = name
+    plan["reveal_built"] = reveal_mode(plan)    # what's on the timeline: Apply rewrites End when the setting changes
     plan["hook_lines"] = [{"track": hi["track"], "start": hi["start"]} for hi in hook_items]   # Apply moves them with y
     built_done(plan, tl_key(p, nt))
     remember_build_source(plan, src, nt, tl_key(p, nt))
@@ -2195,7 +2280,7 @@ def _build(p, src, plan, temps, hooks=()):
     sp = _jload(os.path.join(CACHE, plan["key"], "plan.json"), {}) or {}
     emit("built", timeline=name, key=plan["key"], captions=len(caps), verified=ok, hook_layers=len(hook_items), problems=bad,
          caption_track=cap_track, hook_tracks=hook_tracks, pill=pill_ok, archived=archived,
-         hooks_placed=placed, hooks_lost=lost, watermark=watermark, plan_captions=sp.get("captions"), hooks=sp.get("hooks", []),
+         hooks_placed=placed, hooks_lost=lost, watermark=watermark, reveal=reveal_mode(plan), reveal_bad=rv_bad, plan_captions=sp.get("captions"), hooks=sp.get("hooks", []),
          fonts=plan.get("fonts"), base_size=plan.get("base_size"))
 
 
@@ -2315,6 +2400,7 @@ def apply_changes(t, new, old):
     caps = fix_caption_times(new["captions"])
     want = {c["start"] for c in caps}
     done, rebuild, writes = 0, [], []
+    reveal_changed = (old or {}).get("reveal_built") != reveal_mode(new)
     for c in caps:
         it = items.get(c["start"])
         if not it and c["start"] in off and c["start"] not in hook_off and off[c["start"]].GetEnd() == c["end"]:
@@ -2333,6 +2419,8 @@ def apply_changes(t, new, old):
             continue
         if o and all(o.get(k) == c.get(k) for k in ("text", "style", "mul", "color")) and (old or {}).get("y") == new.get("y") \
                 and (old or {}).get("size") == new.get("size") and (old or {}).get("scale") == new.get("scale"):
+            if reveal_changed:   # only the word-by-word setting changed (or a build from before it): just End
+                writes.append((it, x, c, None, ost))
             continue    # unchanged: don't touch it (every Fusion edit is a chance for Resolve's render threads to trip)
         writes.append((it, x, c, o, ost))
     for it, x, c, o, ost in writes:
@@ -2340,11 +2428,16 @@ def apply_changes(t, new, old):
         if comp:
             comp.Lock()     # batch the edits: Fusion re-renders once on Unlock instead of mid-change
         try:
-            write_one(it, x, c, o, ost, base, new)
+            if o is not None:
+                write_one(it, x, c, o, ost, base, new)
+            rv = set_reveal(x, caption_reveal(c, x.GetInput("StyledText") or "", it.GetEnd() - it.GetStart(), new))
+            if rv is False:
+                log("Resolve didn't take the word-by-word timing at %s: that caption shows all its words at once." % c["start"])
         finally:
             if comp:
                 comp.Unlock()
-        done += 1
+        if o is not None or rv is True:
+            done += 1
     # a caption waiting for Rebuild (new timing, e.g. "+ One caption") isn't on the timeline yet: the old captions it
     # replaces stay on until then, else its words vanish from the screen (seen live 2026-11-16: "views every week." went
     # dark after a merge). Only captions really taken out (Hide) are switched off now.
@@ -2552,7 +2645,7 @@ def cmd_sync_check(args):
         out_of_pause = [w[1] for k2, w in enumerate(W) if w[1] in first and (k2 == 0 or w[1] - W[k2 - 1][2] >= 5)]
         heard = speech_onsets(wav, data.get("start", sp.get("start", 0)), fps, out_of_pause)
     rep = sync_report(caps, fps, data.get("words"), shown, heard)
-    emit("sync_checked", key=key, timeline=tl, audio=bool(heard), heard=len(heard), **rep)
+    emit("sync_checked", key=key, timeline=tl, audio=bool(heard), heard=len(heard), reveal=reveal_mode(sp), **rep)
 
 
 def cmd_apply(args):
@@ -2589,7 +2682,7 @@ def cmd_apply(args):
         stop_guard(guard)
         if page and R().GetCurrentPage() != page:
             R().OpenPage(page)
-    keep = dict(plan, base_size=(old or {}).get("base_size") or plan.get("base_size"), built=t.GetName(),
+    keep = dict(plan, base_size=(old or {}).get("base_size") or plan.get("base_size"), built=t.GetName(), reveal_built=reveal_mode(plan),
                 hook_lines=plan.get("hook_lines") or (old or {}).get("hook_lines") or [])
     save_plan(keep)
     save()
@@ -4984,7 +5077,7 @@ def autocap_params(key, timeline, prefs):
     return {"key": key, "reuse": True, "timeline": timeline, "pacing": prefs.get("pacing", "smooth"),
             "words": prefs.get("words", "auto"), "size": prefs.get("size", "medium"), "rulebook": prefs.get("rulebook") or {},
             "punch": [], "hook": None, "disable_old_titles": True, "look": prefs.get("look") or "viral",
-            "y": place.get("y"), "scale": place.get("scale") or 1, "pill": ""}
+            "y": place.get("y"), "scale": place.get("scale") or 1, "pill": "", "reveal": prefs.get("reveal") or "word"}
 
 
 def audio_all_off(t):
@@ -5791,7 +5884,9 @@ def hook_captions(p, t, a, b, key=None):
         path = os.path.join(CACHE, k, "plan.json")
         if os.path.exists(path):
             with open(path) as f:
-                legacy = {c["start"]: c for c in json.load(f).get("captions", [])}
+                lp = json.load(f)
+            legacy = {c["start"]: c for c in lp.get("captions", [])}
+            hook_captions.reveal = reveal_mode(lp)
             break
     if legacy:
         for n in range(2, t.GetTrackCount("video") + 1):
@@ -5816,6 +5911,8 @@ def hook_captions(p, t, a, b, key=None):
         return (c, x) if ok else (None, None)
 
     found, edits = [], []
+    if not legacy:
+        hook_captions.reveal = "word"
     hook_captions.lost = []      # words outside the hook with no touching caption to carry them (E2E P2-4: "be?")
     for n in range(2, t.GetTrackCount("video") + 1):
         items = sorted([it for it in t.GetItemListInTrack("video", n) or [] if it.GetClipEnabled()], key=lambda i: i.GetStart())
@@ -5834,8 +5931,9 @@ def hook_captions(p, t, a, b, key=None):
                 # A caption can't be shortened through the API, so one that runs into the hook would show on top of it.
                 # It goes; its words outside the hook move onto the touching caption before/after (else they're dropped).
                 found.append(it)
-                for side, keep in ((-1, [w[0] for w in c["words"] if w[2] <= a]),
-                                   (1, [w[0] for w in c["words"] if w[1] >= b])):
+                for side, keepw in ((-1, [w for w in c["words"] if w[2] <= a]),
+                                    (1, [w for w in c["words"] if w[1] >= b])):
+                    keep = [w[0] for w in keepw]
                     j = i + side
                     if not keep:
                         continue
@@ -5849,7 +5947,9 @@ def hook_captions(p, t, a, b, key=None):
                     extra = " ".join(keep)
                     if nc["text"].isupper():
                         extra = extra.upper()
-                    edits.append((nx, nc["text"] + " " + extra if side < 0 else extra + " " + nc["text"], nb.GetStart()))
+                    nw = nc.get("words") or []     # the moved words keep their own frames (word-by-word reveal)
+                    edits.append((nx, nc["text"] + " " + extra if side < 0 else extra + " " + nc["text"], nb.GetStart(),
+                                  nw + keepw if side < 0 else keepw + nw, nb.GetEnd() - nb.GetStart(), nw))
     return found, edits
 
 
@@ -6043,11 +6143,12 @@ def _hook_apply(args):
                 % " ".join(lost))
         gone_at = [it.GetStart() for it in gone]
         old_texts = []
-        for tool, text, st0 in edits:              # SetInput returns None even when it works: read the text back
-            old_texts.append({"start": st0, "old": tool.GetInput("StyledText") or "", "new": text})
+        for tool, text, st0, ws, dur, ow in edits:  # SetInput returns None even when it works: read the text back
+            old_texts.append({"start": st0, "old": tool.GetInput("StyledText") or "", "new": text, "words": ow})
             tool.SetInput("StyledText", text)
             if (tool.GetInput("StyledText") or "") != text:
                 fail("Resolve couldn't preserve the caption words outside the hook.")
+            set_reveal(tool, caption_reveal({"start": st0}, text, dur, {"reveal": hook_captions.reveal}, words=ws))
         # hidden (switched off), not deleted: Aiman chose instant undo over a Rebuild (2026-11-17). Remove hook switches
         # them back on in a second; Resolve's Cmd+Z doesn't undo script edits
         for it in gone:
@@ -6072,7 +6173,7 @@ def _hook_apply(args):
             placed.append({"track": tracks[k], "start": st, "end": st + dur, "text": texts[k]})
     finally:
         stop_guard(guard)
-    texts_at = {str(st0): text for _, text, st0 in edits}
+    texts_at = {str(st0): e[1] for e in edits}
     rec = {"id": name, "timeline": t.GetName(), "preset": meta["id"], "words": [[str(w[0]), int(w[1]), int(w[2])] for w in words],
            "range": [a, hend], "lines": [{"track": x["track"], "start": x["start"]} for x in placed], "off": gone_at,
            "texts": old_texts, "caps": []}
@@ -6132,6 +6233,9 @@ def take_off_hook(p, t, rec, pf=None):
                     x = text_tool(it) if it.GetStart() == tx["start"] else None
                     if x and (x.GetInput("StyledText") or "") == tx["new"]:
                         x.SetInput("StyledText", tx["old"])
+                        if "words" in tx:    # its own words' reveal back (hooks placed before word-by-word have none)
+                            set_reveal(x, caption_reveal({"start": tx["start"]}, tx["old"], it.GetEnd() - it.GetStart(),
+                                                         (_jload(pf, {}) or {}) if pf else {}, words=tx["words"]))
     drop_top_empty_tracks(t, 1)
     back_at = {it.GetStart() for it in back}
     missing = [c for c in (rec or {}).get("caps", []) if c["start"] not in back_at]

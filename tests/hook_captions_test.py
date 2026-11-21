@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory() as root:
         gone, edits = fe.hook_captions(None, Timeline(), 15, 50)
         # the half-covered caption goes (it would sit on top of the hook); its outside word moves to the caption before
         assert gone == [partial, full], gone
-        assert edits == [(prev, "to meet you. Hey,", 0)], edits
+        assert [e[:3] for e in edits] == [(prev, "to meet you. Hey,", 0)] and edits[0][3] == [["Hey,", 10, 15]], edits
         full.text = "User changed this"
         assert fe.hook_captions(None, Timeline(), 15, 50)[0] == [partial]
         full.text = "first president"
@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory() as root:
          patch.object(fe, "text_tool", side_effect=lambda it: it):
         assert fe.hook_captions(None, Timeline(), 15, 50) == ([], [])
         gone, edits = fe.hook_captions(None, Timeline(), 15, 50, "key")
-        assert gone == [partial, full] and edits == [(prev, "to meet you. Hey,", 0)]
+        assert gone == [partial, full] and [e[:3] for e in edits] == [(prev, "to meet you. Hey,", 0)]
 # live 2026-11-18 (GW-02 Spoken 56s v1): word-bar Glow on "George Washington." -> plan style Glow Pop Up, Resolve still has
 # Inverted Pop Slide until Rebuild. Hook #10 starts 2 frames inside it: FLOW's own (marked) caption must still go
 class Marked(Item):
