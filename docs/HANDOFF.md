@@ -12,8 +12,7 @@
 - Tests: tests/word_reveal_test.py, tests/word_reveal_panel_test.js, hook_captions_test updated. check.sh ok, installed.
 - Live: probe + full Rebuild of scratch `SLP-05 Spoken 23s v1` (38/38, reveal_bad none): still 108026 "have",
   108032 "have listened" (listened said at 108031). Not live: Apply toggle, hook merge path, multi-line caption, panel.
-- **TODO next chat:** delete scratch `SLP-05 Spoken 23s` + `SLP-05 Spoken 23s v1` (clip_delete; made.json has it),
-  Aiman checks a real clip (Rebuild, or Apply after toggling the checkbox), then merge to main with his OK.
+- Scratch `SLP-05 Spoken 23s` + `v1` deleted (clip_delete). **TODO next chat:** Aiman checks a real clip (Rebuild, or Apply after toggling the checkbox), then merge to main with his OK.
 
 ## Captions "early" (Aiman 2026-11-20): investigated, one fix, word-by-word reveal NOT done
 - Aiman: in Resolve playback captions sometimes come 0.5-2 s early, and the 2nd/3rd word shows before it's said.
