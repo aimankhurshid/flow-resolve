@@ -2,7 +2,7 @@
 
 DaVinci Resolve Studio 21 panel (Workflow Integration plugin, Electron) that runs a short-form clipping workflow on any timeline:
 transcribe, tighten, story/hook choice, reorder, captions + hook titles, preview, pre-flight, export.
-Built for the Culture Clipped page; meant to be sold later. Private repo, all rights reserved.
+I built it to edit my own short-form clips. All rights reserved.
 
 ## Layout
 | Path | What |
