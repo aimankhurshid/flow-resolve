@@ -7,14 +7,25 @@
 - Claude's **HANDOFF and FLOW Hooks review** (session f2bdf81c-7716-48e0-b769-0fbcbed069d7) merged both branches. Verified GitHub and local main at 0ce201b, installed 18 engine and 5 plugin files byte for byte. Open panel version unknown. See `git diff 9197f23 0ce201b` for the merged work. Claude reported 119 checks passed. The scratch rebuild verified reveal timing, not the real clip.
 - Codex **Review flow-resolve handoff** (01a1dc2a-a067-7961-8e7c-25bb5f611508): Aiman chose the shortest S02 Spoken version and approved playback. Keep its hooks and original source safe. Select exact words → Suggest (H) for caption styles and hooks. + One caption (M) groups words, with restore and pending feedback. Fit is estimated. See plugin/index.html (wsOp, wsUnGroup), engine/flow_engine.py (cmd_effect_suggest), tests/word_edit_test.js and tests/captions_test.py. The initial grouping tests were offline. For the later E2E work see Codex chat 01a1f222-0f31-7a01-ae4d-ffdc7df326b2 and docs/E2E_RUN_2026-11-19.md.
 - Antigravity CLI in this folder automatically loaded AGENTS.md. DaVinciResolve MCP get_resolve_status returned running, Studio 21.1, with a session-only permission for that query. Installed engine status read Untitled Project, no timeline. Open MajlakRebel_Campaign and verify the actual timeline before testing. No timeline edits during setup. The system Python 3.15 check timed out in resolve_lock_test.py. Full checks passed with the FLOW venv including Playwright. Resume Antigravity conversation 2de403c9-9144-495d-bd8f-b288e784a8c0, which read both rules files and this checkpoint. User attachments are untracked and excluded.
-- Next: Aiman checks SLP-03 Spoken 125s v1 at “podcasts and” using the blue button. Confirm each word appears as spoken. Then do the Area 6 panel walk below. Recheck actual project and timeline before any action. Preserve the source and use FLOW's own undo for hooks.
+- **Next: fix the timing of `SLP-03 Spoken 125s v1` (checked 2026-12-28, NOT fixed yet).** The reveal feature is fine, the clip's saved
+  timing is bad: 24 of 178 captions last under 3 frames, 5 end before they start, 39 words share a start frame with the word before.
+  words.json (whisper.cpp fallback, before 5917d96) and plan.json are both off. How plan.json got that way is not proven. "podcasts and" itself is
+  timed right in the plan (108999-109030, "and" from frame 26), so checking only that spot misses this.
+  Proof: WhisperX on the clip's own audio.wav (scratch copy) = same 319 words, none sharing a start; group_words on it = 173 captions,
+  0 short, 146/146 multi-word ones reveal, first word 0-2 frames after its caption.
+  Fix, only when Aiman says Resolve can be open: project MajlakRebel_Campaign, open `SLP-03 Spoken 125s` (clean), Analyze card
+  **Redo**, then Captions **Start over** (style was Inverted Pop Slide, small, y 0.32; no edited captions or hooks in the plan), then the
+  blue button. After: words.json must say timing "whisperx" and no caption may be under 3 frames.
+- Other plans: no short captions in the last 30. SLP-01 (12) and SLP-04 (6-7) also have words sharing a start frame, so their reveal
+  can be a bit off there; same fix if Aiman sees it. Then do the Area 6 panel walk below.
+- Resolve got a SIGTERM at 20:08 and 20:22 on 2026-12-28 (saved first, no crash; sender unknown). Aiman said not now to reopening it: ask first.
 
 ## main has everything again (2026-12-28), mock-tested, installed
 - Merged to main: word-by-word captions (claude/busy-napier-acf60e) and the style + hook picker fallback
   (claude/nifty-brahmagupta-3412b2). Start from main; Use Antigravity for new work as noted above.
 - Tests: all 119 files in check.sh pass (run in parallel, not through check.sh itself). Playwright was gone from the Mac:
   `npm i --no-save --no-package-lock playwright && ./node_modules/.bin/playwright install chromium` brings it back.
-- **Next:** Aiman checks word-by-word on `SLP-03 Spoken 125s v1` (blue button, play the "podcasts and" spot), then the area 6 panel walk.
+- **Next:** see Resume here above (SLP-03 timing fix, then the area 6 panel walk).
 
 ## Word-by-word caption reveal DONE (2026-11-21, merged to main 2026-12-28)
 - How: every style's Text+ "Template" has Write On (End = fraction of characters). Build/Apply/hook write a step
