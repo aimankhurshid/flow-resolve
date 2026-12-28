@@ -1,6 +1,36 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
 
+## Word-by-word caption reveal DONE (2026-11-21, branch claude/busy-napier-acf60e, NOT merged to main)
+- How: every style's Text+ "Template" has Write On (End = fraction of characters). Build/Apply/hook write a step
+  expression on End (`iif(time < 8, 0.6111, 1)`), so word k shows from its own frame; first word from caption start.
+  One title per caption stays (hooks, Apply, Rebuild, sync_check unchanged). Engine: `reveal_steps`, `reveal_expr`,
+  `caption_reveal`, `set_reveal` (next to `cap_text_size`). Off = expression `1` (clearing an expression leaves End 0 =
+  no text, seen live). plan.json `reveal: "word"|"all"` (default word), `reveal_built` = what the timeline has; Apply
+  rewrites only End when they differ (old builds upgrade on Apply). Panel: checkbox "Show each word when it's said"
+  (under Size), saved as default for new clips (prefs.reveal, autocap too); live preview hides later words the same way.
+- Tests: tests/word_reveal_test.py, tests/word_reveal_panel_test.js, hook_captions_test updated. check.sh ok, installed.
+- Live: probe + full Rebuild of scratch `SLP-05 Spoken 23s v1` (38/38, reveal_bad none): still 108026 "have",
+  108032 "have listened" (listened said at 108031). Not live: Apply toggle, hook merge path, multi-line caption, panel.
+- Scratch `SLP-05 Spoken 23s` + `v1` deleted (clip_delete). **TODO next chat:** Aiman checks a real clip (Rebuild, or Apply after toggling the checkbox), then merge to main with his OK.
+
+## Captions "early" (Aiman 2026-11-20): investigated, one fix, word-by-word reveal NOT done
+- Aiman: in Resolve playback captions sometimes come 0.5-2 s early, and the 2nd/3rd word shows before it's said.
+- Measured: SLP-03 Spoken 125s v1 plan captions == WhisperX word times (median 0.002 s, none early >= 0.2 s); export check
+  on SLP-01 v1: caption on screen 0-1 frame before the voice. So each caption's FIRST word is on time.
+- Real causes: (1) a 2-3 word caption shows all its words at its first word: later words up to 0.8 s early (SLP-03 worst
+  "podcasts and"). **Aiman chose (2026-11-21): word-by-word reveal, "dynamic mostly"**: keep 2-3 word captions,
+  each word appears when it is said. Aiman: "base should be word by word" = the DEFAULT for every style and every
+  video (all-at-once only as an opt-out). NEXT TASK: build it (engine decides the per-word
+  times from plan `words`; build writes them into the Fusion title or as cumulative items; live-check in Resolve playback). (2) Bug fixed: clip
+  Analyze's WhisperX failed on every recent clip (cause not kept; aligner runs fine now) and the fallback read whisper.cpp
+  word times raw; with --vad they're on a clock with silences cut, so words.json drifted up to 36 s early on SLP-03
+  (story / hook features read words.json). Now `fallback_words` (unshift_vad), 1 retry, error in `align_err.txt`,
+  words.json `timing`. Test `tests/align_fallback_test.py`. A `retime` repair was tried and dropped: plans already use
+  aligned times, mapping by raw frame moved captions the wrong way.
+- Not checked: Resolve viewer playback lag (heavy timeline can play video ahead of audio). Ask Aiman to compare one spot
+  in an export vs playback.
+
 ## E2E Part 2 open bugs FIXED (2026-11-19, branch claude/nostalgic-tereshkova-e9d763, commit 2ef8ae0), area 6 still NOT done
 - P2-4: hook can't keep "be?" (caption can't be shortened, next caption 1.4 s away) -> now reported: log + panel toast
   "Hook hides "be?" too", `hook_applied.words_lost`. P2-5: watermark saves its args in a `flow:watermark` item marker;
