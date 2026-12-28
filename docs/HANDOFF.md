@@ -67,7 +67,7 @@
 - Buttons land on the build too: `clip_open` on a clean clip with a build opens the build (`clean:true` = the clean
   one); review-row **Open** and Find clips **Open Captions** use it. Test: `tests/clip_open_build_test.py`.
 
-## Signals B4: text meaning DONE (2026-11-19), tested + real run on GW-02, not seen in the panel yet
+## Signals B4: text meaning DONE (2026-11-19), tested + real run on GW-02, seen live in the panel 2026-11-20
 - New `engine/flow_text.py`. Extract (FlowEnv venv): `venv/bin/python engine/flow_text.py <cache_dir>` -> `text_sig.json`:
   one unit per sentence (same split as `flow_story.segment`, seconds from source start) with `pay` (best cosine to an
   earlier line 6-180 s back, `src` = which), `setup` (best cosine to a later one), `coh` (cosine to the 3 lines before).
@@ -86,7 +86,12 @@
   of people on the other side of the fence" -.40 (topic jumps).
 - Test: `tests/text_sig_test.py` (pure parts + real extract on the GW-02 fixture when FlowEnv + model are there).
 - Part 1 check (same day): offline `story` on GW-02 with audio + vision = 52.4 / 27.7 / 19.6, aud/vis on all 31 lines;
-  `audio_sig(d, start=True)` on a temp copy wrote audio_sig.json + .log. Live panel check still waiting on Aiman.
+  `audio_sig(d, start=True)` on a temp copy wrote audio_sig.json + .log. Live: Aiman ran Story on SLP-01 Dream guest v1
+  (cache 58318e98c8db, not GW-02): card OK, 36 / 19 / 23 = first run, no signals yet; text + audio jobs then finished
+  in the background (text 28 s, audio ~100 s). Offline with them: 37.0 / 19.4 / 23.6 (text adds ~0: 9 lines, no link
+  >= .4). No vision there (no pv_src.mp4 yet).
+  SEEN LIVE 2026-11-20 on SLP-04 Spoken 16s v1 (cache c672380474f6, audio + vision + text all there): panel Story card
+  58 / 30 / Ending 40 / 42 = offline 58.0 / 29.5 / 41.5 (words only 58.4 / 30.1 / 42.0). B2-B4 signals live-checked.
 
 ## Signals B3: vision signals DONE (2026-11-19), tested + real run on GW-02, not seen in the panel yet
 - New `engine/flow_vision.py`. Extract (FlowEnv venv): `venv/bin/python engine/flow_vision.py <video> <out.json>` ->
@@ -227,6 +232,9 @@
   Known gap: Hook ↑ still places the hook at its words' time; frame 1 is only enforced by ranking + the note.
   Tests: `tests/curve_captions_test.py`, `tests/word_edit_test.js`.
 - Step 5 seen live 2026-11-19 on GW-02 Spoken 56s ORDC v3 v1: "Here: best line", punch styles top (Inverted Pop Slide, Border Scale Up, Glow Slide Down), hooks say "not at 0 s". Caption list was empty before: styles_index.json never existed, now falls back to style_catalog.json.
+- 2026-11-20: panel picker had the same gap ("Pick a style (0)", black role tiles on Advanced). `previews/` was never built
+  (no generator in git). Panel now falls back to `style_catalog.json` (258 names) + `hooks_catalog.json`, name tiles instead
+  of videos, no "Preview failed to load". Test: `tests/style_fallback_test.js`. Real preview clips = separate job if wanted.
 - LIVE CHECK (step 5): Captions tab -> Make caption plan (Words = Auto): captions are 2 words, a bit above the
   lower third. Word editor: select the first 3-4 words -> Hook ↑: "+N viewers at 3 s"; select the best line -> caption
   "★ Best fit" says "here: best line" and a pop/glow style is on top.
