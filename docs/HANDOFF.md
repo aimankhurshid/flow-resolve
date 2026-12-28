@@ -1,7 +1,14 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
 
-## Word-by-word caption reveal DONE (2026-11-21, branch claude/busy-napier-acf60e, NOT merged to main)
+## main has everything again (2026-12-28), mock-tested, installed
+- Merged to main: word-by-word captions (claude/busy-napier-acf60e) and the style + hook picker fallback
+  (claude/nifty-brahmagupta-3412b2). Start from main; Claude, Codex and Antigravity share this folder, so one app at a time.
+- Tests: all 119 files in check.sh pass (run in parallel, not through check.sh itself). Playwright was gone from the Mac:
+  `npm i --no-save --no-package-lock playwright && ./node_modules/.bin/playwright install chromium` brings it back.
+- **Next:** Aiman checks word-by-word on `SLP-03 Spoken 125s v1` (blue button, play the "podcasts and" spot), then the area 6 panel walk.
+
+## Word-by-word caption reveal DONE (2026-11-21, merged to main 2026-12-28)
 - How: every style's Text+ "Template" has Write On (End = fraction of characters). Build/Apply/hook write a step
   expression on End (`iif(time < 8, 0.6111, 1)`), so word k shows from its own frame; first word from caption start.
   One title per caption stays (hooks, Apply, Rebuild, sync_check unchanged). Engine: `reveal_steps`, `reveal_expr`,
@@ -12,7 +19,7 @@
 - Tests: tests/word_reveal_test.py, tests/word_reveal_panel_test.js, hook_captions_test updated. check.sh ok, installed.
 - Live: probe + full Rebuild of scratch `SLP-05 Spoken 23s v1` (38/38, reveal_bad none): still 108026 "have",
   108032 "have listened" (listened said at 108031). Not live: Apply toggle, hook merge path, multi-line caption, panel.
-- Scratch `SLP-05 Spoken 23s` + `v1` deleted (clip_delete). **TODO next chat:** Aiman checks a real clip (Rebuild, or Apply after toggling the checkbox), then merge to main with his OK.
+- Scratch `SLP-05 Spoken 23s` + `v1` deleted (clip_delete). **TODO next chat:** Aiman checks a real clip (Rebuild, or Apply after toggling the checkbox).
 
 ## Captions "early" (Aiman 2026-11-20): investigated, one fix, word-by-word reveal NOT done
 - Aiman: in Resolve playback captions sometimes come 0.5-2 s early, and the 2nd/3rd word shows before it's said.
