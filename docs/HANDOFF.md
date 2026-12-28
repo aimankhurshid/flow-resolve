@@ -1,9 +1,17 @@
 # HANDOFF (2026-11-15) — read this first, then AGENTS.md, docs/STATUS.md, docs/FIND_CLIPS.md, docs/ARCHITECTURE.md
 
 
+## Resume here — Antigravity on Aiman's Mac
+
+- Aiman chose Antigravity only for all new FLOW work. Use this checkout on main. Claude and Codex chats are historical references. Keep one writer and one owner of the install and Resolve session. Read AGENTS.md, CLAUDE.md, README.md, docs/STATUS.md, docs/FIND_CLIPS.md and docs/ARCHITECTURE.md. Use medium effort, focused line ranges and the usage limits in AGENTS.md. Save a checkpoint before changes and after each milestone. Use the engine's lock and hard_exit for Resolve scripts. For live UI checks give Aiman 3–5 clicks and review one screenshot.
+- Claude's **HANDOFF and FLOW Hooks review** (session f2bdf81c-7716-48e0-b769-0fbcbed069d7) merged both branches. Verified GitHub and local main at 0ce201b, installed 18 engine and 5 plugin files byte for byte. Open panel version unknown. See `git diff 9197f23 0ce201b` for the merged work. Claude reported 119 checks passed. The scratch rebuild verified reveal timing, not the real clip.
+- Codex **Review flow-resolve handoff** (01a1dc2a-a067-7961-8e7c-25bb5f611508): Aiman chose the shortest S02 Spoken version and approved playback. Keep its hooks and original source safe. Select exact words → Suggest (H) for caption styles and hooks. + One caption (M) groups words, with restore and pending feedback. Fit is estimated. See plugin/index.html (wsOp, wsUnGroup), engine/flow_engine.py (cmd_effect_suggest), tests/word_edit_test.js and tests/captions_test.py. The initial grouping tests were offline. For the later E2E work see Codex chat 01a1f222-0f31-7a01-ae4d-ffdc7df326b2 and docs/E2E_RUN_2026-11-19.md.
+- Antigravity CLI in this folder automatically loaded AGENTS.md. DaVinciResolve MCP get_resolve_status returned running, Studio 21.1, with a session-only permission for that query. Installed engine status read Untitled Project, no timeline. Open MajlakRebel_Campaign and verify the actual timeline before testing. No timeline edits during setup. The system Python 3.15 check timed out in resolve_lock_test.py. Full checks passed with the FLOW venv including Playwright. Resume Antigravity conversation 2de403c9-9144-495d-bd8f-b288e784a8c0, which read both rules files and this checkpoint. User attachments are untracked and excluded.
+- Next: Aiman checks SLP-03 Spoken 125s v1 at “podcasts and” using the blue button. Confirm each word appears as spoken. Then do the Area 6 panel walk below. Recheck actual project and timeline before any action. Preserve the source and use FLOW's own undo for hooks.
+
 ## main has everything again (2026-12-28), mock-tested, installed
 - Merged to main: word-by-word captions (claude/busy-napier-acf60e) and the style + hook picker fallback
-  (claude/nifty-brahmagupta-3412b2). Start from main; Claude, Codex and Antigravity share this folder, so one app at a time.
+  (claude/nifty-brahmagupta-3412b2). Start from main; Use Antigravity for new work as noted above.
 - Tests: all 119 files in check.sh pass (run in parallel, not through check.sh itself). Playwright was gone from the Mac:
   `npm i --no-save --no-package-lock playwright && ./node_modules/.bin/playwright install chromium` brings it back.
 - **Next:** Aiman checks word-by-word on `SLP-03 Spoken 125s v1` (blue button, play the "podcasts and" spot), then the area 6 panel walk.
